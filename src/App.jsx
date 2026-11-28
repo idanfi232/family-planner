@@ -190,10 +190,10 @@ export default function App() {
     [selectedMemberFilter, selectedCategoryFilter]
   );
 
-  // ימי השבוע הנבחר בלבד, כשבשבוע הנוכחי הסדר מתחיל מהיום הנוכחי
-  const currentWeekDaysOrdered = useMemo(() => {
+  // רצף הימים של השבוע הנבחר (א' עד ש')
+  const weekSequenceDays = useMemo(() => {
     const baseSunday = parseLocalDateStr(currentWeekStart);
-    const weekDaysList = [];
+    const list = [];
 
     for (let i = 0; i < 7; i++) {
       const d = new Date(baseSunday);
@@ -201,20 +201,15 @@ export default function App() {
       const dateStr = formatLocalDateStr(d);
       const dayMeta = DAYS_OF_WEEK[d.getDay()];
       const dayTasks = events.filter((e) => e.date === dateStr && filterEvent(e));
-      weekDaysList.push({
+      list.push({
         ...dayMeta,
         dateStr,
         tasks: dayTasks,
       });
     }
 
-    const todayIdx = weekDaysList.findIndex((d) => d.dateStr === todayStr);
-    if (todayIdx > 0) {
-      return [...weekDaysList.slice(todayIdx), ...weekDaysList.slice(0, todayIdx)];
-    }
-
-    return weekDaysList;
-  }, [currentWeekStart, events, filterEvent, todayStr]);
+    return list;
+  }, [currentWeekStart, events, filterEvent]);
 
   // תאי רשת חודשית (42 תאים - 6 שבועות א'-ש')
   const monthGridData = useMemo(() => {
@@ -374,26 +369,27 @@ export default function App() {
     };
   }, [isAuthorizedUser]);
 
-  // התחלה מההיום הנוכחי (או תחילת השבוע הנבחר) בתצוגת השבוע
+  // ברצף השבועי (א' -> ש'): מציב את היום הנוכחי בראש התצוגה כך שגלילה שמאלה עוברת לימים הבאים וגלילה ימינה לימים הקודמים
   useEffect(() => {
     if (activeTab !== 'schedule' || viewMode !== 'week' || isLoading) return;
 
     const frame = requestAnimationFrame(() => {
       const container = weekScrollRef.current;
-      const firstEl = currentWeekDaysOrdered[0]
-        ? weekDayRefs.current[currentWeekDaysOrdered[0].dateStr]
-        : null;
+      const targetDateStr = weekSequenceDays.some((d) => d.dateStr === todayStr)
+        ? todayStr
+        : weekSequenceDays[0]?.dateStr;
+      const targetEl = targetDateStr ? weekDayRefs.current[targetDateStr] : null;
 
-      if (container && firstEl) {
-        container.scrollTo({
-          left: firstEl.offsetLeft,
-          behavior: 'auto',
-        });
+      if (container && targetEl) {
+        const containerRect = container.getBoundingClientRect();
+        const targetRect = targetEl.getBoundingClientRect();
+        const deltaRight = targetRect.right - containerRect.right;
+        container.scrollLeft += deltaRight;
       }
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, currentWeekDaysOrdered]);
+  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, weekSequenceDays]);
 
   if (authChecking) {
     return (
@@ -1038,12 +1034,12 @@ export default function App() {
             <div className="space-y-3.5">
               {renderWeekNavigationBar(false)}
 
-              {/* השבוע הנוכחי בלבד בגלילה אופקית, מתחיל מהיום הנוכחי */}
+              {/* השבוע הנוכחי ברצף ימים (א'-ש'), מתחיל מהיום הנוכחי */}
               <div
                 ref={weekScrollRef}
                 className="flex gap-3 overflow-x-auto pb-2 scroll-smooth"
               >
-                {currentWeekDaysOrdered.map((day) => (
+                {weekSequenceDays.map((day) => (
                   <div
                     key={day.dateStr}
                     ref={(el) => {
@@ -1087,13 +1083,14 @@ export default function App() {
 
                 <div className="grid grid-cols-7 divide-x divide-x-reverse divide-slate-200/80">
                   {monthGridData.cells.map((cell) => {
-                    const visibleTasks = cell.tasks.slice(0, 2);
+                    const hasOverflow = cell.tasks.length > 4;
+                    const visibleTasks = hasOverflow ? cell.tasks.slice(0, 3) : cell.tasks.slice(0, 4);
 
                     return (
                       <div
                         key={cell.dateStr}
                         onClick={() => handleOpenDayFromDate(cell.dateStr)}
-                        className={`h-[calc((100vh-225px)/6)] min-h-[68px] sm:min-h-[88px] p-0.5 sm:p-1 cursor-pointer transition-colors border-b border-slate-200/80 flex flex-col gap-0.5 min-w-0 overflow-hidden ${
+                        className={`h-[calc((100vh-225px)/6)] min-h-[76px] sm:min-h-[98px] p-0.5 sm:p-1 cursor-pointer transition-colors border-b border-slate-200/80 flex flex-col gap-0.5 min-w-0 overflow-hidden ${
                           cell.isCurrentMonth
                             ? 'bg-white hover:bg-slate-50'
                             : 'bg-slate-50/50 text-slate-400 hover:bg-slate-100/60'
@@ -1122,6 +1119,11 @@ export default function App() {
                               {ev.title}
                             </div>
                           ))}
+                          {hasOverflow && (
+                            <div className="w-full truncate rounded-[3px] bg-slate-100 px-1 py-[1px] text-center text-[9px] sm:text-[10px] leading-tight font-extrabold text-slate-600">
+                              •••
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
