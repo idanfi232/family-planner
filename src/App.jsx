@@ -36,6 +36,16 @@ const HEBREW_MONTHS = [
   'דצמבר',
 ];
 
+const SHORT_DAY_HEADERS = [
+  "יום א'",
+  "יום ב'",
+  "יום ג'",
+  "יום ד'",
+  "יום ה'",
+  "יום ו'",
+  'שבת',
+];
+
 const formatLocalDateStr = (dateObj) => {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, '0');
@@ -180,27 +190,31 @@ export default function App() {
     [selectedMemberFilter, selectedCategoryFilter]
   );
 
-  // רצף ימים רחב לגלילה אופקית רציפה (שבוע קודם + השבוע הנוכחי + שבוע הבא)
-  const continuousWeekDays = useMemo(() => {
+  // ימי השבוע הנבחר בלבד, כשבשבוע הנוכחי הסדר מתחיל מהיום הנוכחי
+  const currentWeekDaysOrdered = useMemo(() => {
     const baseSunday = parseLocalDateStr(currentWeekStart);
-    baseSunday.setDate(baseSunday.getDate() - 7);
-    const list = [];
+    const weekDaysList = [];
 
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < 7; i++) {
       const d = new Date(baseSunday);
       d.setDate(baseSunday.getDate() + i);
       const dateStr = formatLocalDateStr(d);
       const dayMeta = DAYS_OF_WEEK[d.getDay()];
       const dayTasks = events.filter((e) => e.date === dateStr && filterEvent(e));
-      list.push({
+      weekDaysList.push({
         ...dayMeta,
         dateStr,
         tasks: dayTasks,
       });
     }
 
-    return list;
-  }, [currentWeekStart, events, filterEvent]);
+    const todayIdx = weekDaysList.findIndex((d) => d.dateStr === todayStr);
+    if (todayIdx > 0) {
+      return [...weekDaysList.slice(todayIdx), ...weekDaysList.slice(0, todayIdx)];
+    }
+
+    return weekDaysList;
+  }, [currentWeekStart, events, filterEvent, todayStr]);
 
   // תאי רשת חודשית (42 תאים - 6 שבועות א'-ש')
   const monthGridData = useMemo(() => {
@@ -360,29 +374,26 @@ export default function App() {
     };
   }, [isAuthorizedUser]);
 
-  // מיקוד היום הנוכחי במרכז תצוגת השבוע בכניסה/שינוי שבוע
+  // התחלה מההיום הנוכחי (או תחילת השבוע הנבחר) בתצוגת השבוע
   useEffect(() => {
     if (activeTab !== 'schedule' || viewMode !== 'week' || isLoading) return;
 
     const frame = requestAnimationFrame(() => {
       const container = weekScrollRef.current;
-      const centerDateStr = continuousWeekDays.some((d) => d.dateStr === todayStr)
-        ? todayStr
-        : continuousWeekDays[10]?.dateStr;
-      const centerEl = centerDateStr ? weekDayRefs.current[centerDateStr] : null;
+      const firstEl = currentWeekDaysOrdered[0]
+        ? weekDayRefs.current[currentWeekDaysOrdered[0].dateStr]
+        : null;
 
-      if (container && centerEl) {
-        const targetLeft =
-          centerEl.offsetLeft - container.clientWidth / 2 + centerEl.clientWidth / 2;
+      if (container && firstEl) {
         container.scrollTo({
-          left: Math.max(0, targetLeft),
+          left: firstEl.offsetLeft,
           behavior: 'auto',
         });
       }
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, continuousWeekDays]);
+  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, currentWeekDaysOrdered]);
 
   if (authChecking) {
     return (
@@ -658,7 +669,7 @@ export default function App() {
     tasks: day.tasks.filter(filterEvent),
   }));
 
-  const weekEndStr = weekDays[6]?.dateStr;
+  const weekEndStr = allWeekDays[6]?.dateStr;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
   const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
@@ -726,12 +737,12 @@ export default function App() {
   const renderMonthNavigationBar = () => (
     <div
       style={{ top: `${headerHeight}px` }}
-      className="sticky z-20 flex items-center justify-between gap-2 bg-white/95 p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs backdrop-blur-md"
+      className="sticky z-20 flex items-center justify-between gap-2 bg-white/95 p-2 sm:p-2.5 rounded-xl border border-slate-200 shadow-2xs backdrop-blur-md"
     >
       <button
         type="button"
         onClick={() => changeMonth(-1)}
-        className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+        className="rounded-xl px-2.5 py-1 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
       >
         <ChevronRight className="h-4 w-4" /> חודש קודם
       </button>
@@ -752,7 +763,7 @@ export default function App() {
       <button
         type="button"
         onClick={() => changeMonth(1)}
-        className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+        className="rounded-xl px-2.5 py-1 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
       >
         חודש הבא <ChevronLeft className="h-4 w-4" />
       </button>
@@ -760,7 +771,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 pb-24">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 pb-20">
       <header
         ref={headerRef}
         className="sticky top-0 z-30 w-full border-b border-slate-200 bg-white/95 shadow-2xs backdrop-blur-md"
@@ -1019,20 +1030,20 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-3 pt-3.5 sm:px-6 sm:pt-5 min-w-0">
+      <main className="mx-auto max-w-7xl px-2 pt-2.5 sm:px-6 sm:pt-4 min-w-0">
         {activeTab === 'schedule' ? (
           isLoading ? (
             <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
           ) : viewMode === 'week' ? (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
               {renderWeekNavigationBar(false)}
 
-              {/* גלילה אופקית רציפה וחופשית של 3 ימים נראים במרכז */}
+              {/* השבוע הנוכחי בלבד בגלילה אופקית, מתחיל מהיום הנוכחי */}
               <div
                 ref={weekScrollRef}
                 className="flex gap-3 overflow-x-auto pb-2 scroll-smooth"
               >
-                {continuousWeekDays.map((day) => (
+                {currentWeekDaysOrdered.map((day) => (
                   <div
                     key={day.dateStr}
                     ref={(el) => {
@@ -1059,41 +1070,38 @@ export default function App() {
               </div>
             </div>
           ) : viewMode === 'month' ? (
-            <div className="space-y-3.5">
+            <div className="space-y-2">
               {renderMonthNavigationBar()}
 
-              <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
-                  {DAYS_OF_WEEK.map((d) => (
+              <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+                <div className="grid grid-cols-7 border-b border-slate-200 bg-white">
+                  {SHORT_DAY_HEADERS.map((label, idx) => (
                     <div
-                      key={d.id}
-                      className="py-2 text-center text-[11px] sm:text-xs font-extrabold text-slate-600"
+                      key={idx}
+                      className="py-1.5 text-center text-[10px] sm:text-xs font-bold text-slate-600"
                     >
-                      {d.name}
+                      {label}
                     </div>
                   ))}
                 </div>
 
-                <div className="grid grid-cols-7 divide-x divide-x-reverse divide-slate-100">
+                <div className="grid grid-cols-7 divide-x divide-x-reverse divide-slate-200/80">
                   {monthGridData.cells.map((cell) => {
-                    const visibleTasks = cell.tasks.slice(0, 3);
-                    const extraCount = cell.tasks.length - visibleTasks.length;
+                    const visibleTasks = cell.tasks.slice(0, 2);
 
                     return (
                       <div
                         key={cell.dateStr}
                         onClick={() => handleOpenDayFromDate(cell.dateStr)}
-                        className={`min-h-[86px] sm:min-h-[112px] p-1 sm:p-1.5 cursor-pointer transition-colors border-b border-slate-100 flex flex-col gap-1 min-w-0 ${
-                          cell.isToday
-                            ? 'bg-blue-50/70 hover:bg-blue-100/60'
-                            : cell.isCurrentMonth
+                        className={`h-[calc((100vh-225px)/6)] min-h-[68px] sm:min-h-[88px] p-0.5 sm:p-1 cursor-pointer transition-colors border-b border-slate-200/80 flex flex-col gap-0.5 min-w-0 overflow-hidden ${
+                          cell.isCurrentMonth
                             ? 'bg-white hover:bg-slate-50'
-                            : 'bg-slate-50/60 text-slate-400 hover:bg-slate-100/60'
+                            : 'bg-slate-50/50 text-slate-400 hover:bg-slate-100/60'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-start px-0.5">
                           <span
-                            className={`inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full text-[11px] sm:text-xs font-bold ${
+                            className={`inline-flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-full text-[10px] sm:text-[11px] font-bold ${
                               cell.isToday
                                 ? 'bg-blue-600 text-white'
                                 : cell.isCurrentMonth
@@ -1103,27 +1111,17 @@ export default function App() {
                           >
                             {cell.dayNumber}
                           </span>
-                          {cell.tasks.length > 0 && (
-                            <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
-                              {cell.tasks.length}
-                            </span>
-                          )}
                         </div>
 
                         <div className="space-y-0.5 w-full min-w-0">
                           {visibleTasks.map((ev) => (
                             <div
                               key={ev.id}
-                              className="w-full rounded bg-blue-50 border border-blue-100 px-1 py-0.5 text-[10px] leading-tight font-semibold text-blue-900 break-words"
+                              className="w-full truncate rounded-[3px] bg-blue-100/90 px-1 py-[1px] text-[9px] sm:text-[10px] leading-tight font-semibold text-blue-950"
                             >
                               {ev.title}
                             </div>
                           ))}
-                          {extraCount > 0 && (
-                            <div className="w-full text-[9px] leading-tight font-bold text-slate-500 px-1">
-                              +{extraCount} עוד
-                            </div>
-                          )}
                         </div>
                       </div>
                     );
