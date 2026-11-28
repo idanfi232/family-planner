@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
 
+const FAMILY_ASSIGNEE = 'משפחה';
+
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
   const parts = dateStr.split('-').map(Number);
@@ -22,28 +24,35 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const [updateAllFuture, setUpdateAllFuture] = useState(false);
   const [dateAction, setDateAction] = useState('move');
 
-  const isCustomAssignee =
-    initialTask?.assignee &&
-    !members.some((m) => m.name === initialTask.assignee || m.id === initialTask.assignee);
+  const isKnownAssignee = (val) =>
+    val === FAMILY_ASSIGNEE || members.some((m) => m.name === val || m.id === val);
+
+  const isCustomAssignee = Boolean(initialTask?.assignee && !isKnownAssignee(initialTask.assignee));
   const [customAssigneeText, setCustomAssigneeText] = useState(isCustomAssignee ? initialTask.assignee : '');
-  const [assigneeMode, setAssigneeMode] = useState(isCustomAssignee ? 'other' : initialTask?.assignee || '');
+  const [assigneeMode, setAssigneeMode] = useState(
+    isCustomAssignee ? 'other' : initialTask?.assignee || ''
+  );
 
   useEffect(() => {
     const { affected_members: _ignored, ...restTask } = initialTask || {};
+    const inferredDay =
+      restTask.day_of_week !== undefined && restTask.day_of_week !== null
+        ? restTask.day_of_week
+        : getDayOfWeekFromDateStr(restTask.date) ?? 0;
+
     setTask({
       ...restTask,
-      category: normalizeCategory(initialTask?.category),
-      schedule_lessons: Array.isArray(initialTask?.schedule_lessons) ? initialTask.schedule_lessons : [],
+      day_of_week: inferredDay,
+      category: normalizeCategory(restTask?.category),
+      schedule_lessons: Array.isArray(restTask?.schedule_lessons) ? restTask.schedule_lessons : [],
     });
     setUpdateAllFuture(false);
     setDateAction('move');
 
-    const custom =
-      initialTask?.assignee &&
-      !members.some((m) => m.name === initialTask.assignee || m.id === initialTask.assignee);
-    setAssigneeMode(custom ? 'other' : initialTask?.assignee || '');
-    setCustomAssigneeText(custom ? initialTask.assignee : '');
-  }, [initialTask, members]);
+    const custom = Boolean(restTask?.assignee && !isKnownAssignee(restTask.assignee));
+    setAssigneeMode(custom ? 'other' : restTask?.assignee || '');
+    setCustomAssigneeText(custom ? restTask.assignee : '');
+  }, [initialTask, members, isOpen]);
 
   if (!isOpen) return null;
 
@@ -95,7 +104,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const finalAssignee = assigneeMode === 'other' ? customAssigneeText : assigneeMode;
+    const finalAssignee = assigneeMode === 'other' ? customAssigneeText.trim() : assigneeMode;
     const editScope = updateAllFuture ? 'template' : 'instance';
     const normalizedCategory = normalizeCategory(task.category);
     const cleanedLessons =
@@ -142,7 +151,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               type="text"
               required
               placeholder="למשל: מערכת שעות טל, אימון כדורגל..."
-              value={task.title}
+              value={task.title || ''}
               onChange={(e) => setTask({ ...task, title: e.target.value })}
               className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
             />
@@ -179,7 +188,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             <div>
               <label className="block text-sm font-medium text-slate-700">סוג אירוע</label>
               <select
-                value={task.type}
+                value={task.type || 'routine'}
                 onChange={(e) => setTask({ ...task, type: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
@@ -206,7 +215,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               <div>
                 <label className="block text-sm font-medium text-slate-700">יום בשבוע (לשגרה)</label>
                 <select
-                  value={task.day_of_week}
+                  value={task.day_of_week ?? 0}
                   onChange={(e) => handleDayOfWeekChange(parseInt(e.target.value, 10))}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                 >
@@ -307,6 +316,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
             >
               <option value="">בחר מבצע...</option>
+              <option value={FAMILY_ASSIGNEE}>{FAMILY_ASSIGNEE}</option>
               {members.map((member) => (
                 <option key={member.id} value={member.name}>
                   {member.name}

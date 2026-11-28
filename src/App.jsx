@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
@@ -21,23 +21,46 @@ const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
 const TELEGRAM_BOT_TOKEN = (import.meta.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
 const TELEGRAM_CHAT_ID = (import.meta.env.VITE_TELEGRAM_CHAT_ID || '').trim();
 
-const getTodayStr = () => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+const HEBREW_MONTHS = [
+  'ינואר',
+  'פברואר',
+  'מרץ',
+  'אפריל',
+  'מאי',
+  'יוני',
+  'יולי',
+  'אוגוסט',
+  'ספטמבר',
+  'אוקטובר',
+  'נובמבר',
+  'דצמבר',
+];
+
+const formatLocalDateStr = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 };
 
+const parseLocalDateStr = (dateStr) => {
+  if (!dateStr) return new Date();
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
+const getTodayStr = () => formatLocalDateStr(new Date());
+
 const getSundayOfWeek = (date) => {
-  const d = typeof date === 'string' ? new Date(`${date}T00:00:00`) : new Date(date);
-  const day = d.getDay();
-  const diff = d.getDate() - day;
-  d.setDate(diff);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const dayNum = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${dayNum}`;
+  const d = typeof date === 'string' ? parseLocalDateStr(date) : new Date(date);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay());
+  return formatLocalDateStr(d);
+};
+
+const getFirstOfMonthStr = (date) => {
+  const d = typeof date === 'string' ? parseLocalDateStr(date) : new Date(date);
+  return formatLocalDateStr(new Date(d.getFullYear(), d.getMonth(), 1));
 };
 
 const sendTelegramNotification = async (task, actionType) => {
@@ -45,9 +68,9 @@ const sendTelegramNotification = async (task, actionType) => {
   if (!task || !task.date) return;
 
   const todaySundayStr = getSundayOfWeek(new Date());
-  const saturdayDate = new Date(`${todaySundayStr}T00:00:00`);
+  const saturdayDate = parseLocalDateStr(todaySundayStr);
   saturdayDate.setDate(saturdayDate.getDate() + 6);
-  const todaySaturdayStr = `${saturdayDate.getFullYear()}-${String(saturdayDate.getMonth() + 1).padStart(2, '0')}-${String(saturdayDate.getDate()).padStart(2, '0')}`;
+  const todaySaturdayStr = formatLocalDateStr(saturdayDate);
 
   if (task.date < todaySundayStr || task.date > todaySaturdayStr) {
     return;
@@ -99,11 +122,13 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('schedule');
   const [currentWeekStart, setCurrentWeekStart] = useState(() => getSundayOfWeek(new Date()));
+  const [currentMonthStr, setCurrentMonthStr] = useState(() => getFirstOfMonthStr(new Date()));
   const [templates, setTemplates] = useState([]);
   const [events, setEvents] = useState([]);
   const [members, setMembers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  // 'day' | 'week' | 'month'
   const [viewMode, setViewMode] = useState(() => (window.innerWidth < 768 ? 'day' : 'week'));
   const [selectedDayIndex, setSelectedDayIndex] = useState(() => new Date().getDay());
 
@@ -120,9 +145,12 @@ export default function App() {
   const headerRef = useRef(null);
   const dayTouchStartRef = useRef(null);
   const weekDateInputRef = useRef(null);
+  const weekScrollRef = useRef(null);
+  const weekDayRefs = useRef({});
 
   const todayStr = getTodayStr();
   const currentSystemWeekStart = getSundayOfWeek(new Date());
+  const currentSystemMonthStr = getFirstOfMonthStr(new Date());
 
   const isAuthorizedUser = Boolean(
     user?.email && AUTHORIZED_EMAILS.includes(user.email.trim().toLowerCase())
@@ -253,6 +281,59 @@ export default function App() {
     };
   }, [isAuthorizedUser]);
 
+  const filterEvent = (e) => {
+    if (e.status === 'cancelled') return false;
+    if (selectedMemberFilter !== 'all' && e.assignee !== selectedMemberFilter) return false;
+    if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
+    return true;
+  };
+
+  // רצף ימים רחב לגלילה אופקית רציפה (שבוע קודם + השבוע הנוכחי + שבוע הבא)
+  const continuousWeekDays = useMemo(() => {
+    const baseSunday = parseLocalDateStr(currentWeekStart);
+    baseSunday.setDate(baseSunday.getDate() - 7);
+    const list = [];
+
+    for (let i = 0; i < 21; i++) {
+      const d = new Date(baseSunday);
+      d.setDate(baseSunday.getDate() + i);
+      const dateStr = formatLocalDateStr(d);
+      const dayMeta = DAYS_OF_WEEK[d.getDay()];
+      const dayTasks = events.filter((e) => e.date === dateStr && filterEvent(e));
+      list.push({
+        ...dayMeta,
+        dateStr,
+        tasks: dayTasks,
+      });
+    }
+
+    return list;
+  }, [currentWeekStart, events, selectedMemberFilter, selectedCategoryFilter]);
+
+  // מיקוד היום הנוכחי במרכז תצוגת השבוע בכניסה/שינוי שבוע
+  useEffect(() => {
+    if (activeTab !== 'schedule' || viewMode !== 'week' || isLoading) return;
+
+    const frame = requestAnimationFrame(() => {
+      const container = weekScrollRef.current;
+      const centerDateStr = continuousWeekDays.some((d) => d.dateStr === todayStr)
+        ? todayStr
+        : continuousWeekDays[10]?.dateStr;
+      const centerEl = centerDateStr ? weekDayRefs.current[centerDateStr] : null;
+
+      if (container && centerEl) {
+        const targetLeft =
+          centerEl.offsetLeft - container.clientWidth / 2 + centerEl.clientWidth / 2;
+        container.scrollTo({
+          left: Math.max(0, targetLeft),
+          behavior: 'auto',
+        });
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, continuousWeekDays.length]);
+
   if (authChecking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">
@@ -272,7 +353,7 @@ export default function App() {
           <div className="space-y-1">
             <h1 className="text-xl font-extrabold text-slate-900">המערכת המשפחתית</h1>
             <p className="text-xs text-slate-500">
-              התחבר עם חשבון Google המורשה כדי לגשת ללו״ז, למשימות ולנכסים.
+              התחבר עם חשבון Google המורשה כדי לגשת ללו״ז, למשימות ולפיננסי.
             </p>
           </div>
 
@@ -308,18 +389,22 @@ export default function App() {
   }
 
   const changeWeek = (offsetWeeks) => {
-    const d = new Date(`${currentWeekStart}T00:00:00`);
+    const d = parseLocalDateStr(currentWeekStart);
     d.setDate(d.getDate() + offsetWeeks * 7);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const dayNum = String(d.getDate()).padStart(2, '0');
-    setCurrentWeekStart(`${y}-${m}-${dayNum}`);
+    setCurrentWeekStart(formatLocalDateStr(d));
+  };
+
+  const changeMonth = (offsetMonths) => {
+    const d = parseLocalDateStr(currentMonthStr);
+    const nextFirst = new Date(d.getFullYear(), d.getMonth() + offsetMonths, 1);
+    setCurrentMonthStr(formatLocalDateStr(nextFirst));
   };
 
   const handleSelectWeekDate = (pickedDateStr) => {
     if (!pickedDateStr) return;
     setCurrentWeekStart(getSundayOfWeek(pickedDateStr));
-    const pickedObj = new Date(`${pickedDateStr}T00:00:00`);
+    setCurrentMonthStr(getFirstOfMonthStr(pickedDateStr));
+    const pickedObj = parseLocalDateStr(pickedDateStr);
     if (!isNaN(pickedObj.getTime())) {
       setSelectedDayIndex(pickedObj.getDay());
     }
@@ -340,9 +425,20 @@ export default function App() {
     input.click();
   };
 
-  const handleJumpToCurrentWeek = () => {
-    setCurrentWeekStart(getSundayOfWeek(new Date()));
-    setSelectedDayIndex(new Date().getDay());
+  const handleJumpToToday = () => {
+    const now = new Date();
+    setCurrentWeekStart(getSundayOfWeek(now));
+    setCurrentMonthStr(getFirstOfMonthStr(now));
+    setSelectedDayIndex(now.getDay());
+  };
+
+  const handleOpenDayFromDate = (dateStr) => {
+    if (!dateStr) return;
+    const d = parseLocalDateStr(dateStr);
+    setCurrentWeekStart(getSundayOfWeek(d));
+    setCurrentMonthStr(getFirstOfMonthStr(d));
+    setSelectedDayIndex(d.getDay());
+    setViewMode('day');
   };
 
   const handlePopulateWeek = async () => {
@@ -364,8 +460,10 @@ export default function App() {
   };
 
   const handleOpenAddModal = (dayIndex, dateStr) => {
-    const newTask = createEmptyTask(dayIndex);
-    newTask.date = dateStr;
+    const computedDay =
+      dateStr ? parseLocalDateStr(dateStr).getDay() : (dayIndex ?? new Date().getDay());
+    const newTask = createEmptyTask(computedDay);
+    newTask.date = dateStr || todayStr;
     setEditingTask(newTask);
     setIsModalOpen(true);
   };
@@ -494,38 +592,56 @@ export default function App() {
   };
 
   const allWeekDays = DAYS_OF_WEEK.map((day, index) => {
-    const d = new Date(`${currentWeekStart}T00:00:00`);
+    const d = parseLocalDateStr(currentWeekStart);
     d.setDate(d.getDate() + index);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const dayNum = String(d.getDate()).padStart(2, '0');
-    const dateStr = `${y}-${m}-${dayNum}`;
+    const dateStr = formatLocalDateStr(d);
     const rawTasks = events.filter((e) => e.date === dateStr);
     return { ...day, dateStr, tasks: rawTasks };
   });
 
-  const weekDays = allWeekDays.map((day) => {
-    const dayTasks = day.tasks.filter((e) => {
-      if (e.status === 'cancelled') return false;
+  const weekDays = allWeekDays.map((day) => ({
+    ...day,
+    tasks: day.tasks.filter(filterEvent),
+  }));
 
-      if (selectedMemberFilter !== 'all') {
-        if (e.assignee !== selectedMemberFilter) return false;
-      }
+  // תאי רשת חודשית (42 תאים - 6 שבועות א'-ש')
+  const monthGridData = useMemo(() => {
+    const firstDayObj = parseLocalDateStr(currentMonthStr);
+    const year = firstDayObj.getFullYear();
+    const month = firstDayObj.getMonth();
+    const startOffset = firstDayObj.getDay();
 
-      if (selectedCategoryFilter !== 'all') {
-        if (normalizeCategory(e.category) !== selectedCategoryFilter) return false;
-      }
+    const gridStart = new Date(year, month, 1 - startOffset);
+    const cells = [];
 
-      return true;
-    });
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      const dateStr = formatLocalDateStr(d);
+      const dayEvents = events
+        .filter((e) => e.date === dateStr && filterEvent(e))
+        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
-    return { ...day, tasks: dayTasks };
-  });
+      cells.push({
+        dateStr,
+        dayNumber: d.getDate(),
+        isCurrentMonth: d.getMonth() === month,
+        isToday: dateStr === todayStr,
+        tasks: dayEvents,
+      });
+    }
+
+    return {
+      title: `${HEBREW_MONTHS[month]} ${year}`,
+      cells,
+    };
+  }, [currentMonthStr, events, selectedMemberFilter, selectedCategoryFilter, todayStr]);
 
   const weekEndStr = weekDays[6]?.dateStr;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
   const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
+  const isCurrentMonth = currentMonthStr === currentSystemMonthStr;
 
   const renderWeekNavigationBar = (compact = false) => (
     <div className={`flex items-center justify-between gap-2 ${compact ? '' : 'bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs'}`}>
@@ -561,10 +677,10 @@ export default function App() {
         {!isCurrentWeek && (
           <button
             type="button"
-            onClick={handleJumpToCurrentWeek}
+            onClick={handleJumpToToday}
             className="mt-0.5 text-[10px] font-bold text-blue-600 hover:underline"
           >
-            חזור להשבוע
+            חזור להיום
           </button>
         )}
       </div>
@@ -575,6 +691,39 @@ export default function App() {
         className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
       >
         שבוע הבא <ChevronLeft className="h-4 w-4" />
+      </button>
+    </div>
+  );
+
+  const renderMonthNavigationBar = () => (
+    <div className="flex items-center justify-between gap-2 bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs">
+      <button
+        type="button"
+        onClick={() => changeMonth(-1)}
+        className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+      >
+        <ChevronRight className="h-4 w-4" /> חודש קודם
+      </button>
+
+      <div className="flex flex-col items-center justify-center">
+        <span className="text-sm font-extrabold text-slate-900">{monthGridData.title}</span>
+        {!isCurrentMonth && (
+          <button
+            type="button"
+            onClick={handleJumpToToday}
+            className="mt-0.5 text-[10px] font-bold text-blue-600 hover:underline"
+          >
+            חזור להיום
+          </button>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => changeMonth(1)}
+        className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+      >
+        חודש הבא <ChevronLeft className="h-4 w-4" />
       </button>
     </div>
   );
@@ -684,7 +833,7 @@ export default function App() {
                 }`}
               >
                 <Shield className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
-                <span>נכסים</span>
+                <span>פיננסי</span>
               </button>
             </div>
           </nav>
@@ -705,20 +854,33 @@ export default function App() {
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <div className="flex rounded-xl border border-slate-200 bg-slate-100 p-0.5">
                     <button
+                      type="button"
                       onClick={() => setViewMode('day')}
                       className={`rounded-lg px-2 py-1 text-[11px] sm:text-xs font-semibold ${viewMode === 'day' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}`}
                     >
                       יום
                     </button>
                     <button
-                      onClick={() => setViewMode('week')}
+                      type="button"
+                      onClick={() => {
+                        setCurrentWeekStart(getSundayOfWeek(new Date()));
+                        setViewMode('week');
+                      }}
                       className={`rounded-lg px-2 py-1 text-[11px] sm:text-xs font-semibold ${viewMode === 'week' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}`}
                     >
                       שבוע
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('month')}
+                      className={`rounded-lg px-2 py-1 text-[11px] sm:text-xs font-semibold ${viewMode === 'month' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}`}
+                    >
+                      חודש
+                    </button>
                   </div>
 
                   <button
+                    type="button"
                     onClick={handlePopulateWeek}
                     title="טען שגרה שבועית"
                     className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 border border-indigo-200 px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
@@ -769,14 +931,23 @@ export default function App() {
                     <div className="flex items-center gap-1 overflow-x-auto max-w-full">
                       <span className="text-xs font-medium text-slate-500">משתתף:</span>
                       <button
+                        type="button"
                         onClick={() => setSelectedMemberFilter('all')}
                         className={`rounded-lg px-2 py-1 text-xs font-semibold ${selectedMemberFilter === 'all' ? 'bg-slate-800 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
                       >
                         כולם
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMemberFilter('משפחה')}
+                        className={`rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap ${selectedMemberFilter === 'משפחה' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
+                      >
+                        משפחה
+                      </button>
                       {members.map((member) => (
                         <button
                           key={member.id}
+                          type="button"
                           onClick={() => setSelectedMemberFilter(member.name)}
                           className={`rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap ${selectedMemberFilter === member.name ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
                         >
@@ -799,6 +970,7 @@ export default function App() {
 
                     {activeFiltersCount > 0 && (
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedMemberFilter('all');
                           setSelectedCategoryFilter('all');
@@ -824,20 +996,109 @@ export default function App() {
             <div className="space-y-4">
               {renderWeekNavigationBar(false)}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-                {weekDays.map((day) => (
-                  <DayColumn
+              {/* גלילה אופקית רציפה וחופשית של 3 ימים נראים במרכז */}
+              <div
+                ref={weekScrollRef}
+                className="flex gap-3 overflow-x-auto pb-2 scroll-smooth"
+              >
+                {continuousWeekDays.map((day) => (
+                  <div
                     key={day.dateStr}
-                    dayName={day.name}
-                    dateStr={day.dateStr}
-                    tasks={day.tasks}
-                    members={members}
-                    onAddTask={() => handleOpenAddModal(day.id, day.dateStr)}
-                    onEditTask={handleOpenEditModal}
-                    onToggleComplete={handleToggleCompleteTask}
-                    isToday={day.dateStr === todayStr}
-                  />
+                    ref={(el) => {
+                      if (el) {
+                        weekDayRefs.current[day.dateStr] = el;
+                      } else {
+                        delete weekDayRefs.current[day.dateStr];
+                      }
+                    }}
+                    className="w-[calc((100%-1.5rem)/3)] min-w-[210px] sm:min-w-[260px] shrink-0"
+                  >
+                    <DayColumn
+                      dayName={day.name}
+                      dateStr={day.dateStr}
+                      tasks={day.tasks}
+                      members={members}
+                      onAddTask={() => handleOpenAddModal(day.id, day.dateStr)}
+                      onEditTask={handleOpenEditModal}
+                      onToggleComplete={handleToggleCompleteTask}
+                      isToday={day.dateStr === todayStr}
+                    />
+                  </div>
                 ))}
+              </div>
+            </div>
+          ) : viewMode === 'month' ? (
+            <div className="space-y-3.5">
+              {renderMonthNavigationBar()}
+
+              <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+                  {DAYS_OF_WEEK.map((d) => (
+                    <div
+                      key={d.id}
+                      className="py-2 text-center text-[11px] sm:text-xs font-extrabold text-slate-600"
+                    >
+                      {d.name.slice(0, 1) === 'ש' && d.name === 'שבת' ? 'שבת' : d.name}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 divide-x divide-x-reverse divide-slate-100">
+                  {monthGridData.cells.map((cell) => {
+                    const visibleTasks = cell.tasks.slice(0, 2);
+                    const extraCount = cell.tasks.length - visibleTasks.length;
+
+                    return (
+                      <div
+                        key={cell.dateStr}
+                        onClick={() => handleOpenDayFromDate(cell.dateStr)}
+                        className={`min-h-[86px] sm:min-h-[112px] p-1.5 sm:p-2 cursor-pointer transition-colors border-b border-slate-100 flex flex-col gap-1 ${
+                          cell.isToday
+                            ? 'bg-blue-50/70 hover:bg-blue-100/60'
+                            : cell.isCurrentMonth
+                            ? 'bg-white hover:bg-slate-50'
+                            : 'bg-slate-50/60 text-slate-400 hover:bg-slate-100/60'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`inline-flex h-5 w-5 sm:h-6 sm:w-6 items-center justify-center rounded-full text-[11px] sm:text-xs font-bold ${
+                              cell.isToday
+                                ? 'bg-blue-600 text-white'
+                                : cell.isCurrentMonth
+                                ? 'text-slate-800'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {cell.dayNumber}
+                          </span>
+                          {cell.tasks.length > 0 && (
+                            <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
+                              {cell.tasks.length}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="space-y-1 min-w-0">
+                          {visibleTasks.map((ev) => (
+                            <div
+                              key={ev.id}
+                              className="truncate rounded-md bg-blue-50 border border-blue-100 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-blue-900"
+                            >
+                              {ev.time ? `${ev.time} ` : ''}
+                              {ev.title}
+                            </div>
+                          ))}
+                          {extraCount > 0 && (
+                            <div className="text-[10px] font-bold text-slate-500 px-1">
+                              +{extraCount} עוד
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           ) : (
@@ -905,12 +1166,18 @@ export default function App() {
 
       {activeTab === 'schedule' && (
         <button
+          type="button"
           onClick={() => {
-            const defaultDate = viewMode === 'day' ? weekDays[selectedDayIndex]?.dateStr || todayStr : todayStr;
-            const defaultDayIdx = defaultDate ? new Date(`${defaultDate}T00:00:00`).getDay() : new Date().getDay();
+            const defaultDate =
+              viewMode === 'day'
+                ? weekDays[selectedDayIndex]?.dateStr || todayStr
+                : viewMode === 'month'
+                ? (currentMonthStr.slice(0, 7) === todayStr.slice(0, 7) ? todayStr : currentMonthStr)
+                : todayStr;
+            const defaultDayIdx = defaultDate ? parseLocalDateStr(defaultDate).getDay() : new Date().getDay();
             handleOpenAddModal(defaultDayIdx, defaultDate);
           }}
-          title="הוסף אירוע לכל תאריך"
+          title="הוסף אירוע"
           className="fixed bottom-6 left-6 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-blue-600 text-white shadow-xl shadow-blue-300 transition-transform hover:scale-105 hover:bg-blue-700 active:scale-95"
         >
           <Plus className="h-7 w-7" />

@@ -2,12 +2,20 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, BookOpen, Sparkles, Clock, Calendar, Ban } from 'lucide-react';
 import { EVENT_CATEGORIES, normalizeCategory } from '../types/models';
 
+const FAMILY_ASSIGNEE = 'משפחה';
+
 const getLocalTodayStr = () => {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+};
+
+const matchesQuickMember = (assignee, activeMember) => {
+  if (!activeMember) return true;
+  if (assignee === FAMILY_ASSIGNEE) return true;
+  return assignee === activeMember;
 };
 
 export default function QuickScheduleModal({
@@ -43,15 +51,13 @@ export default function QuickScheduleModal({
     return (weekDays || []).map((day) => {
       const activeDayTasks = (day.tasks || []).filter((item) => {
         if (item.status === 'cancelled') return false;
-        if (!activeMember) return true;
-        return item.assignee === activeMember;
+        return matchesQuickMember(item.assignee, activeMember);
       });
 
       const explicitCancelled = (allEvents || [])
         .filter((ev) => {
           if (ev.date !== day.dateStr || ev.status !== 'cancelled') return false;
-          if (!activeMember) return true;
-          return ev.assignee === activeMember;
+          return matchesQuickMember(ev.assignee, activeMember);
         })
         .map((ev) => ({ ...ev, _isCancelled: true }));
 
@@ -67,7 +73,7 @@ export default function QuickScheduleModal({
         .filter((tpl) => {
           if (tpl.type !== 'routine') return false;
           if (tpl.day_of_week !== day.id) return false;
-          if (activeMember && tpl.assignee !== activeMember) return false;
+          if (!matchesQuickMember(tpl.assignee, activeMember)) return false;
           if (cancelledTemplateIds.has(tpl.id) || activeTemplateIdsOnDay.has(tpl.id)) return false;
 
           const hasInstanceInWeek = (allEvents || []).some(
@@ -93,6 +99,7 @@ export default function QuickScheduleModal({
             lessons.push({
               ...lesson,
               scheduleTitle: item.title,
+              isFamily: item.assignee === FAMILY_ASSIGNEE,
             });
           });
         }
@@ -149,7 +156,7 @@ export default function QuickScheduleModal({
         <div className="flex items-center justify-between border-b px-6 py-4">
           <div>
             <h3 className="text-lg sm:text-xl font-bold text-slate-900">מבט מהיר — מערכת שעות, חוגים ואירועים</h3>
-            <p className="text-xs text-slate-500">תצוגה שבועית מלאה לפי משתתף/ילד (אחראי)</p>
+            <p className="text-xs text-slate-500">תצוגה שבועית מלאה לפי משתתף/ילד (כולל אירועי משפחה)</p>
           </div>
           <button
             type="button"
@@ -314,9 +321,16 @@ export default function QuickScheduleModal({
                                   )}
                                 </div>
                                 <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
-                                    {getCategoryName(ev.category)}
-                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
+                                      {getCategoryName(ev.category)}
+                                    </span>
+                                    {ev.assignee === FAMILY_ASSIGNEE && (
+                                      <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
+                                        {FAMILY_ASSIGNEE}
+                                      </span>
+                                    )}
+                                  </div>
                                   {ev.location && <span className="truncate">{ev.location}</span>}
                                 </div>
                                 {ev.notes && (
