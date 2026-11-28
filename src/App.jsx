@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
@@ -156,6 +156,71 @@ export default function App() {
     user?.email && AUTHORIZED_EMAILS.includes(user.email.trim().toLowerCase())
   );
 
+  const filterEvent = useCallback(
+    (e) => {
+      if (e.status === 'cancelled') return false;
+      if (selectedMemberFilter !== 'all' && e.assignee !== selectedMemberFilter) return false;
+      if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
+      return true;
+    },
+    [selectedMemberFilter, selectedCategoryFilter]
+  );
+
+  // רצף ימים רחב לגלילה אופקית רציפה (שבוע קודם + השבוע הנוכחי + שבוע הבא)
+  const continuousWeekDays = useMemo(() => {
+    const baseSunday = parseLocalDateStr(currentWeekStart);
+    baseSunday.setDate(baseSunday.getDate() - 7);
+    const list = [];
+
+    for (let i = 0; i < 21; i++) {
+      const d = new Date(baseSunday);
+      d.setDate(baseSunday.getDate() + i);
+      const dateStr = formatLocalDateStr(d);
+      const dayMeta = DAYS_OF_WEEK[d.getDay()];
+      const dayTasks = events.filter((e) => e.date === dateStr && filterEvent(e));
+      list.push({
+        ...dayMeta,
+        dateStr,
+        tasks: dayTasks,
+      });
+    }
+
+    return list;
+  }, [currentWeekStart, events, filterEvent]);
+
+  // תאי רשת חודשית (42 תאים - 6 שבועות א'-ש')
+  const monthGridData = useMemo(() => {
+    const firstDayObj = parseLocalDateStr(currentMonthStr);
+    const year = firstDayObj.getFullYear();
+    const month = firstDayObj.getMonth();
+    const startOffset = firstDayObj.getDay();
+
+    const gridStart = new Date(year, month, 1 - startOffset);
+    const cells = [];
+
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      const dateStr = formatLocalDateStr(d);
+      const dayEvents = events
+        .filter((e) => e.date === dateStr && filterEvent(e))
+        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+      cells.push({
+        dateStr,
+        dayNumber: d.getDate(),
+        isCurrentMonth: d.getMonth() === month,
+        isToday: dateStr === todayStr,
+        tasks: dayEvents,
+      });
+    }
+
+    return {
+      title: `${HEBREW_MONTHS[month]} ${year}`,
+      cells,
+    };
+  }, [currentMonthStr, events, filterEvent, todayStr]);
+
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -281,35 +346,6 @@ export default function App() {
     };
   }, [isAuthorizedUser]);
 
-  const filterEvent = (e) => {
-    if (e.status === 'cancelled') return false;
-    if (selectedMemberFilter !== 'all' && e.assignee !== selectedMemberFilter) return false;
-    if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
-    return true;
-  };
-
-  // רצף ימים רחב לגלילה אופקית רציפה (שבוע קודם + השבוע הנוכחי + שבוע הבא)
-  const continuousWeekDays = useMemo(() => {
-    const baseSunday = parseLocalDateStr(currentWeekStart);
-    baseSunday.setDate(baseSunday.getDate() - 7);
-    const list = [];
-
-    for (let i = 0; i < 21; i++) {
-      const d = new Date(baseSunday);
-      d.setDate(baseSunday.getDate() + i);
-      const dateStr = formatLocalDateStr(d);
-      const dayMeta = DAYS_OF_WEEK[d.getDay()];
-      const dayTasks = events.filter((e) => e.date === dateStr && filterEvent(e));
-      list.push({
-        ...dayMeta,
-        dateStr,
-        tasks: dayTasks,
-      });
-    }
-
-    return list;
-  }, [currentWeekStart, events, selectedMemberFilter, selectedCategoryFilter]);
-
   // מיקוד היום הנוכחי במרכז תצוגת השבוע בכניסה/שינוי שבוע
   useEffect(() => {
     if (activeTab !== 'schedule' || viewMode !== 'week' || isLoading) return;
@@ -332,7 +368,7 @@ export default function App() {
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, continuousWeekDays.length]);
+  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, continuousWeekDays]);
 
   if (authChecking) {
     return (
@@ -603,39 +639,6 @@ export default function App() {
     ...day,
     tasks: day.tasks.filter(filterEvent),
   }));
-
-  // תאי רשת חודשית (42 תאים - 6 שבועות א'-ש')
-  const monthGridData = useMemo(() => {
-    const firstDayObj = parseLocalDateStr(currentMonthStr);
-    const year = firstDayObj.getFullYear();
-    const month = firstDayObj.getMonth();
-    const startOffset = firstDayObj.getDay();
-
-    const gridStart = new Date(year, month, 1 - startOffset);
-    const cells = [];
-
-    for (let i = 0; i < 42; i++) {
-      const d = new Date(gridStart);
-      d.setDate(gridStart.getDate() + i);
-      const dateStr = formatLocalDateStr(d);
-      const dayEvents = events
-        .filter((e) => e.date === dateStr && filterEvent(e))
-        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-
-      cells.push({
-        dateStr,
-        dayNumber: d.getDate(),
-        isCurrentMonth: d.getMonth() === month,
-        isToday: dateStr === todayStr,
-        tasks: dayEvents,
-      });
-    }
-
-    return {
-      title: `${HEBREW_MONTHS[month]} ${year}`,
-      cells,
-    };
-  }, [currentMonthStr, events, selectedMemberFilter, selectedCategoryFilter, todayStr]);
 
   const weekEndStr = weekDays[6]?.dateStr;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
@@ -1038,7 +1041,7 @@ export default function App() {
                       key={d.id}
                       className="py-2 text-center text-[11px] sm:text-xs font-extrabold text-slate-600"
                     >
-                      {d.name.slice(0, 1) === 'ש' && d.name === 'שבת' ? 'שבת' : d.name}
+                      {d.name}
                     </div>
                   ))}
                 </div>
