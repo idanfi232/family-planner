@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft } from 'lucide-react';
+import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, Check } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
 
 const FAMILY_ASSIGNEE = 'משפחה';
@@ -10,6 +10,33 @@ const getDayOfWeekFromDateStr = (dateStr) => {
   if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
   const [year, month, day] = parts;
   return new Date(year, month - 1, day).getDay();
+};
+
+const extractInitialAssignees = (initialTask, members) => {
+  const rawList = Array.isArray(initialTask?.assignees) && initialTask.assignees.length > 0
+    ? initialTask.assignees
+    : initialTask?.assignee
+    ? String(initialTask.assignee)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  const knownNames = new Set([FAMILY_ASSIGNEE, ...(members || []).map((m) => m.name)]);
+  const selected = [];
+  let customText = '';
+  let hasOther = false;
+
+  rawList.forEach((item) => {
+    if (knownNames.has(item)) {
+      if (!selected.includes(item)) selected.push(item);
+    } else {
+      hasOther = true;
+      customText = customText ? `${customText}, ${item}` : item;
+    }
+  });
+
+  return { selected, hasOther, customText };
 };
 
 export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members }) {
@@ -24,14 +51,10 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const [updateAllFuture, setUpdateAllFuture] = useState(false);
   const [dateAction, setDateAction] = useState('move');
 
-  const isKnownAssignee = (val) =>
-    val === FAMILY_ASSIGNEE || members.some((m) => m.name === val || m.id === val);
-
-  const isCustomAssignee = Boolean(initialTask?.assignee && !isKnownAssignee(initialTask.assignee));
-  const [customAssigneeText, setCustomAssigneeText] = useState(isCustomAssignee ? initialTask.assignee : '');
-  const [assigneeMode, setAssigneeMode] = useState(
-    isCustomAssignee ? 'other' : initialTask?.assignee || ''
-  );
+  const initialExtracted = extractInitialAssignees(initialTask, members);
+  const [selectedAssignees, setSelectedAssignees] = useState(initialExtracted.selected);
+  const [includeOtherAssignee, setIncludeOtherAssignee] = useState(initialExtracted.hasOther);
+  const [customAssigneeText, setCustomAssigneeText] = useState(initialExtracted.customText);
 
   useEffect(() => {
     const { affected_members: _ignored, ...restTask } = initialTask || {};
@@ -49,9 +72,10 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     setUpdateAllFuture(false);
     setDateAction('move');
 
-    const custom = Boolean(restTask?.assignee && !isKnownAssignee(restTask.assignee));
-    setAssigneeMode(custom ? 'other' : restTask?.assignee || '');
-    setCustomAssigneeText(custom ? restTask.assignee : '');
+    const extracted = extractInitialAssignees(restTask, members);
+    setSelectedAssignees(extracted.selected);
+    setIncludeOtherAssignee(extracted.hasOther);
+    setCustomAssigneeText(extracted.customText);
   }, [initialTask, members, isOpen]);
 
   if (!isOpen) return null;
@@ -62,6 +86,12 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
   const lessons = Array.isArray(task.schedule_lessons) ? task.schedule_lessons : [];
+
+  const toggleAssignee = (name) => {
+    setSelectedAssignees((prev) =>
+      prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]
+    );
+  };
 
   const handleDateChange = (newDateStr) => {
     const computedDay = getDayOfWeekFromDateStr(newDateStr);
@@ -104,7 +134,21 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    const finalAssignee = assigneeMode === 'other' ? customAssigneeText.trim() : assigneeMode;
+    const customNames = includeOtherAssignee
+      ? customAssigneeText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
+    const finalAssigneesList = [...selectedAssignees];
+    customNames.forEach((cName) => {
+      if (!finalAssigneesList.includes(cName)) {
+        finalAssigneesList.push(cName);
+      }
+    });
+
+    const finalAssigneeSummary = finalAssigneesList.join(', ');
     const editScope = updateAllFuture ? 'template' : 'instance';
     const normalizedCategory = normalizeCategory(task.category);
     const cleanedLessons =
@@ -118,7 +162,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       {
         ...task,
         category: normalizedCategory,
-        assignee: finalAssignee,
+        assignee: finalAssigneeSummary,
+        assignees: finalAssigneesList,
         schedule_lessons: cleanedLessons,
         _dateAction: hasDateChanged ? dateAction : 'move',
         _previousDate: originalDate,
@@ -127,6 +172,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     );
     onClose();
   };
+
+  const assigneeOptions = [FAMILY_ASSIGNEE, ...(members || []).map((m) => m.name)];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
@@ -307,29 +354,64 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           </div>
 
           <div>
-            <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
-              <User className="h-4 text-slate-400" /> מי מבצע / אחראי?
-            </label>
-            <select
-              value={assigneeMode}
-              onChange={(e) => setAssigneeMode(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-            >
-              <option value="">בחר מבצע...</option>
-              <option value={FAMILY_ASSIGNEE}>{FAMILY_ASSIGNEE}</option>
-              {members.map((member) => (
-                <option key={member.id} value={member.name}>
-                  {member.name}
-                </option>
-              ))}
-              <option value="other">מישהו אחר...</option>
-            </select>
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                <User className="h-4 text-slate-400" /> מי מבצע / אחראי? (ניתן לבחור כמה)
+              </label>
+              {(selectedAssignees.length > 0 || includeOtherAssignee) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAssignees([]);
+                    setIncludeOtherAssignee(false);
+                    setCustomAssigneeText('');
+                  }}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+                >
+                  נקה בחירה
+                </button>
+              )}
+            </div>
 
-            {assigneeMode === 'other' && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {assigneeOptions.map((optionName) => {
+                const isSelected = selectedAssignees.includes(optionName);
+                return (
+                  <button
+                    key={optionName}
+                    type="button"
+                    onClick={() => toggleAssignee(optionName)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                      isSelected
+                        ? 'border-blue-600 bg-blue-600 text-white shadow-2xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    {isSelected && <Check className="h-3.5 w-3.5" />}
+                    <span>{optionName}</span>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setIncludeOtherAssignee((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                  includeOtherAssignee
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-2xs'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {includeOtherAssignee && <Check className="h-3.5 w-3.5" />}
+                <span>מישהו אחר...</span>
+              </button>
+            </div>
+
+            {includeOtherAssignee && (
               <input
                 type="text"
                 required
-                placeholder="הקלד שם מבצע..."
+                placeholder="הקלד שם מבצע (אפשר מופרד בפסיק)..."
                 value={customAssigneeText}
                 onChange={(e) => setCustomAssigneeText(e.target.value)}
                 className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"

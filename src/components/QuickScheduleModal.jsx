@@ -1,36 +1,70 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, BookOpen, Sparkles, Clock, Calendar, Ban } from 'lucide-react';
-import { EVENT_CATEGORIES, normalizeCategory } from '../types/models';
+import { X, BookOpen, Sparkles, Clock, Calendar, Ban, ChevronRight, ChevronLeft } from 'lucide-react';
+import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory } from '../types/models';
 
 const FAMILY_ASSIGNEE = 'משפחה';
 
-const getLocalTodayStr = () => {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
+const formatLocalDateStr = (dateObj) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 };
 
-const matchesQuickMember = (assignee, activeMember) => {
+const parseLocalDateStr = (dateStr) => {
+  if (!dateStr) return new Date();
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
+const getLocalTodayStr = () => formatLocalDateStr(new Date());
+
+const getSundayOfWeekStr = (dateInput) => {
+  const d = typeof dateInput === 'string' ? parseLocalDateStr(dateInput) : new Date(dateInput);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay());
+  return formatLocalDateStr(d);
+};
+
+const getItemAssignees = (item) => {
+  if (Array.isArray(item?.assignees) && item.assignees.length > 0) {
+    return item.assignees;
+  }
+  if (!item?.assignee) return [];
+  return String(item.assignee)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+
+const matchesQuickMember = (item, activeMember) => {
   if (!activeMember) return true;
-  if (assignee === FAMILY_ASSIGNEE) return true;
-  return assignee === activeMember;
+  const assignees = getItemAssignees(item);
+  if (assignees.includes(FAMILY_ASSIGNEE)) return true;
+  return assignees.includes(activeMember);
 };
 
 export default function QuickScheduleModal({
   isOpen,
   onClose,
   members,
-  weekDays,
+  weekStartDate,
+  onChangeWeek,
   selectedMemberName,
   templates = [],
   allEvents = [],
   todayStr = getLocalTodayStr(),
 }) {
   const [activeMember, setActiveMember] = useState(selectedMemberName || '');
+  const [localWeekStart, setLocalWeekStart] = useState(() =>
+    getSundayOfWeekStr(weekStartDate || todayStr)
+  );
   const scrollContainerRef = useRef(null);
   const dayCardRefs = useRef({});
+
+  useEffect(() => {
+    setLocalWeekStart(getSundayOfWeekStr(weekStartDate || todayStr));
+  }, [weekStartDate, todayStr, isOpen]);
 
   useEffect(() => {
     if (selectedMemberName && selectedMemberName !== 'all') {
@@ -42,22 +76,52 @@ export default function QuickScheduleModal({
     }
   }, [selectedMemberName, members, isOpen]);
 
+  const handleShiftWeek = (offsetWeeks) => {
+    const base = parseLocalDateStr(localWeekStart);
+    base.setDate(base.getDate() + offsetWeeks * 7);
+    const nextSundayStr = formatLocalDateStr(base);
+    setLocalWeekStart(nextSundayStr);
+    if (typeof onChangeWeek === 'function') {
+      onChangeWeek(offsetWeeks);
+    }
+  };
+
+  const activeWeekDays = useMemo(() => {
+    const sunday = parseLocalDateStr(localWeekStart);
+    return DAYS_OF_WEEK.map((day, index) => {
+      const d = new Date(sunday);
+      d.setDate(sunday.getDate() + index);
+      const dateStr = formatLocalDateStr(d);
+      const dayTasks = (allEvents || []).filter(
+        (ev) => ev.date === dateStr && ev.status !== 'cancelled'
+      );
+      return {
+        ...day,
+        dateStr,
+        tasks: dayTasks,
+      };
+    });
+  }, [localWeekStart, allEvents]);
+
+  const weekEndStr = activeWeekDays[6]?.dateStr || '';
+  const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
+
   const getCategoryName = (catId) => {
     const normalized = normalizeCategory(catId);
     return EVENT_CATEGORIES.find((c) => c.id === normalized)?.name || 'אירוע';
   };
 
   const weeklyByDay = useMemo(() => {
-    return (weekDays || []).map((day) => {
+    return activeWeekDays.map((day) => {
       const activeDayTasks = (day.tasks || []).filter((item) => {
         if (item.status === 'cancelled') return false;
-        return matchesQuickMember(item.assignee, activeMember);
+        return matchesQuickMember(item, activeMember);
       });
 
       const explicitCancelled = (allEvents || [])
         .filter((ev) => {
           if (ev.date !== day.dateStr || ev.status !== 'cancelled') return false;
-          return matchesQuickMember(ev.assignee, activeMember);
+          return matchesQuickMember(ev, activeMember);
         })
         .map((ev) => ({ ...ev, _isCancelled: true }));
 
@@ -73,7 +137,7 @@ export default function QuickScheduleModal({
         .filter((tpl) => {
           if (tpl.type !== 'routine') return false;
           if (tpl.day_of_week !== day.id) return false;
-          if (!matchesQuickMember(tpl.assignee, activeMember)) return false;
+          if (!matchesQuickMember(tpl, activeMember)) return false;
           if (cancelledTemplateIds.has(tpl.id) || activeTemplateIdsOnDay.has(tpl.id)) return false;
 
           const hasInstanceInWeek = (allEvents || []).some(
@@ -99,7 +163,7 @@ export default function QuickScheduleModal({
             lessons.push({
               ...lesson,
               scheduleTitle: item.title,
-              isFamily: item.assignee === FAMILY_ASSIGNEE,
+              isFamily: getItemAssignees(item).includes(FAMILY_ASSIGNEE),
             });
           });
         }
@@ -126,7 +190,7 @@ export default function QuickScheduleModal({
         cancelledItems,
       };
     });
-  }, [weekDays, activeMember, templates, allEvents]);
+  }, [activeWeekDays, activeMember, templates, allEvents]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -138,7 +202,7 @@ export default function QuickScheduleModal({
       if (container && todayEl) {
         const containerRect = container.getBoundingClientRect();
         const todayRect = todayEl.getBoundingClientRect();
-        const targetTop = container.scrollTop + (todayRect.top - containerRect.top);
+        const targetTop = container.scrollTop + (todayRect.top - containerRect.top) - 56;
         container.scrollTo({ top: Math.max(0, targetTop), behavior: 'auto' });
       } else if (container) {
         container.scrollTo({ top: 0, behavior: 'auto' });
@@ -146,14 +210,14 @@ export default function QuickScheduleModal({
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [isOpen, activeMember, todayStr, weeklyByDay.length]);
+  }, [isOpen, activeMember, localWeekStart, todayStr, weeklyByDay.length]);
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b px-6 py-4">
+      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between border-b px-6 py-4 shrink-0">
           <div>
             <h3 className="text-lg sm:text-xl font-bold text-slate-900">מבט מהיר — מערכת שעות, חוגים ואירועים</h3>
             <p className="text-xs text-slate-500">תצוגה שבועית מלאה לפי משתתף/ילד (כולל אירועי משפחה)</p>
@@ -167,7 +231,7 @@ export default function QuickScheduleModal({
           </button>
         </div>
 
-        <div className="border-b bg-slate-50 px-6 py-3">
+        <div className="border-b bg-slate-50 px-6 py-3 shrink-0">
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <span className="text-xs font-semibold text-slate-600 shrink-0">בחר משתתף:</span>
             {members.length === 0 ? (
@@ -194,7 +258,30 @@ export default function QuickScheduleModal({
           </div>
         </div>
 
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6">
+          {/* סרגל בחירת שבוע מקובע בראש התצוגה */}
+          <div className="sticky top-0 z-20 -mx-4 mb-3 flex items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6">
+            <button
+              type="button"
+              onClick={() => handleShiftWeek(-1)}
+              className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+            >
+              <ChevronRight className="h-4 w-4" /> שבוע קודם
+            </button>
+
+            <div className="text-xs font-extrabold text-slate-800 whitespace-nowrap">
+              {formatShort(localWeekStart)} - {formatShort(weekEndStr)}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleShiftWeek(1)}
+              className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+            >
+              שבוע הבא <ChevronLeft className="h-4 w-4" />
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {weeklyByDay.map((day) => {
               const hasContent =
@@ -321,11 +408,11 @@ export default function QuickScheduleModal({
                                   )}
                                 </div>
                                 <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex flex-wrap items-center gap-1">
                                     <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
                                       {getCategoryName(ev.category)}
                                     </span>
-                                    {ev.assignee === FAMILY_ASSIGNEE && (
+                                    {getItemAssignees(ev).includes(FAMILY_ASSIGNEE) && (
                                       <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
                                         {FAMILY_ASSIGNEE}
                                       </span>
@@ -386,7 +473,7 @@ export default function QuickScheduleModal({
           </div>
         </div>
 
-        <div className="border-t bg-slate-50 px-6 py-3.5 flex justify-end rounded-b-2xl">
+        <div className="border-t bg-slate-50 px-6 py-3.5 flex justify-end rounded-b-2xl shrink-0">
           <button
             type="button"
             onClick={onClose}

@@ -63,6 +63,17 @@ const getFirstOfMonthStr = (date) => {
   return formatLocalDateStr(new Date(d.getFullYear(), d.getMonth(), 1));
 };
 
+const getEventAssigneesList = (eventItem) => {
+  if (Array.isArray(eventItem?.assignees) && eventItem.assignees.length > 0) {
+    return eventItem.assignees;
+  }
+  if (!eventItem?.assignee) return [];
+  return String(eventItem.assignee)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+};
+
 const sendTelegramNotification = async (task, actionType) => {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   if (!task || !task.date) return;
@@ -128,8 +139,8 @@ export default function App() {
   const [members, setMembers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // 'day' | 'week' | 'month'
-  const [viewMode, setViewMode] = useState(() => (window.innerWidth < 768 ? 'day' : 'week'));
+  // תצוגת שבוע כברירת מחדל בפתיחת הלו"ז
+  const [viewMode, setViewMode] = useState('week');
   const [selectedDayIndex, setSelectedDayIndex] = useState(() => new Date().getDay());
 
   const [showFilters, setShowFilters] = useState(false);
@@ -159,7 +170,10 @@ export default function App() {
   const filterEvent = useCallback(
     (e) => {
       if (e.status === 'cancelled') return false;
-      if (selectedMemberFilter !== 'all' && e.assignee !== selectedMemberFilter) return false;
+      if (selectedMemberFilter !== 'all') {
+        const assignees = getEventAssigneesList(e);
+        if (!assignees.includes(selectedMemberFilter)) return false;
+      }
       if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
       return true;
     },
@@ -427,13 +441,17 @@ export default function App() {
   const changeWeek = (offsetWeeks) => {
     const d = parseLocalDateStr(currentWeekStart);
     d.setDate(d.getDate() + offsetWeeks * 7);
-    setCurrentWeekStart(formatLocalDateStr(d));
+    const nextSunday = formatLocalDateStr(d);
+    setCurrentWeekStart(nextSunday);
+    setCurrentMonthStr(getFirstOfMonthStr(nextSunday));
   };
 
   const changeMonth = (offsetMonths) => {
     const d = parseLocalDateStr(currentMonthStr);
     const nextFirst = new Date(d.getFullYear(), d.getMonth() + offsetMonths, 1);
-    setCurrentMonthStr(formatLocalDateStr(nextFirst));
+    const nextFirstStr = formatLocalDateStr(nextFirst);
+    setCurrentMonthStr(nextFirstStr);
+    setCurrentWeekStart(getSundayOfWeek(nextFirst));
   };
 
   const handleSelectWeekDate = (pickedDateStr) => {
@@ -647,7 +665,14 @@ export default function App() {
   const isCurrentMonth = currentMonthStr === currentSystemMonthStr;
 
   const renderWeekNavigationBar = (compact = false) => (
-    <div className={`flex items-center justify-between gap-2 ${compact ? '' : 'bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs'}`}>
+    <div
+      style={compact ? undefined : { top: `${headerHeight}px` }}
+      className={
+        compact
+          ? 'flex items-center justify-between gap-2'
+          : 'sticky z-20 flex items-center justify-between gap-2 bg-white/95 p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs backdrop-blur-md'
+      }
+    >
       <button
         type="button"
         onClick={() => changeWeek(-1)}
@@ -699,7 +724,10 @@ export default function App() {
   );
 
   const renderMonthNavigationBar = () => (
-    <div className="flex items-center justify-between gap-2 bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs">
+    <div
+      style={{ top: `${headerHeight}px` }}
+      className="sticky z-20 flex items-center justify-between gap-2 bg-white/95 p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs backdrop-blur-md"
+    >
       <button
         type="button"
         onClick={() => changeMonth(-1)}
@@ -1048,14 +1076,14 @@ export default function App() {
 
                 <div className="grid grid-cols-7 divide-x divide-x-reverse divide-slate-100">
                   {monthGridData.cells.map((cell) => {
-                    const visibleTasks = cell.tasks.slice(0, 2);
+                    const visibleTasks = cell.tasks.slice(0, 3);
                     const extraCount = cell.tasks.length - visibleTasks.length;
 
                     return (
                       <div
                         key={cell.dateStr}
                         onClick={() => handleOpenDayFromDate(cell.dateStr)}
-                        className={`min-h-[86px] sm:min-h-[112px] p-1.5 sm:p-2 cursor-pointer transition-colors border-b border-slate-100 flex flex-col gap-1 ${
+                        className={`min-h-[86px] sm:min-h-[112px] p-1 sm:p-1.5 cursor-pointer transition-colors border-b border-slate-100 flex flex-col gap-1 min-w-0 ${
                           cell.isToday
                             ? 'bg-blue-50/70 hover:bg-blue-100/60'
                             : cell.isCurrentMonth
@@ -1082,18 +1110,17 @@ export default function App() {
                           )}
                         </div>
 
-                        <div className="space-y-1 min-w-0">
+                        <div className="space-y-0.5 w-full min-w-0">
                           {visibleTasks.map((ev) => (
                             <div
                               key={ev.id}
-                              className="truncate rounded-md bg-blue-50 border border-blue-100 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold text-blue-900"
+                              className="w-full rounded bg-blue-50 border border-blue-100 px-1 py-0.5 text-[10px] leading-tight font-semibold text-blue-900 break-words"
                             >
-                              {ev.time ? `${ev.time} ` : ''}
                               {ev.title}
                             </div>
                           ))}
                           {extraCount > 0 && (
-                            <div className="text-[10px] font-bold text-slate-500 px-1">
+                            <div className="w-full text-[9px] leading-tight font-bold text-slate-500 px-1">
                               +{extraCount} עוד
                             </div>
                           )}
@@ -1210,7 +1237,8 @@ export default function App() {
         isOpen={isQuickScheduleOpen}
         onClose={() => setIsQuickScheduleOpen(false)}
         members={members}
-        weekDays={allWeekDays}
+        weekStartDate={currentWeekStart}
+        onChangeWeek={changeWeek}
         selectedMemberName={selectedMemberFilter}
         templates={templates}
         allEvents={events}
