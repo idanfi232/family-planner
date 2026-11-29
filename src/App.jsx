@@ -24,19 +24,7 @@ const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
   .filter(Boolean);
 
 const TELEGRAM_BOT_TOKEN = (import.meta.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
-// VITE_TELEGRAM_CHAT_ID: רשימה מופרדת בפסיקים. כל פריט הוא chat_id (נשלח תמיד)
-// או email=chat_id (נשלח לכולם חוץ ממי שביצע את השינוי, כך שהוא לא מקבל הודעה על הפעולה של עצמו)
-const TELEGRAM_RECIPIENTS = (import.meta.env.VITE_TELEGRAM_CHAT_ID || '')
-  .split(',')
-  .map((entry) => entry.trim())
-  .filter(Boolean)
-  .map((entry) => {
-    const eq = entry.lastIndexOf('=');
-    return eq === -1
-      ? { email: '', chatId: entry }
-      : { email: entry.slice(0, eq).trim().toLowerCase(), chatId: entry.slice(eq + 1).trim() };
-  })
-  .filter((r) => r.chatId);
+const TELEGRAM_CHAT_ID = (import.meta.env.VITE_TELEGRAM_CHAT_ID || '').trim();
 
 const HEBREW_MONTHS = [
   'ינואר',
@@ -87,15 +75,9 @@ const pickRoutineFields = (task) =>
 const escapeHtml = (value) =>
   String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const sendTelegramNotification = async (task, actionType, actorEmail = '') => {
-  if (!TELEGRAM_BOT_TOKEN || TELEGRAM_RECIPIENTS.length === 0) return;
+const sendTelegramNotification = async (task, actionType) => {
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
   if (!task || !task.date) return;
-
-  const actor = (actorEmail || '').trim().toLowerCase();
-  const chatIds = [
-    ...new Set(TELEGRAM_RECIPIENTS.filter((r) => !(actor && r.email === actor)).map((r) => r.chatId)),
-  ];
-  if (chatIds.length === 0) return;
 
   const todaySundayStr = getSundayOfWeek(new Date());
   const saturdayDate = parseLocalDateStr(todaySundayStr);
@@ -129,22 +111,22 @@ const sendTelegramNotification = async (task, actionType, actorEmail = '') => {
 
   const message = `${header}\n📅 יום ${dayName} (${formattedDate})\n${actionLine}${timeLine}${assigneeLine}`;
 
-  await Promise.all(
-    chatIds.map(async (chatId) => {
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'HTML' }),
-        });
-        if (!res.ok) {
-          console.error('Telegram notification rejected:', res.status, await res.text());
-        }
-      } catch (err) {
-        console.error('Failed to send Telegram notification:', err);
-      }
-    })
-  );
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: TELEGRAM_CHAT_ID,
+        text: message,
+        parse_mode: 'HTML'
+      })
+    });
+    if (!res.ok) {
+      console.error('Telegram notification rejected:', res.status, await res.text());
+    }
+  } catch (err) {
+    console.error('Failed to send Telegram notification:', err);
+  }
 };
 
 export default function App() {
@@ -671,7 +653,7 @@ export default function App() {
       await setDoc(doc(db, 'events', oneOffId), { ...task, id: oneOffId, template_id: null, status: 'active' });
     }
 
-    await sendTelegramNotification(task, 'added', user?.email);
+    await sendTelegramNotification(task, 'added');
   };
 
   // Handle duplicating an event to a new date
@@ -709,7 +691,7 @@ export default function App() {
     batch.set(doc(db, 'events', duplicatedId), duplicatedEvent);
     await batch.commit();
 
-    await sendTelegramNotification(duplicatedEvent, 'added', user?.email);
+    await sendTelegramNotification(duplicatedEvent, 'added');
   };
 
   // Handle editing an existing task (template or instance)
@@ -770,7 +752,7 @@ export default function App() {
     }
 
     await batch.commit();
-    await sendTelegramNotification(task, 'modified', user?.email);
+    await sendTelegramNotification(task, 'modified');
   };
 
   // שחזור מסמכים שנמחקו (פעולת "בטל")
