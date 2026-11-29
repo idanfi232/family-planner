@@ -1,3 +1,5 @@
+import { formatLocalDateStr } from '../utils/dates';
+
 // קטגוריות לבחירת סוג האירוע
 export const EVENT_CATEGORIES = [
   { id: 'ride', name: 'הסעה', color: 'bg-sky-100 text-sky-700 border-sky-300' },
@@ -60,7 +62,7 @@ export const createEmptyTask = (dayOfWeek = 0) => ({
 
 // מבנה ריק למשימה חדשה
 export const createEmptyTodo = () => {
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = formatLocalDateStr(new Date());
   return {
     id: `todo_${Date.now()}`,
     title: '',

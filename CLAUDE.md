@@ -45,7 +45,7 @@ This is the part that needs several files to follow (`App.jsx` handlers, `TaskMo
 
 ### Dates
 
-Use the local-date helpers (`formatLocalDateStr`, `parseLocalDateStr`, `getSundayOfWeek` in `App.jsx`, with copies in some components) for `YYYY-MM-DD` strings. Weeks start on Sunday. `toISOString()` gives UTC dates, which can shift the day in Israel's time zone; `smartMerge.js` and `createEmptyTodo` still use it.
+Use local-date helpers for `YYYY-MM-DD` strings: `formatLocalDateStr` / `parseLocalDateStr` in `src/utils/dates.js` (older copies of the same helpers, plus `getSundayOfWeek`, also exist inside `App.jsx` and `QuickScheduleModal.jsx`). Weeks start on Sunday. Never use `toISOString()` or `new Date('YYYY-MM-DD')` for calendar dates: both work in UTC and can shift the day in Israel's time zone.
 
 ## UI conventions
 

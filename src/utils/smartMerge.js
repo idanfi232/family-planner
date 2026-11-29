@@ -1,17 +1,19 @@
+import { formatLocalDateStr, parseLocalDateStr } from './dates';
+
 /**
  * פונקציה המייצרת את הלו"ז לשבוע חדש מתוך תבנית השגרה,
  * תוך שמירה על אירועים חד-פעמיים קיימים (מיזוג חכם ולא דריסה).
  */
 export const generateWeekSchedule = (targetStartDate, routineTemplates, existingEvents = []) => {
     // targetStartDate הוא תאריך ההתחלה של השבוע (יום ראשון) מחרוזת בסגנון YYYY-MM-DD
-    const startDate = new Date(targetStartDate);
+    const startDate = parseLocalDateStr(targetStartDate);
     const newWeekEvents = [];
   
     // עוברים על 7 ימי השבוע (0 = ראשון, 6 = שבת)
     for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
       const currentDate = new Date(startDate);
       currentDate.setDate(startDate.getDate() + dayIndex);
-      const dateString = currentDate.toISOString().split('T')[0];
+      const dateString = formatLocalDateStr(currentDate);
   
       // 1. מוצאים את כל משימות השגרה ששייכות ליום הזה (day_of_week)
       const dayRoutines = routineTemplates.filter(t => t.day_of_week === dayIndex);
@@ -54,5 +56,5 @@ export const generateWeekSchedule = (targetStartDate, routineTemplates, existing
    */
   export const formatDateHe = (dateString) => {
     const options = { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric' };
-    return new Date(dateString).toLocaleDateString('he-IL', options);
+    return parseLocalDateStr(dateString).toLocaleDateString('he-IL', options);
   };
