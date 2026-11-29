@@ -5,6 +5,7 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
+import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
 import DayColumn from './components/DayColumn';
 import TaskModal from './components/TaskModal';
 import TaskTrackerTab from './components/TaskTrackerTab';
@@ -45,28 +46,6 @@ const SHORT_DAY_HEADERS = [
   "יום ו'",
   'שבת',
 ];
-
-const formatLocalDateStr = (dateObj) => {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const parseLocalDateStr = (dateStr) => {
-  if (!dateStr) return new Date();
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
-};
-
-const getTodayStr = () => formatLocalDateStr(new Date());
-
-const getSundayOfWeek = (date) => {
-  const d = typeof date === 'string' ? parseLocalDateStr(date) : new Date(date);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - d.getDay());
-  return formatLocalDateStr(d);
-};
 
 const getFirstOfMonthStr = (date) => {
   const d = typeof date === 'string' ? parseLocalDateStr(date) : new Date(date);

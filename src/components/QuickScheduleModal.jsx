@@ -1,30 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, BookOpen, Sparkles, Clock, Calendar, Ban, ChevronRight, ChevronLeft } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory } from '../types/models';
+import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from '../utils/dates';
 
 const FAMILY_ASSIGNEE = 'משפחה';
-
-const formatLocalDateStr = (dateObj) => {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
-
-const parseLocalDateStr = (dateStr) => {
-  if (!dateStr) return new Date();
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
-};
-
-const getLocalTodayStr = () => formatLocalDateStr(new Date());
-
-const getSundayOfWeekStr = (dateInput) => {
-  const d = typeof dateInput === 'string' ? parseLocalDateStr(dateInput) : new Date(dateInput);
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - d.getDay());
-  return formatLocalDateStr(d);
-};
 
 const getItemAssignees = (item) => {
   if (Array.isArray(item?.assignees) && item.assignees.length > 0) {
@@ -53,17 +32,17 @@ export default function QuickScheduleModal({
   selectedMemberName,
   templates = [],
   allEvents = [],
-  todayStr = getLocalTodayStr(),
+  todayStr = getTodayStr(),
 }) {
   const [activeMember, setActiveMember] = useState(selectedMemberName || '');
   const [localWeekStart, setLocalWeekStart] = useState(() =>
-    getSundayOfWeekStr(weekStartDate || todayStr)
+    getSundayOfWeek(weekStartDate || todayStr)
   );
   const scrollContainerRef = useRef(null);
   const dayCardRefs = useRef({});
 
   useEffect(() => {
-    setLocalWeekStart(getSundayOfWeekStr(weekStartDate || todayStr));
+    setLocalWeekStart(getSundayOfWeek(weekStartDate || todayStr));
   }, [weekStartDate, todayStr, isOpen]);
 
   useEffect(() => {

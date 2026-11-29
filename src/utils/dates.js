@@ -12,3 +12,13 @@ export const parseLocalDateStr = (dateStr) => {
   const [y, m, d] = dateStr.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 };
+
+export const getTodayStr = () => formatLocalDateStr(new Date());
+
+// יום ראשון של השבוע שבו נמצא התאריך (מחרוזת או אובייקט Date)
+export const getSundayOfWeek = (date) => {
+  const d = typeof date === 'string' ? parseLocalDateStr(date) : new Date(date);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - d.getDay());
+  return formatLocalDateStr(d);
+};
