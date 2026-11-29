@@ -47,7 +47,7 @@ export default function DayColumn({
       setNowMinutes(now.getHours() * 60 + now.getMinutes());
     }, 60000);
     return () => clearInterval(interval);
-  }, [isToday]);
+  }, [isToday, setNowMinutes]);
 
   const sortedTasks = [...tasks].sort((a, b) => {
     if (!a.time && !b.time) return 0;

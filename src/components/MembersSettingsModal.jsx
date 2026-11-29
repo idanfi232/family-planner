@@ -3,6 +3,7 @@ import { X, Plus, Trash2, User } from 'lucide-react';
 
 export default function MembersSettingsModal({ isOpen, onClose, members, onAddMember, onDeleteMember }) {
   const [newName, setNewName] = useState('');
+  const [deleteWarning, setDeleteWarning] = useState('');
 
   if (!isOpen) return null;
 
@@ -11,6 +12,11 @@ export default function MembersSettingsModal({ isOpen, onClose, members, onAddMe
     if (!newName.trim()) return;
     onAddMember(newName.trim());
     setNewName('');
+  };
+
+  const handleDeleteMember = async (id) => {
+    setDeleteWarning('האם למחוק משתתף זה? המחיקה תסיר אותו מרשימת המשתתפים אך עלולה להשאיר אירועים/משימות/נכסים ללא משויך.');
+    onDeleteMember(id);
   };
 
   return (
@@ -47,7 +53,7 @@ export default function MembersSettingsModal({ isOpen, onClose, members, onAddMe
                   <User className="h-4 w-4 text-blue-600" /> {member.name}
                 </span>
                 <button
-                  onClick={() => onDeleteMember(member.id)}
+                  onClick={() => { setDeleteWarning(""); onDeleteMember(member.id) }}
                   className="rounded-lg p-1 text-red-500 hover:bg-red-50"
                   title="מחק משתתף"
                 >
@@ -55,6 +61,11 @@ export default function MembersSettingsModal({ isOpen, onClose, members, onAddMe
                 </button>
               </div>
             ))}
+            {deleteWarning && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700 mb-3">
+                <p>{deleteWarning}</p>
+              </div>
+            )}
           </div>
         </div>
 

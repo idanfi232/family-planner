@@ -105,7 +105,8 @@ const EXPIRING_SOON_DAYS = 45;
 const isExpiringSoon = (item) => {
   if (!hasEndDateField(item.category)) return false;
   const days = getDaysUntil(item.end_date);
-  return days !== null && days >= 0 && days <= EXPIRING_SOON_DAYS;
+  // days < 0 means already expired; show those too with "פג תוקף" status
+  return days !== null && days <= EXPIRING_SOON_DAYS;
 };
 
 export default function PersonalAssetsTab({ members = [] }) {

@@ -557,113 +557,140 @@ export default function App() {
       const isNew = !events.some((e) => e.id === cleanTask.id);
 
       if (isNew) {
-        if (cleanTask.type === 'routine') {
-          const newTemplateId = `tpl_${Date.now()}`;
-          const newTemplate = { ...cleanTask, id: newTemplateId };
-          const newInstanceId = `instance_${Date.now()}`;
-          const newInstance = { ...cleanTask, id: newInstanceId, template_id: newTemplateId, status: 'active' };
-
-          const batch = writeBatch(db);
-          batch.set(doc(db, 'templates', newTemplateId), newTemplate);
-          batch.set(doc(db, 'events', newInstanceId), newInstance);
-          await batch.commit();
-        } else {
-          const oneOffId = `oneoff_${Date.now()}`;
-          await setDoc(doc(db, 'events', oneOffId), { ...cleanTask, id: oneOffId, template_id: null, status: 'active' });
-        }
-
-        await sendTelegramNotification(cleanTask, 'added');
-      } else if (_dateAction === 'duplicate' && _previousDate && cleanTask.date && cleanTask.date !== _previousDate) {
-        const originalEvent = events.find((e) => e.id === cleanTask.id);
-        const now = Date.now();
-        const duplicatedId = `dup_${now}`;
-        const isRoutine = cleanTask.type === 'routine';
-        const dupTemplateId = isRoutine ? `tpl_dup_${now}` : null;
-
-        const duplicatedEvent = {
-          ...cleanTask,
-          id: duplicatedId,
-          template_id: dupTemplateId,
-          is_modified: false,
-          status: 'active',
-        };
-
-        const batch = writeBatch(db);
-        if (originalEvent) {
-          batch.set(doc(db, 'events', originalEvent.id), {
-            ...originalEvent,
-            date: _previousDate,
-          });
-        }
-        if (isRoutine && dupTemplateId) {
-          batch.set(doc(db, 'templates', dupTemplateId), {
-            ...duplicatedEvent,
-            id: dupTemplateId,
-          });
-        }
-        batch.set(doc(db, 'events', duplicatedId), duplicatedEvent);
-        await batch.commit();
-
-        await sendTelegramNotification(duplicatedEvent, 'added');
-      } else {
-        const batch = writeBatch(db);
-
-        if (cleanTask.template_id && editScope === 'template') {
-          batch.set(
-            doc(db, 'templates', cleanTask.template_id),
-            {
-              id: cleanTask.template_id,
-              ...pickRoutineFields(cleanTask),
-              day_of_week: cleanTask.day_of_week,
-            },
-            { merge: true }
-          );
-
-          events.forEach((e) => {
-            if (e.id === cleanTask.id) {
-              batch.set(doc(db, 'events', e.id), { ...cleanTask, is_modified: false });
-            } else if (
-              e.template_id === cleanTask.template_id &&
-              e.date >= cleanTask.date &&
-              !e.is_modified &&
-              e.status !== 'cancelled'
-            ) {
-              batch.set(doc(db, 'events', e.id), { ...e, ...pickRoutineFields(cleanTask) });
-            }
-          });
-        } else {
-          batch.set(doc(db, 'events', cleanTask.id), { ...cleanTask, is_modified: true });
-        }
-
-        // העברת מופע שגרה לתאריך אחר: משאירים סימון "בוטל" בתאריך המקורי כדי ש"טען שגרה" לא ייצור אותו מחדש
-        const dateMoved = Boolean(
-          cleanTask.template_id && _previousDate && cleanTask.date && cleanTask.date !== _previousDate
-        );
-        if (dateMoved) {
-          const originalEvent = events.find((e) => e.id === cleanTask.id);
-          const markerId = `cancelled_${Date.now()}`;
-          batch.set(doc(db, 'events', markerId), {
-            ...(originalEvent || cleanTask),
-            id: markerId,
-            date: _previousDate,
-            status: 'cancelled',
-            template_id: cleanTask.template_id,
-          });
-          // אם מחזירים מופע לתאריך שבו יש סימון ביטול של אותה שגרה - מסירים את הסימון
-          events.forEach((e) => {
-            if (e.status === 'cancelled' && e.template_id === cleanTask.template_id && e.date === cleanTask.date) {
-              batch.delete(doc(db, 'events', e.id));
-            }
-          });
-        }
-
-        await batch.commit();
-
-        await sendTelegramNotification(cleanTask, 'modified');
+        await handleNewTask(cleanTask);
+        return;
       }
+
+      // Existing event handling
+      if (_dateAction === 'duplicate' && _previousDate && cleanTask.date && cleanTask.date !== _previousDate) {
+        await handleDateDuplicateTask(cleanTask, _previousDate);
+        return;
+      }
+
+      // Default: edit existing task (template scope or instance edit)
+      await handleExistingTaskEdit(cleanTask, _previousDate, editScope);
     } catch (err) {
       console.error('Error saving event:', err);
     }
+  };
+
+  // Handle creating a new task (routine or one-off)
+  const handleNewTask = async (task) => {
+    if (task.type === 'routine') {
+      const newTemplateId = `tpl_${Date.now()}`;
+      const newTemplate = { ...task, id: newTemplateId };
+      const newInstanceId = `instance_${Date.now()}`;
+      const newInstance = { ...task, id: newInstanceId, template_id: newTemplateId, status: 'active' };
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'templates', newTemplateId), newTemplate);
+      batch.set(doc(db, 'events', newInstanceId), newInstance);
+      await batch.commit();
+    } else {
+      const oneOffId = `oneoff_${Date.now()}`;
+      await setDoc(doc(db, 'events', oneOffId), { ...task, id: oneOffId, template_id: null, status: 'active' });
+    }
+
+    await sendTelegramNotification(task, 'added');
+  };
+
+  // Handle duplicating an event to a new date
+  const handleDateDuplicateTask = async (task, previousDate) => {
+    const now = Date.now();
+    const duplicatedId = `dup_${now}`;
+    const isRoutine = task.type === 'routine';
+    const dupTemplateId = isRoutine ? `tpl_dup_${now}` : null;
+
+    const duplicatedEvent = {
+      ...task,
+      id: duplicatedId,
+      template_id: dupTemplateId,
+      is_modified: false,
+      status: 'active',
+    };
+
+    const batch = writeBatch(db);
+    // Restore original event to its previous date
+    const originalEvent = events.find((e) => e.id === task.id);
+    if (originalEvent) {
+      batch.set(doc(db, 'events', originalEvent.id), {
+        ...originalEvent,
+        date: previousDate,
+      });
+    }
+    // Create new template for duplicated routine if needed
+    if (isRoutine && dupTemplateId) {
+      batch.set(doc(db, 'templates', dupTemplateId), {
+        ...duplicatedEvent,
+        id: dupTemplateId,
+      });
+    }
+    // Create the duplicated event
+    batch.set(doc(db, 'events', duplicatedId), duplicatedEvent);
+    await batch.commit();
+
+    await sendTelegramNotification(duplicatedEvent, 'added');
+  };
+
+  // Handle editing an existing task (template or instance)
+  const handleExistingTaskEdit = async (task, previousDate, editScope) => {
+    const batch = writeBatch(db);
+
+    // Track if the date was moved (for cancelled marker logic)
+    const dateMoved = Boolean(
+      task.template_id && previousDate && task.date && task.date !== previousDate
+    );
+
+    if (task.template_id && editScope === 'template') {
+      // Template-wide edit: update template and unmodified future instances
+      batch.set(
+        doc(db, 'templates', task.template_id),
+        {
+          id: task.template_id,
+          ...pickRoutineFields(task),
+          day_of_week: task.day_of_week,
+        },
+        { merge: true }
+      );
+
+      events.forEach((e) => {
+        if (e.id === task.id) {
+          batch.set(doc(db, 'events', e.id), { ...task, is_modified: false });
+        } else if (
+          e.template_id === task.template_id &&
+          e.date >= task.date &&
+          !e.is_modified &&
+          e.status !== 'cancelled'
+        ) {
+          batch.set(doc(db, 'events', e.id), { ...e, ...pickRoutineFields(task) });
+        }
+      });
+    } else {
+      // Instance edit: just mark as modified
+      batch.set(doc(db, 'events', task.id), { ...task, is_modified: true });
+    }
+
+    // Handle date move: leave cancelled marker at original date
+    if (dateMoved) {
+      const originalEvent = events.find((e) => e.id === task.id);
+      const markerId = `cancelled_${Date.now()}`;
+      batch.set(doc(db, 'events', markerId), {
+        ...(originalEvent || task),
+        id: markerId,
+        date: previousDate,
+        status: 'cancelled',
+        template_id: task.template_id,
+      });
+      // If returning a cancelled instance to a date that already has a cancel marker, remove it
+      events.forEach((e) => {
+        if (e.status === 'cancelled' && e.template_id === task.template_id && e.date === task.date) {
+          batch.delete(doc(db, 'events', e.id));
+        }
+      });
+    }
+
+    await batch.commit();
+    await sendTelegramNotification(task, 'modified');
   };
 
   const handleDeleteTask = async (taskToDelete, editScope) => {

@@ -88,6 +88,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const isExistingEvent = Boolean(initialTask?.id && initialTask?.title);
   const originalDate = initialTask?.date || '';
+  // Only track date change for existing events; for new events, use 'move' as default action
   const hasDateChanged = isExistingEvent && Boolean(task.date) && task.date !== originalDate;
 
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
