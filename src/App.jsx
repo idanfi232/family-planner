@@ -348,9 +348,9 @@ export default function App() {
     }
 
     if (deltaX > 0) {
-      setSelectedDayIndex((prev) => (prev < 6 ? prev + 1 : 0));
+      setSelectedDayIndex((prev) => Math.min(prev + 1, 6));
     } else if (deltaX < 0) {
-      setSelectedDayIndex((prev) => (prev > 0 ? prev - 1 : 6));
+      setSelectedDayIndex((prev) => Math.max(prev - 1, 0));
     }
   };
 
@@ -1346,8 +1346,9 @@ export default function App() {
                   <div className="border-t border-slate-100 pt-2 flex items-center justify-between">
                     <button
                       type="button"
-                      onClick={() => setSelectedDayIndex((prev) => (prev > 0 ? prev - 1 : 6))}
-                      className="rounded-xl px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1"
+                      onClick={() => setSelectedDayIndex((prev) => Math.max(prev - 1, 0))}
+                      disabled={selectedDayIndex === 0}
+                      className="rounded-xl px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 disabled:opacity-40 disabled:hover:bg-slate-100"
                     >
                       <ChevronRight className="h-4 w-4" /> יום קודם
                     </button>
@@ -1362,8 +1363,9 @@ export default function App() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setSelectedDayIndex((prev) => (prev < 6 ? prev + 1 : 0))}
-                      className="rounded-xl px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1"
+                      onClick={() => setSelectedDayIndex((prev) => Math.min(prev + 1, 6))}
+                      disabled={selectedDayIndex === 6}
+                      className="rounded-xl px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 disabled:opacity-40 disabled:hover:bg-slate-100"
                     >
                       יום הבא <ChevronLeft className="h-4 w-4" />
                     </button>
