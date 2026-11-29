@@ -1427,6 +1427,7 @@ export default function App() {
           onDelete={handleDeleteTask}
           initialTask={editingTask}
           members={members}
+          events={events}
         />
       )}
 

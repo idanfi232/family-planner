@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, Check } from 'lucide-react';
+import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, Check, AlertTriangle } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
 
 import { FAMILY_ASSIGNEE } from '../utils/assignees';
+import { findConflictsForCandidate } from '../utils/conflicts';
 
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
@@ -39,7 +40,7 @@ const extractInitialAssignees = (initialTask, members) => {
   return { selected, hasOther, customText };
 };
 
-export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members }) {
+export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members, events = [] }) {
   const [task, setTask] = useState(() => {
     const { affected_members: _ignored, ...rest } = initialTask || {};
     return {
@@ -92,6 +93,23 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const hasDateChanged = isExistingEvent && Boolean(task.date) && task.date !== originalDate;
 
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
+
+  // חפיפה עם אירועים קיימים של אותו בן משפחה באותו תאריך (אזהרה בלבד, לא חוסמת שמירה)
+  const candidatePeople = [
+    ...selectedAssignees,
+    ...(includeOtherAssignee ? customAssigneeText.split(',').map((s) => s.trim()).filter(Boolean) : []),
+  ];
+  const overlappingEvents = findConflictsForCandidate(
+    {
+      id: task.id,
+      date: task.date,
+      time: task.time,
+      end_time: task.end_time,
+      category: normalizeCategory(task.category),
+      people: candidatePeople,
+    },
+    events
+  );
   const lessons = Array.isArray(task.schedule_lessons) ? task.schedule_lessons : [];
 
   const toggleAssignee = (name) => {
@@ -427,6 +445,24 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               />
             )}
           </div>
+
+          {overlappingEvents.length > 0 && (
+            <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+              <div className="flex items-center gap-1.5 font-bold">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                האירוע חופף עם אירוע קיים באותו תאריך
+              </div>
+              <ul className="mt-1.5 space-y-0.5 pr-5 text-xs font-semibold">
+                {overlappingEvents.map((c, idx) => (
+                  <li key={idx}>
+                    {c.title}
+                    {c.time ? ` (${c.end_time ? `${c.time} - ${c.end_time}` : c.time})` : ''} · {c.people.join(', ')}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1 text-[11px] text-amber-800/80">אפשר לשמור בכל זאת, או לשנות שעה או משתתפים.</div>
+            </div>
+          )}
 
           {isSchoolSchedule && (
             <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4 space-y-3">
