@@ -23,7 +23,7 @@ There is no test suite or test runner.
 All config comes from `VITE_*` env vars in `.env` (gitignored), read through `import.meta.env`:
 - `VITE_FIREBASE_*`: Firebase web config (`src/firebase.js`)
 - `VITE_AUTHORIZED_EMAILS`: comma-separated allowlist. Google sign-in works for anyone, but `App.jsx` shows data and subscribes to Firestore only when the signed-in email is on this list. This is a client-side gate only; real protection has to come from Firestore security rules (they are not in this repo).
-- `VITE_TELEGRAM_BOT_TOKEN`, `VITE_TELEGRAM_CHAT_ID`: optional. When set, adding or editing a schedule event posts a message from the browser through the Telegram Bot API (`sendTelegramNotification` in `App.jsx`). Because of the `VITE_` prefix, the token ends up in the client bundle.
+- `VITE_TELEGRAM_BOT_TOKEN`, `VITE_TELEGRAM_CHAT_ID`: optional. When set, adding or editing a schedule event posts a message from the browser through the Telegram Bot API (`sendTelegramNotification` in `App.jsx`). `VITE_TELEGRAM_CHAT_ID` is a comma-separated list; an item is either a bare chat id (always notified) or `email=chat_id` (notified except when that user made the change, so people do not get messages about their own edits). Because of the `VITE_` prefix, the token ends up in the client bundle.
 
 ## Architecture
 
