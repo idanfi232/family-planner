@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Clock, User, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react';
+import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
+import { getItemAssignees } from '../utils/assignees';
+import { getPersonColor } from '../utils/personColors';
 
 const getColorNameFromClass = (colorClass = '') => {
   const match = colorClass.match(/bg-([a-z]+)-/);
@@ -32,6 +34,7 @@ export default function DayColumn({
   onAddTask,
   onEditTask,
   onToggleComplete,
+  members = [],
   hideHeader = false,
   isToday = false,
 }) {
@@ -158,12 +161,18 @@ export default function DayColumn({
             </span>
           )}
 
-          {task.assignee && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
-              <User className="h-3 w-3" />
-              {task.assignee}
-            </span>
-          )}
+          {getItemAssignees(task).map((name) => {
+            const color = getPersonColor(name, members);
+            return (
+              <span
+                key={name}
+                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${color.chip}`}
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${color.dot}`} />
+                {name}
+              </span>
+            );
+          })}
 
           {task.affected_members && task.affected_members.length > 0 && (
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">

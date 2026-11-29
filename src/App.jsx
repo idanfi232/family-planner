@@ -15,6 +15,8 @@ import PersonalAssetsTab from './components/PersonalAssetsTab';
 import MembersSettingsModal from './components/MembersSettingsModal';
 import QuickScheduleModal from './components/QuickScheduleModal';
 import Toast, { OfflineBanner } from './components/Toast';
+import NowNextStrip from './components/NowNextStrip';
+import { getPersonColor } from './utils/personColors';
 
 const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
   .split(',')
@@ -1173,6 +1175,7 @@ export default function App() {
                         onClick={() => setSelectedMemberFilter('משפחה')}
                         className={`rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap ${selectedMemberFilter === 'משפחה' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
                       >
+                        <span className={`ms-1 inline-block h-2 w-2 rounded-full align-middle ${getPersonColor('משפחה', members).dot}`} />
                         משפחה
                       </button>
                       {members.map((member) => (
@@ -1182,6 +1185,7 @@ export default function App() {
                           onClick={() => setSelectedMemberFilter(member.name)}
                           className={`rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap ${selectedMemberFilter === member.name ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
                         >
+                          <span className={`ms-1 inline-block h-2 w-2 rounded-full align-middle ${getPersonColor(member.name, members).dot}`} />
                           {member.name}
                         </button>
                       ))}
@@ -1366,6 +1370,10 @@ export default function App() {
                   </div>
                 </div>
               </div>
+
+              {weekDays[selectedDayIndex].dateStr === todayStr && (
+                <NowNextStrip tasks={weekDays[selectedDayIndex].tasks} />
+              )}
 
               {emptyWeekPrompt && <div className="mb-3">{emptyWeekPrompt}</div>}
 
