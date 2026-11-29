@@ -14,6 +14,7 @@ import ShoppingAndPantryTab from './components/ShoppingAndPantryTab';
 import PersonalAssetsTab from './components/PersonalAssetsTab';
 import MembersSettingsModal from './components/MembersSettingsModal';
 import QuickScheduleModal from './components/QuickScheduleModal';
+import Toast, { OfflineBanner } from './components/Toast';
 
 const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
   .split(',')
@@ -139,6 +140,35 @@ export default function App() {
   const [events, setEvents] = useState([]);
   const [members, setMembers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast(null);
+  }, []);
+
+  // הודעה קצרה למשתמש. אפשר להוסיף כפתור פעולה (למשל "בטל") שמופעל בלחיצה
+  const showToast = useCallback((message, { tone = 'info', actionLabel, onAction, duration } = {}) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ message, tone, actionLabel, onAction });
+    const ms = duration ?? (actionLabel ? 7000 : tone === 'error' ? 6000 : 3000);
+    toastTimerRef.current = setTimeout(() => setToast(null), ms);
+  }, []);
+
+  useEffect(() => {
+    const goOnline = () => setIsOnline(true);
+    const goOffline = () => setIsOnline(false);
+    window.addEventListener('online', goOnline);
+    window.addEventListener('offline', goOffline);
+    return () => {
+      window.removeEventListener('online', goOnline);
+      window.removeEventListener('offline', goOffline);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // תצוגת שבוע כברירת מחדל בפתיחת הלו"ז
   const [viewMode, setViewMode] = useState('week');
@@ -339,7 +369,10 @@ export default function App() {
       (snapshot) => {
         setTemplates(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
       },
-      (error) => console.error('Error fetching templates:', error)
+      (error) => {
+        console.error('Error fetching templates:', error);
+        showToast('שגיאה בטעינת הנתונים', { tone: 'error' });
+      }
     );
 
     const unsubEvents = onSnapshot(
@@ -353,6 +386,7 @@ export default function App() {
       },
       (error) => {
         console.error('Error fetching events:', error);
+        showToast('שגיאה בטעינת הנתונים', { tone: 'error' });
         setIsLoading(false);
       }
     );
@@ -362,7 +396,10 @@ export default function App() {
       (snapshot) => {
         setMembers(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
       },
-      (error) => console.error('Error fetching members:', error)
+      (error) => {
+        console.error('Error fetching members:', error);
+        showToast('שגיאה בטעינת בני המשפחה', { tone: 'error' });
+      }
     );
 
     return () => {
@@ -370,7 +407,7 @@ export default function App() {
       unsubEvents();
       unsubMembers();
     };
-  }, [isAuthorizedUser]);
+  }, [isAuthorizedUser, showToast]);
 
   // ברצף השבועי (א' -> ש'): מציב את היום הנוכחי בראש התצוגה כך שגלילה שמאלה עוברת לימים הבאים וגלילה ימינה לימים הקודמים
   useEffect(() => {
@@ -507,21 +544,45 @@ export default function App() {
     setViewMode('day');
   };
 
+  // אירועי שגרה שחסרים בשבוע הנבחר (עוד לא נוצרו ולא סומנו כמבוטלים)
+  const getMissingRoutineEvents = () => {
+    const mergedList = generateWeekSchedule(currentWeekStart, templates, events);
+    const existingIds = new Set(events.map((e) => e.id));
+    return mergedList.filter((e) => !existingIds.has(e.id));
+  };
+
   const handlePopulateWeek = async () => {
     try {
-      const mergedList = generateWeekSchedule(currentWeekStart, templates, events);
-      const existingIds = new Set(events.map((e) => e.id));
-      const newlyCreated = mergedList.filter((e) => !existingIds.has(e.id));
+      const newlyCreated = getMissingRoutineEvents();
 
-      if (newlyCreated.length === 0) return;
+      if (newlyCreated.length === 0) {
+        showToast('השגרה כבר טעונה לשבוע הזה');
+        return;
+      }
 
       const batch = writeBatch(db);
       newlyCreated.forEach((item) => {
         batch.set(doc(db, 'events', item.id), item);
       });
       await batch.commit();
+
+      showToast(`נטענו ${newlyCreated.length} אירועי שגרה`, {
+        tone: 'success',
+        actionLabel: 'בטל',
+        onAction: async () => {
+          try {
+            const undoBatch = writeBatch(db);
+            newlyCreated.forEach((item) => undoBatch.delete(doc(db, 'events', item.id)));
+            await undoBatch.commit();
+          } catch (err) {
+            console.error('Error undoing populate:', err);
+            showToast('לא הצלחנו לבטל', { tone: 'error' });
+          }
+        },
+      });
     } catch (err) {
       console.error('Error populating week:', err);
+      showToast('טעינת השגרה נכשלה. נסו שוב.', { tone: 'error' });
     }
   };
 
@@ -548,6 +609,7 @@ export default function App() {
       );
     } catch (err) {
       console.error('Error toggling complete status:', err);
+      showToast('העדכון נכשל. נסו שוב.', { tone: 'error' });
     }
   };
 
@@ -558,19 +620,17 @@ export default function App() {
 
       if (isNew) {
         await handleNewTask(cleanTask);
-        return;
-      }
-
-      // Existing event handling
-      if (_dateAction === 'duplicate' && _previousDate && cleanTask.date && cleanTask.date !== _previousDate) {
+      } else if (_dateAction === 'duplicate' && _previousDate && cleanTask.date && cleanTask.date !== _previousDate) {
         await handleDateDuplicateTask(cleanTask, _previousDate);
-        return;
+      } else {
+        // Default: edit existing task (template scope or instance edit)
+        await handleExistingTaskEdit(cleanTask, _previousDate, editScope);
       }
 
-      // Default: edit existing task (template scope or instance edit)
-      await handleExistingTaskEdit(cleanTask, _previousDate, editScope);
+      showToast('האירוע נשמר', { tone: 'success' });
     } catch (err) {
       console.error('Error saving event:', err);
+      showToast('השמירה נכשלה. נסו שוב.', { tone: 'error' });
     }
   };
 
@@ -693,35 +753,77 @@ export default function App() {
     await sendTelegramNotification(task, 'modified');
   };
 
+  // שחזור מסמכים שנמחקו (פעולת "בטל")
+  const restoreDocs = async ({ template = null, eventDocs = [], memberDoc = null }) => {
+    try {
+      const batch = writeBatch(db);
+      if (template) batch.set(doc(db, 'templates', template.id), template);
+      eventDocs.forEach((e) => batch.set(doc(db, 'events', e.id), e));
+      if (memberDoc) batch.set(doc(db, 'members', memberDoc.id), memberDoc);
+      await batch.commit();
+      showToast('הפעולה בוטלה', { tone: 'success' });
+    } catch (err) {
+      console.error('Error restoring documents:', err);
+      showToast('לא הצלחנו לשחזר', { tone: 'error' });
+    }
+  };
+
   const handleDeleteTask = async (taskToDelete, editScope) => {
     try {
       if (taskToDelete.template_id && editScope === 'template') {
+        const template = templates.find((t) => t.id === taskToDelete.template_id) || null;
+        const removedEvents = events.filter(
+          (e) => e.template_id === taskToDelete.template_id && e.date >= taskToDelete.date
+        );
         const batch = writeBatch(db);
         batch.delete(doc(db, 'templates', taskToDelete.template_id));
-        events.forEach((e) => {
-          if (e.template_id === taskToDelete.template_id && e.date >= taskToDelete.date) {
-            batch.delete(doc(db, 'events', e.id));
-          }
-        });
+        removedEvents.forEach((e) => batch.delete(doc(db, 'events', e.id)));
         await batch.commit();
-      } else if (taskToDelete.template_id) {
-        // מחיקת מופע בודד של שגרה: מסמנים כמבוטל (ולא מוחקים) כדי ש"טען שגרה" לא ייצור אותו מחדש
-        await setDoc(doc(db, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled' });
+        showToast('השגרה נמחקה מכאן והלאה', {
+          actionLabel: 'בטל',
+          onAction: () => restoreDocs({ template, eventDocs: removedEvents }),
+        });
       } else {
-        await deleteDoc(doc(db, 'events', taskToDelete.id));
+        const original = events.find((e) => e.id === taskToDelete.id) || taskToDelete;
+        if (taskToDelete.template_id) {
+          // מחיקת מופע בודד של שגרה: מסמנים כמבוטל (ולא מוחקים) כדי ש"טען שגרה" לא ייצור אותו מחדש
+          await setDoc(doc(db, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled' });
+        } else {
+          await deleteDoc(doc(db, 'events', taskToDelete.id));
+        }
+        showToast('האירוע נמחק', {
+          actionLabel: 'בטל',
+          onAction: () => restoreDocs({ eventDocs: [original] }),
+        });
       }
     } catch (err) {
       console.error('Error deleting event:', err);
+      showToast('המחיקה נכשלה. נסו שוב.', { tone: 'error' });
     }
   };
 
   const handleAddMember = async (name) => {
-    const id = `member_${Date.now()}`;
-    await setDoc(doc(db, 'members', id), { id, name });
+    try {
+      const id = `member_${Date.now()}`;
+      await setDoc(doc(db, 'members', id), { id, name });
+    } catch (err) {
+      console.error('Error adding member:', err);
+      showToast('הוספת בן המשפחה נכשלה', { tone: 'error' });
+    }
   };
 
   const handleDeleteMember = async (id) => {
-    await deleteDoc(doc(db, 'members', id));
+    try {
+      const memberDoc = members.find((m) => m.id === id) || null;
+      await deleteDoc(doc(db, 'members', id));
+      showToast('בן המשפחה הוסר', {
+        actionLabel: 'בטל',
+        onAction: () => memberDoc && restoreDocs({ memberDoc }),
+      });
+    } catch (err) {
+      console.error('Error deleting member:', err);
+      showToast('ההסרה נכשלה', { tone: 'error' });
+    }
   };
 
   const allWeekDays = DAYS_OF_WEEK.map((day, index) => {
@@ -738,6 +840,26 @@ export default function App() {
   }));
 
   const weekEndStr = allWeekDays[6]?.dateStr;
+
+  // שבוע ריק שאפשר למלא מהשגרה: מציעים כפתור "טען שגרה" ישירות במסך
+  const weekHasEvents = events.some(
+    (e) => e.date >= currentWeekStart && e.date <= weekEndStr && e.status !== 'cancelled'
+  );
+  const routineEventsToLoad = !weekHasEvents && templates.length > 0 ? getMissingRoutineEvents().length : 0;
+  const emptyWeekPrompt =
+    routineEventsToLoad > 0 ? (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 px-3.5 py-3 text-sm text-indigo-900">
+        <span className="font-semibold">אין אירועים בשבוע הזה. אפשר לטעון את השגרה השבועית ({routineEventsToLoad} אירועים).</span>
+        <button
+          type="button"
+          onClick={handlePopulateWeek}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+        >
+          <CopyPlus className="h-3.5 w-3.5" />
+          טען שגרה
+        </button>
+      </div>
+    ) : null;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
   const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
@@ -840,6 +962,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 pb-20">
+      {!isOnline && <OfflineBanner />}
       <header
         ref={headerRef}
         className="sticky top-0 z-30 w-full border-b border-slate-200 bg-white/95 shadow-2xs backdrop-blur-md"
@@ -1106,6 +1229,8 @@ export default function App() {
             <div className="space-y-3.5">
               {renderWeekNavigationBar(false)}
 
+              {emptyWeekPrompt}
+
               {/* השבוע הנוכחי ברצף ימים (א'-ש'), מתחיל מהיום הנוכחי */}
               <div
                 ref={weekScrollRef}
@@ -1244,6 +1369,8 @@ export default function App() {
                 </div>
               </div>
 
+              {emptyWeekPrompt && <div className="mb-3">{emptyWeekPrompt}</div>}
+
               <DayColumn
                 dayName={weekDays[selectedDayIndex].name}
                 dateStr={weekDays[selectedDayIndex].dateStr}
@@ -1304,6 +1431,8 @@ export default function App() {
         onAddMember={handleAddMember}
         onDeleteMember={handleDeleteMember}
       />
+
+      <Toast toast={toast} onClose={dismissToast} />
 
       <QuickScheduleModal
         isOpen={isQuickScheduleOpen}
