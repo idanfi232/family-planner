@@ -1,20 +1,30 @@
-<<<<<<< HEAD
-# React + Vite
-
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
-=======
 # family-planner
->>>>>>> a0d352b615f5fa85425925dda990c87b6b02c171
+
+A shared family planner (Hebrew, RTL): weekly schedule with recurring events, a to-do tracker, shopping list and pantry, and a personal finances/assets tab. Built with React, Vite and Tailwind CSS, with Firebase (Google sign-in and Firestore) as the backend.
+
+## Setup
+
+Create a `.env` file with the Firebase web config and the allowed sign-in emails:
+
+```
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=...
+VITE_FIREBASE_PROJECT_ID=...
+VITE_FIREBASE_STORAGE_BUCKET=...
+VITE_FIREBASE_MESSAGING_SENDER_ID=...
+VITE_FIREBASE_APP_ID=...
+VITE_AUTHORIZED_EMAILS=first@example.com,second@example.com
+# Optional: Telegram notifications when schedule events are added or changed
+VITE_TELEGRAM_BOT_TOKEN=...
+VITE_TELEGRAM_CHAT_ID=...
+```
+
+## Commands
+
+```bash
+npm install
+npm run dev      # start the dev server
+npm run build    # production build to dist/
+npm run preview  # serve the production build
+npm run lint     # run oxlint
+```
