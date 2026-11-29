@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
@@ -863,6 +863,20 @@ export default function App() {
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
   const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
+  // בתצוגת יום בתוך השבוע הנוכחי: מציגים כפתור "היום" גם כשעברנו ליום אחר
+  const isOnTodayInDayView = viewMode !== 'day' || selectedDayIndex === parseLocalDateStr(todayStr).getDay();
+  const showWeekTodayButton = !isCurrentWeek || !isOnTodayInDayView;
+
+  const renderTodayButton = () => (
+    <button
+      type="button"
+      onClick={handleJumpToToday}
+      className="mt-1 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs hover:bg-blue-700 active:scale-95"
+    >
+      <CalendarCheck className="h-3.5 w-3.5" />
+      היום
+    </button>
+  );
   const isCurrentMonth = currentMonthStr === currentSystemMonthStr;
 
   const renderWeekNavigationBar = (compact = false) => (
@@ -903,15 +917,7 @@ export default function App() {
           tabIndex={-1}
         />
 
-        {!isCurrentWeek && (
-          <button
-            type="button"
-            onClick={handleJumpToToday}
-            className="mt-0.5 text-[10px] font-bold text-blue-600 hover:underline"
-          >
-            חזור להיום
-          </button>
-        )}
+        {showWeekTodayButton && renderTodayButton()}
       </div>
 
       <button
@@ -939,15 +945,7 @@ export default function App() {
 
       <div className="flex flex-col items-center justify-center">
         <span className="text-sm font-extrabold text-slate-900">{monthGridData.title}</span>
-        {!isCurrentMonth && (
-          <button
-            type="button"
-            onClick={handleJumpToToday}
-            className="mt-0.5 text-[10px] font-bold text-blue-600 hover:underline"
-          >
-            חזור להיום
-          </button>
-        )}
+        {!isCurrentMonth && renderTodayButton()}
       </div>
 
       <button

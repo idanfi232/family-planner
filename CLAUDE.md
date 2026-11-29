@@ -54,3 +54,4 @@ Use the local-date helpers in `src/utils/dates.js` (`formatLocalDateStr`, `parse
 - The layout is mobile-first (the viewport disables zoom). Font is Heebo/Rubik (`tailwind.config.js`).
 - Keep all hooks above the early `return`s for auth/loading in `App.jsx`. A hook placed after them caused React error #310 before (see git history).
 - User feedback for schedule actions goes through `showToast` in `App.jsx` (rendered by `components/Toast.jsx`); deletes pass an `actionLabel`/`onAction` to offer "בטל" (undo), which restores the removed Firestore docs. Firestore writes don't reject while offline, so an offline banner covers that case.
+- Schedule conflicts (same named assignee, overlapping times, within one day) come from `findConflicts` in `src/utils/conflicts.js` and are shown as an amber badge on the task card in `DayColumn`. Events assigned to `משפחה`, cancelled events and `school_schedule` are ignored.

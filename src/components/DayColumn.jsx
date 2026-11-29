@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Clock, User, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Clock, User, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../types/models';
+import { findConflicts } from '../utils/conflicts';
 
 const getColorNameFromClass = (colorClass = '') => {
   const match = colorClass.match(/bg-([a-z]+)-/);
@@ -49,6 +50,8 @@ export default function DayColumn({
     return () => clearInterval(interval);
   }, [isToday, setNowMinutes]);
 
+  const conflicts = findConflicts(tasks);
+
   const sortedTasks = [...tasks].sort((a, b) => {
     if (!a.time && !b.time) return 0;
     if (!a.time) return 1;
@@ -87,6 +90,7 @@ export default function DayColumn({
     const borderClass = BORDER_BY_COLOR[getColorNameFromClass(cat.color)] || BORDER_BY_COLOR.sky;
     const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
     const isCompleted = Boolean(task.is_completed);
+    const taskConflicts = isCompleted ? [] : conflicts.get(task.id) || [];
 
     return (
       <div
@@ -168,6 +172,20 @@ export default function DayColumn({
             </span>
           )}
         </div>
+
+        {taskConflicts.length > 0 && (
+          <div
+            className="mt-2 flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800"
+            title={taskConflicts
+              .map((c) => `${c.title}${c.time ? ` (${c.time})` : ''} - ${c.people.join(', ')}`)
+              .join('\n')}
+          >
+            <AlertTriangle className="mt-px h-3 w-3 shrink-0 text-amber-600" />
+            <span className="min-w-0 break-words">
+              חופף עם {taskConflicts.map((c) => c.title).join(', ')} ({[...new Set(taskConflicts.flatMap((c) => c.people))].join(', ')})
+            </span>
+          </div>
+        )}
       </div>
     );
   };
