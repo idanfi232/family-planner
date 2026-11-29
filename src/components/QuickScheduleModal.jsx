@@ -2,26 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { X, BookOpen, Sparkles, Clock, Calendar, Ban, ChevronRight, ChevronLeft } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory } from '../types/models';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from '../utils/dates';
-
-const FAMILY_ASSIGNEE = 'משפחה';
-
-const getItemAssignees = (item) => {
-  if (Array.isArray(item?.assignees) && item.assignees.length > 0) {
-    return item.assignees;
-  }
-  if (!item?.assignee) return [];
-  return String(item.assignee)
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-};
-
-const matchesQuickMember = (item, activeMember) => {
-  if (!activeMember) return true;
-  const assignees = getItemAssignees(item);
-  if (assignees.includes(FAMILY_ASSIGNEE)) return true;
-  return assignees.includes(activeMember);
-};
+import { FAMILY_ASSIGNEE, getItemAssignees, matchesMember as matchesQuickMember } from '../utils/assignees';
 
 export default function QuickScheduleModal({
   isOpen,
@@ -112,8 +93,17 @@ export default function QuickScheduleModal({
         activeDayTasks.map((ev) => ev.template_id).filter(Boolean)
       );
 
+      // שבוע שעדיין לא נטענה אליו השגרה אינו "מבוטל" - מסיקים ביטול רק אם יש בשבוע מופעי שגרה
+      const weekHasRoutineInstances = (allEvents || []).some(
+        (ev) =>
+          ev.template_id &&
+          ev.date >= activeWeekDays[0].dateStr &&
+          ev.date <= activeWeekDays[6].dateStr
+      );
+
       const implicitCancelledTemplates = (templates || [])
         .filter((tpl) => {
+          if (!weekHasRoutineInstances) return false;
           if (tpl.type !== 'routine') return false;
           if (tpl.day_of_week !== day.id) return false;
           if (!matchesQuickMember(tpl, activeMember)) return false;

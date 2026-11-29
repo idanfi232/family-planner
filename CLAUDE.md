@@ -36,12 +36,13 @@ All config comes from `VITE_*` env vars in `.env` (gitignored), read through `im
 This is the part that needs several files to follow (`App.jsx` handlers, `TaskModal.jsx`, `utils/smartMerge.js`, `types/models.js`):
 - `templates` holds recurring "routine" definitions keyed by `day_of_week` (0 = Sunday … 6 = Saturday). `events` holds concrete dated occurrences (`date: 'YYYY-MM-DD'`).
 - An event with `type: 'routine'` points to its template through `template_id`; a one-off event has `template_id: null`. `is_modified: true` marks an instance edited on its own, which shields it from later template-wide edits.
+- Deleting or moving a single routine instance does not remove its slot: it leaves an event with `status: 'cancelled'` (same `template_id`) on the original date, so `generateWeekSchedule` doesn't recreate it. All views filter out `status: 'cancelled'` (`QuickScheduleModal` shows them in its cancelled section). Template-wide edits copy only the whitelisted `ROUTINE_FIELDS` in `App.jsx`, never per-instance fields such as `is_completed` or `status`.
 - Creating a routine event writes a new template and its first instance in one `writeBatch`.
 - `TaskModal` calls `onSave(task, editScope)` / `onDelete(task, editScope)`, where `editScope` is `'template'` ("update all future") or `'instance'`. Template scope rewrites the template and every unmodified instance with `date >= task.date`; delete with template scope removes the template and those future instances.
 - When an event's date changes, `TaskModal` passes `_dateAction` (`'move'` or `'duplicate'`) and `_previousDate`. `handleSaveTask` strips these transient `_` fields before writing.
 - `generateWeekSchedule` in `utils/smartMerge.js` fills a week from the templates without duplicating instances that already exist (it matches by `template_id`, or by the same time and title).
 - `category` values come from `EVENT_CATEGORIES` in `types/models.js`. Pass stored values through `normalizeCategory`, which maps old ids (`wedding`, `birthday`) and unknown ids to `event`. The `school_schedule` category also carries a `schedule_lessons` array.
-- Assignees: newer events can have several assignees. Use the `getEventAssigneesList`-style helpers (in `App.jsx` and `QuickScheduleModal.jsx`) rather than reading `assignee` directly.
+- Assignees: newer events can have several assignees (`assignees` array; `assignee` is the comma-joined legacy string). Use `getItemAssignees` / `matchesMember` from `src/utils/assignees.js` rather than reading `assignee` directly; `matchesMember` also matches events assigned to `משפחה` (everyone).
 
 ### Dates
 

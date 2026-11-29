@@ -6,6 +6,7 @@ import { db, auth, googleProvider } from './firebase';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
+import { matchesMember } from './utils/assignees';
 import DayColumn from './components/DayColumn';
 import TaskModal from './components/TaskModal';
 import TaskTrackerTab from './components/TaskTrackerTab';
@@ -52,16 +53,24 @@ const getFirstOfMonthStr = (date) => {
   return formatLocalDateStr(new Date(d.getFullYear(), d.getMonth(), 1));
 };
 
-const getEventAssigneesList = (eventItem) => {
-  if (Array.isArray(eventItem?.assignees) && eventItem.assignees.length > 0) {
-    return eventItem.assignees;
-  }
-  if (!eventItem?.assignee) return [];
-  return String(eventItem.assignee)
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-};
+// שדות שמשותפים לתבנית שגרה ולמופעים שלה (שדות פר-מופע כמו is_completed, status, date לא עוברים)
+const ROUTINE_FIELDS = [
+  'title',
+  'category',
+  'time',
+  'end_time',
+  'location',
+  'assignee',
+  'assignees',
+  'notes',
+  'schedule_lessons',
+];
+
+const pickRoutineFields = (task) =>
+  Object.fromEntries(ROUTINE_FIELDS.filter((key) => key in task).map((key) => [key, task[key]]));
+
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 const sendTelegramNotification = async (task, actionType) => {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
@@ -82,33 +91,36 @@ const sendTelegramNotification = async (task, actionType) => {
   const formattedDate = `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
 
   const header = actionType === 'added'
-    ? '✨ *אירוע חדש נוסף ללו״ז*'
-    : '✏️ *אירוע קיים עודכן בלו״ז*';
+    ? '✨ <b>אירוע חדש נוסף ללו״ז</b>'
+    : '✏️ <b>אירוע קיים עודכן בלו״ז</b>';
 
   const actionLine = actionType === 'added'
-    ? `נוסף האירוע: *${task.title}*`
-    : `עודכן האירוע: *${task.title}*`;
+    ? `נוסף האירוע: <b>${escapeHtml(task.title)}</b>`
+    : `עודכן האירוע: <b>${escapeHtml(task.title)}</b>`;
 
   const timeLine = task.time
     ? `\n🕒 שעה: ${task.end_time ? `${task.time} - ${task.end_time}` : task.time}`
     : '';
 
   const assigneeLine = task.assignee
-    ? `\n👤 אחראי: ${task.assignee}`
+    ? `\n👤 אחראי: ${escapeHtml(task.assignee)}`
     : '';
 
   const message = `${header}\n📅 יום ${dayName} (${formattedDate})\n${actionLine}${timeLine}${assigneeLine}`;
 
   try {
-    await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: TELEGRAM_CHAT_ID,
         text: message,
-        parse_mode: 'Markdown'
+        parse_mode: 'HTML'
       })
     });
+    if (!res.ok) {
+      console.error('Telegram notification rejected:', res.status, await res.text());
+    }
   } catch (err) {
     console.error('Failed to send Telegram notification:', err);
   }
@@ -159,10 +171,7 @@ export default function App() {
   const filterEvent = useCallback(
     (e) => {
       if (e.status === 'cancelled') return false;
-      if (selectedMemberFilter !== 'all') {
-        const assignees = getEventAssigneesList(e);
-        if (!assignees.includes(selectedMemberFilter)) return false;
-      }
+      if (!matchesMember(e, selectedMemberFilter)) return false;
       if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
       return true;
     },
@@ -325,21 +334,36 @@ export default function App() {
     setIsLoading(true);
     let loadedEvents = false;
 
-    const unsubTemplates = onSnapshot(collection(db, 'templates'), (snapshot) => {
-      setTemplates(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-    });
+    const unsubTemplates = onSnapshot(
+      collection(db, 'templates'),
+      (snapshot) => {
+        setTemplates(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      },
+      (error) => console.error('Error fetching templates:', error)
+    );
 
-    const unsubEvents = onSnapshot(collection(db, 'events'), (snapshot) => {
-      setEvents(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-      if (!loadedEvents) {
-        loadedEvents = true;
+    const unsubEvents = onSnapshot(
+      collection(db, 'events'),
+      (snapshot) => {
+        setEvents(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+        if (!loadedEvents) {
+          loadedEvents = true;
+          setIsLoading(false);
+        }
+      },
+      (error) => {
+        console.error('Error fetching events:', error);
         setIsLoading(false);
       }
-    });
+    );
 
-    const unsubMembers = onSnapshot(collection(db, 'members'), (snapshot) => {
-      setMembers(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
-    });
+    const unsubMembers = onSnapshot(
+      collection(db, 'members'),
+      (snapshot) => {
+        setMembers(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
+      },
+      (error) => console.error('Error fetching members:', error)
+    );
 
     return () => {
       unsubTemplates();
@@ -354,9 +378,11 @@ export default function App() {
 
     const frame = requestAnimationFrame(() => {
       const container = weekScrollRef.current;
-      const targetDateStr = weekSequenceDays.some((d) => d.dateStr === todayStr)
-        ? todayStr
-        : weekSequenceDays[0]?.dateStr;
+      // יום ראשון של השבוע (תחילת הרצף) או היום הנוכחי אם הוא בתוך השבוע
+      const weekEnd = parseLocalDateStr(currentWeekStart);
+      weekEnd.setDate(weekEnd.getDate() + 6);
+      const todayInWeek = todayStr >= currentWeekStart && todayStr <= formatLocalDateStr(weekEnd);
+      const targetDateStr = todayInWeek ? todayStr : currentWeekStart;
       const targetEl = targetDateStr ? weekDayRefs.current[targetDateStr] : null;
 
       if (container && targetEl) {
@@ -368,7 +394,7 @@ export default function App() {
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, weekSequenceDays]);
+  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr]);
 
   if (authChecking) {
     return (
@@ -580,21 +606,58 @@ export default function App() {
 
         await sendTelegramNotification(duplicatedEvent, 'added');
       } else {
+        const batch = writeBatch(db);
+
         if (cleanTask.template_id && editScope === 'template') {
-          const batch = writeBatch(db);
-          batch.set(doc(db, 'templates', cleanTask.template_id), { ...cleanTask, id: cleanTask.template_id }, { merge: true });
+          batch.set(
+            doc(db, 'templates', cleanTask.template_id),
+            {
+              id: cleanTask.template_id,
+              ...pickRoutineFields(cleanTask),
+              day_of_week: cleanTask.day_of_week,
+            },
+            { merge: true }
+          );
 
           events.forEach((e) => {
             if (e.id === cleanTask.id) {
               batch.set(doc(db, 'events', e.id), { ...cleanTask, is_modified: false });
-            } else if (e.template_id === cleanTask.template_id && e.date >= cleanTask.date && !e.is_modified) {
-              batch.set(doc(db, 'events', e.id), { ...e, ...cleanTask, id: e.id, date: e.date });
+            } else if (
+              e.template_id === cleanTask.template_id &&
+              e.date >= cleanTask.date &&
+              !e.is_modified &&
+              e.status !== 'cancelled'
+            ) {
+              batch.set(doc(db, 'events', e.id), { ...e, ...pickRoutineFields(cleanTask) });
             }
           });
-          await batch.commit();
         } else {
-          await setDoc(doc(db, 'events', cleanTask.id), { ...cleanTask, is_modified: true });
+          batch.set(doc(db, 'events', cleanTask.id), { ...cleanTask, is_modified: true });
         }
+
+        // העברת מופע שגרה לתאריך אחר: משאירים סימון "בוטל" בתאריך המקורי כדי ש"טען שגרה" לא ייצור אותו מחדש
+        const dateMoved = Boolean(
+          cleanTask.template_id && _previousDate && cleanTask.date && cleanTask.date !== _previousDate
+        );
+        if (dateMoved) {
+          const originalEvent = events.find((e) => e.id === cleanTask.id);
+          const markerId = `cancelled_${Date.now()}`;
+          batch.set(doc(db, 'events', markerId), {
+            ...(originalEvent || cleanTask),
+            id: markerId,
+            date: _previousDate,
+            status: 'cancelled',
+            template_id: cleanTask.template_id,
+          });
+          // אם מחזירים מופע לתאריך שבו יש סימון ביטול של אותה שגרה - מסירים את הסימון
+          events.forEach((e) => {
+            if (e.status === 'cancelled' && e.template_id === cleanTask.template_id && e.date === cleanTask.date) {
+              batch.delete(doc(db, 'events', e.id));
+            }
+          });
+        }
+
+        await batch.commit();
 
         await sendTelegramNotification(cleanTask, 'modified');
       }
@@ -614,6 +677,9 @@ export default function App() {
           }
         });
         await batch.commit();
+      } else if (taskToDelete.template_id) {
+        // מחיקת מופע בודד של שגרה: מסמנים כמבוטל (ולא מוחקים) כדי ש"טען שגרה" לא ייצור אותו מחדש
+        await setDoc(doc(db, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled' });
       } else {
         await deleteDoc(doc(db, 'events', taskToDelete.id));
       }

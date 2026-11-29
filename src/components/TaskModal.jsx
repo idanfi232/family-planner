@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, Check } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
 
-const FAMILY_ASSIGNEE = 'משפחה';
+import { FAMILY_ASSIGNEE } from '../utils/assignees';
 
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
@@ -48,6 +48,12 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       schedule_lessons: Array.isArray(initialTask?.schedule_lessons) ? initialTask.schedule_lessons : [],
     };
   });
+  // הרשימה נקראת בזמן איפוס הטופס, אבל שינוי ברשימת בני המשפחה לא אמור לאפס את מה שהמשתמש הקליד
+  const membersRef = useRef(members);
+  useEffect(() => {
+    membersRef.current = members;
+  }, [members]);
+
   const [updateAllFuture, setUpdateAllFuture] = useState(false);
   const [dateAction, setDateAction] = useState('move');
 
@@ -72,11 +78,11 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     setUpdateAllFuture(false);
     setDateAction('move');
 
-    const extracted = extractInitialAssignees(restTask, members);
+    const extracted = extractInitialAssignees(restTask, membersRef.current);
     setSelectedAssignees(extracted.selected);
     setIncludeOtherAssignee(extracted.hasOther);
     setCustomAssigneeText(extracted.customText);
-  }, [initialTask, members, isOpen]);
+  }, [initialTask, isOpen]);
 
   if (!isOpen) return null;
 
@@ -134,6 +140,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!task.title?.trim()) return;
+    if (includeOtherAssignee && !customAssigneeText.split(',').some((s) => s.trim())) return;
     const customNames = includeOtherAssignee
       ? customAssigneeText
           .split(',')
@@ -191,7 +199,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
+        <form id="task-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700">כותרת האירוע</label>
             <input
@@ -575,8 +583,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 ביטול
               </button>
               <button
-                type="button"
-                onClick={handleSubmit}
+                type="submit"
+                form="task-form"
                 className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-lg shadow-blue-200 hover:bg-blue-700"
               >
                 {hasDateChanged && dateAction === 'duplicate' ? 'שכפל אירוע' : 'שמור אירוע'}

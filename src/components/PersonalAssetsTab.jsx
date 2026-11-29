@@ -100,11 +100,20 @@ const hasPolicyNumberField = (category) =>
 
 const hasEndDateField = (category) => category !== 'activities';
 
+const EXPIRING_SOON_DAYS = 45;
+
+const isExpiringSoon = (item) => {
+  if (!hasEndDateField(item.category)) return false;
+  const days = getDaysUntil(item.end_date);
+  return days !== null && days >= 0 && days <= EXPIRING_SOON_DAYS;
+};
+
 export default function PersonalAssetsTab({ members = [] }) {
   const [assets, setAssets] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedOwner, setSelectedOwner] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showExpiringOnly, setShowExpiringOnly] = useState(false);
 
   const [viewingAsset, setViewingAsset] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -182,6 +191,7 @@ export default function PersonalAssetsTab({ members = [] }) {
     return assets.filter((item) => {
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
       if (selectedOwner !== 'all' && item.owner !== selectedOwner) return false;
+      if (showExpiringOnly && !isExpiringSoon(item)) return false;
       if (q) {
         const hay = [
           item.title,
@@ -198,7 +208,7 @@ export default function PersonalAssetsTab({ members = [] }) {
       }
       return true;
     });
-  }, [assets, selectedCategory, selectedOwner, searchQuery]);
+  }, [assets, selectedCategory, selectedOwner, searchQuery, showExpiringOnly]);
 
   const summary = useMemo(() => {
     const totalMonthly = filteredAssets.reduce((sum, item) => {
@@ -206,11 +216,7 @@ export default function PersonalAssetsTab({ members = [] }) {
       return Number.isFinite(val) && val > 0 ? sum + val : sum;
     }, 0);
 
-    const expiringSoon = assets.filter((item) => {
-      if (!hasEndDateField(item.category)) return false;
-      const days = getDaysUntil(item.end_date);
-      return days !== null && days <= 45;
-    });
+    const expiringSoon = assets.filter(isExpiringSoon);
 
     return {
       totalMonthly,
@@ -269,8 +275,13 @@ export default function PersonalAssetsTab({ members = [] }) {
           {summary.expiringSoonCount > 0 && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100"
+              onClick={() => setShowExpiringOnly((prev) => !prev)}
+              aria-pressed={showExpiringOnly}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                showExpiringOnly
+                  ? 'border-amber-500 bg-amber-200 text-amber-900'
+                  : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+              }`}
             >
               <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
               <span>חידושים בקרוב: {summary.expiringSoonCount}</span>
