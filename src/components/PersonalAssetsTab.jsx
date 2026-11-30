@@ -495,20 +495,20 @@ export default function PersonalAssetsTab({ members = [] }) {
                   key={item.id}
                   type="button"
                   onClick={() => setViewingAsset(item)}
-                  className="grid w-full grid-cols-[minmax(6rem,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_3.75rem_3rem] sm:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem_5rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                  className="grid w-full grid-cols-[minmax(6rem,2.2fr)_3.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_5rem_5rem_7rem_7rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
                 >
                   <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
-                  <span className="truncate text-left text-[11px] font-semibold text-slate-600" title={item.provider || ''}>
-                    {item.provider}
-                  </span>
-                  <span className="truncate text-left text-[11px] text-slate-500" title={item.investment_track || ''}>
-                    {item.investment_track}
-                  </span>
                   <span className="truncate text-left text-xs font-extrabold text-slate-900">
                     {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
                   </span>
                   <span className="truncate text-left text-[11px] text-slate-500" title="אחראי">
                     {item.owner || UNASSIGNED_LABEL}
+                  </span>
+                  <span className="truncate text-left text-[11px] font-semibold text-slate-600" title={item.provider || ''}>
+                    {item.provider}
+                  </span>
+                  <span className="truncate text-left text-[11px] text-slate-500" title={item.investment_track || ''}>
+                    {item.investment_track}
                   </span>
                 </button>
               );
