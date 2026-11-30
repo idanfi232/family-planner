@@ -19,6 +19,7 @@ import {
   Building2,
   FileText,
   Home,
+  ArrowUpDown,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -151,9 +152,44 @@ const isExpiringSoon = (item) => {
   return days !== null && days <= EXPIRING_SOON_DAYS;
 };
 
+// סינון לפי אחראי וחיפוש חופשי (משותף לשתי הלשוניות ולגרף)
+const matchesOwnerAndSearch = (item, selectedOwner, query, inPensionTab) => {
+  if (selectedOwner === OWNER_NONE) {
+    if (item.owner) return false;
+  } else if (selectedOwner !== 'all' && item.owner !== selectedOwner) {
+    return false;
+  }
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay = [
+    item.title,
+    item.provider,
+    item.owner,
+    item.policy_or_account_number,
+    item.investment_track,
+    inPensionTab ? PENSION_TYPES.find((t) => t.id === getPensionType(item))?.name : '',
+    item.notes,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return hay.includes(q);
+};
+
+// מיון לפי חידוש: פריטים עם תאריך (פג תוקף ראשון, אחר כך הקרובים), ואז פריטים בלי תאריך לפי שם
+const compareByRenewal = (a, b) => {
+  const aDate = hasEndDateField(a.category) ? a.end_date || '' : '';
+  const bDate = hasEndDateField(b.category) ? b.end_date || '' : '';
+  if (aDate && bDate) return aDate.localeCompare(bDate);
+  if (aDate) return -1;
+  if (bDate) return 1;
+  return (a.title || '').localeCompare(b.title || '', 'he');
+};
+
 export default function PersonalAssetsTab({ members = [] }) {
   const [assets, setAssets] = useState([]);
   const [activeTab, setActiveTab] = useState('monthly'); // 'monthly' | 'pension'
+  const [sortMode, setSortMode] = useState('renewal'); // 'renewal' | 'name'
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedPensionType, setSelectedPensionType] = useState('all');
   const [selectedOwner, setSelectedOwner] = useState('all');
@@ -250,40 +286,43 @@ export default function PersonalAssetsTab({ members = [] }) {
   const monthlyAssets = useMemo(() => assets.filter((a) => !isPension(a)), [assets]);
   const pensionAssets = useMemo(() => assets.filter(isPension), [assets]);
 
+  // פריטי ההוצאות אחרי סינון אחראי/חיפוש/חידושים (בלי סינון קטגוריה), כדי שהגרף ימשיך להציג את כל הקטגוריות
+  const monthlyBase = useMemo(
+    () =>
+      monthlyAssets.filter(
+        (item) =>
+          matchesOwnerAndSearch(item, selectedOwner, searchQuery, false) &&
+          (!showExpiringOnly || isExpiringSoon(item))
+      ),
+    [monthlyAssets, selectedOwner, searchQuery, showExpiringOnly]
+  );
+
   const filteredAssets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const inPensionTab = activeTab === 'pension';
-    const list = (inPensionTab ? pensionAssets : monthlyAssets).filter((item) => {
-      if (inPensionTab) {
-        if (selectedPensionType !== 'all' && getPensionType(item) !== selectedPensionType) return false;
-      } else {
-        if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
-        if (showExpiringOnly && !isExpiringSoon(item)) return false;
-      }
-      if (selectedOwner === OWNER_NONE) {
-        if (item.owner) return false;
-      } else if (selectedOwner !== 'all' && item.owner !== selectedOwner) {
-        return false;
-      }
-      if (q) {
-        const hay = [
-          item.title,
-          item.provider,
-          item.owner,
-          item.policy_or_account_number,
-          item.investment_track,
-          inPensionTab ? PENSION_TYPES.find((t) => t.id === getPensionType(item))?.name : '',
-          item.notes,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-    return list;
-  }, [monthlyAssets, pensionAssets, activeTab, selectedCategory, selectedPensionType, selectedOwner, searchQuery, showExpiringOnly]);
+    if (activeTab === 'pension') {
+      return pensionAssets.filter(
+        (item) =>
+          (selectedPensionType === 'all' || getPensionType(item) === selectedPensionType) &&
+          matchesOwnerAndSearch(item, selectedOwner, searchQuery, true)
+      );
+    }
+    const list = monthlyBase.filter((item) => selectedCategory === 'all' || item.category === selectedCategory);
+    return sortMode === 'renewal' ? [...list].sort(compareByRenewal) : list;
+  }, [activeTab, pensionAssets, monthlyBase, selectedCategory, selectedPensionType, selectedOwner, searchQuery, sortMode]);
+
+  // גרף עלות חודשית לפי קטגוריה
+  const categoryChart = useMemo(() => {
+    const rows = MONTHLY_CATEGORIES.map((cat) => ({
+      cat,
+      total: monthlyBase
+        .filter((i) => i.category === cat.id)
+        .reduce((sum, i) => {
+          const val = Number(i.monthly_cost);
+          return Number.isFinite(val) && val > 0 ? sum + val : sum;
+        }, 0),
+    })).filter((r) => r.total > 0);
+    rows.sort((a, b) => b.total - a.total);
+    return { rows, total: rows.reduce((sum, r) => sum + r.total, 0) };
+  }, [monthlyBase]);
 
   const summary = useMemo(() => {
     const totalMonthly =
@@ -471,8 +510,56 @@ export default function PersonalAssetsTab({ members = [] }) {
             ))}
             <option value={OWNER_FAMILY}>{OWNER_FAMILY}</option>
           </select>
+
+          {activeTab === 'monthly' && (
+            <button
+              type="button"
+              onClick={() => setSortMode((prev) => (prev === 'renewal' ? 'name' : 'renewal'))}
+              title="החלף בין מיון לפי חידוש למיון לפי שם"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowUpDown className="h-3 w-3" />
+              {sortMode === 'renewal' ? 'לפי חידוש' : 'לפי שם'}
+            </button>
+          )}
         </div>
       </div>
+
+      {/* גרף עלות חודשית לפי קטגוריה (גולל יחד עם הרשימה) */}
+      {activeTab === 'monthly' && categoryChart.total > 0 && (
+        <div className="space-y-1 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 shadow-2xs">
+          <div className="text-[11px] font-bold text-slate-500">עלות חודשית לפי קטגוריה</div>
+          {categoryChart.rows.map(({ cat, total }) => {
+            const Icon = cat.icon;
+            const isSelected = selectedCategory === cat.id;
+            const share = Math.max(3, (total / categoryChart.total) * 100);
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(isSelected ? 'all' : cat.id)}
+                className="grid w-full grid-cols-[5.5rem_minmax(0,1fr)_3.75rem] items-center gap-2 text-right"
+              >
+                <span className="flex items-center gap-1 truncate text-[11px] font-semibold text-slate-700">
+                  <Icon className="h-3 w-3 shrink-0 text-slate-400" />
+                  <span className="truncate">{cat.name}</span>
+                </span>
+                <span className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                  <span
+                    className={`block h-full rounded-full ${
+                      selectedCategory === 'all' || isSelected ? 'bg-violet-500' : 'bg-violet-200'
+                    }`}
+                    style={{ width: `${share}%` }}
+                  />
+                </span>
+                <span className="truncate text-left text-[11px] font-extrabold text-slate-800">
+                  ₪{total.toLocaleString('he-IL')}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* רשימת שורות קומפקטיות (שורה אחת לכל רשומה) */}
       {filteredAssets.length === 0 ? (
