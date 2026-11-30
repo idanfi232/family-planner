@@ -18,7 +18,7 @@ import {
   Wallet,
   Building2,
   FileText,
-  ChevronLeft,
+  Home,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -53,6 +53,13 @@ const ASSET_CATEGORIES = [
     examples: 'שחייה, כדורגל, רובוטיקה, פסנתר, ג׳ודו...',
   },
   {
+    id: 'home_expenses',
+    name: 'הוצאות בית',
+    icon: Home,
+    badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+    examples: 'ארנונה, חשמל, מים, גז, ועד בית, אינטרנט...',
+  },
+  {
     id: 'other',
     name: 'אחר',
     icon: Briefcase,
@@ -60,6 +67,37 @@ const ASSET_CATEGORIES = [
     examples: 'נכס או התחייבות נוספת...',
   },
 ];
+
+const OTHER_CATEGORY = ASSET_CATEGORIES.find((c) => c.id === 'other');
+
+// הלשונית "הוצאות חודשיות קבועות" מציגה את כל הקטגוריות חוץ מפנסיה וגמל, שיש להן לשונית משלהן
+const MONTHLY_CATEGORIES = ASSET_CATEGORIES.filter((c) => c.id !== 'pension_savings');
+
+const PENSION_TYPES = [
+  { id: 'pension', name: 'פנסיה' },
+  { id: 'gemel', name: 'גמל' },
+  { id: 'study_fund', name: 'השתלמות' },
+  { id: 'investment_gemel', name: 'גמל להשקעה' },
+  { id: 'other', name: 'אחר' },
+];
+
+// לרשומות פנסיה ישנות אין סוג שמור, לכן מנחשים אותו לפי השם והחברה (אפשר לשנות בעריכה)
+const getPensionType = (item) => {
+  if (PENSION_TYPES.some((t) => t.id === item.pension_type)) return item.pension_type;
+  const text = `${item.title || ''} ${item.provider || ''}`;
+  if (text.includes('השתלמות')) return 'study_fund';
+  if (text.includes('גמל להשקעה')) return 'investment_gemel';
+  if (text.includes('גמל')) return 'gemel';
+  if (text.includes('פנסיה')) return 'pension';
+  return 'other';
+};
+
+const isPension = (item) => item.category === 'pension_savings';
+const isActiveItem = (item) => item.is_active !== false;
+
+const OWNER_FAMILY = 'משפחה';
+const OWNER_NONE = '__none__';
+const UNASSIGNED_LABEL = 'לא משויך';
 
 const createEmptyAsset = () => ({
   id: '',
@@ -73,6 +111,8 @@ const createEmptyAsset = () => ({
   accumulation_fee_pct: '',
   current_balance: '',
   investment_track: '',
+  pension_type: '',
+  is_active: true,
   end_date: '',
   notes: '',
 });
@@ -98,7 +138,7 @@ const formatDisplayDate = (dateStr) => {
 const hasPolicyNumberField = (category) =>
   category === 'insurance' || category === 'pension_savings' || category === 'other';
 
-const hasEndDateField = (category) => category !== 'activities';
+const hasEndDateField = (category) => category !== 'activities' && category !== 'pension_savings';
 
 const EXPIRING_SOON_DAYS = 45;
 
@@ -111,7 +151,9 @@ const isExpiringSoon = (item) => {
 
 export default function PersonalAssetsTab({ members = [] }) {
   const [assets, setAssets] = useState([]);
+  const [activeTab, setActiveTab] = useState('monthly'); // 'monthly' | 'pension'
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedPensionType, setSelectedPensionType] = useState('all');
   const [selectedOwner, setSelectedOwner] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showExpiringOnly, setShowExpiringOnly] = useState(false);
@@ -129,11 +171,19 @@ export default function PersonalAssetsTab({ members = [] }) {
     return () => unsub();
   }, []);
 
-  const handleOpenAdd = (defaultCategory = 'insurance') => {
-    setEditingAsset({
-      ...createEmptyAsset(),
-      category: defaultCategory === 'all' ? 'insurance' : defaultCategory,
-    });
+  const handleOpenAdd = () => {
+    if (activeTab === 'pension') {
+      setEditingAsset({
+        ...createEmptyAsset(),
+        category: 'pension_savings',
+        pension_type: selectedPensionType === 'all' ? 'pension' : selectedPensionType,
+      });
+    } else {
+      setEditingAsset({
+        ...createEmptyAsset(),
+        category: selectedCategory === 'all' ? 'insurance' : selectedCategory,
+      });
+    }
     setIsModalOpen(true);
   };
 
@@ -142,6 +192,7 @@ export default function PersonalAssetsTab({ members = [] }) {
     setEditingAsset({
       ...createEmptyAsset(),
       ...asset,
+      ...(isPension(asset) ? { pension_type: getPensionType(asset) } : {}),
     });
     setIsModalOpen(true);
   };
@@ -164,13 +215,16 @@ export default function PersonalAssetsTab({ members = [] }) {
       policy_or_account_number: showPolicy
         ? (editingAsset.policy_or_account_number || '').trim()
         : '',
-      monthly_cost: editingAsset.monthly_cost === '' ? '' : Number(editingAsset.monthly_cost),
+      monthly_cost:
+        isPension(editingAsset) || editingAsset.monthly_cost === '' ? '' : Number(editingAsset.monthly_cost),
       deposit_fee_pct: editingAsset.deposit_fee_pct === '' ? '' : Number(editingAsset.deposit_fee_pct),
       accumulation_fee_pct:
         editingAsset.accumulation_fee_pct === '' ? '' : Number(editingAsset.accumulation_fee_pct),
       current_balance:
         editingAsset.current_balance === '' ? '' : Number(editingAsset.current_balance),
       investment_track: (editingAsset.investment_track || '').trim(),
+      pension_type: isPension(editingAsset) ? getPensionType(editingAsset) : '',
+      is_active: editingAsset.is_active !== false,
       end_date: showEndDate ? editingAsset.end_date || '' : '',
       notes: (editingAsset.notes || '').trim(),
       updated_at: Date.now(),
@@ -187,12 +241,24 @@ export default function PersonalAssetsTab({ members = [] }) {
     setViewingAsset(null);
   };
 
+  const monthlyAssets = useMemo(() => assets.filter((a) => !isPension(a)), [assets]);
+  const pensionAssets = useMemo(() => assets.filter(isPension), [assets]);
+
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return assets.filter((item) => {
-      if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
-      if (selectedOwner !== 'all' && item.owner !== selectedOwner) return false;
-      if (showExpiringOnly && !isExpiringSoon(item)) return false;
+    const inPensionTab = activeTab === 'pension';
+    const list = (inPensionTab ? pensionAssets : monthlyAssets).filter((item) => {
+      if (inPensionTab) {
+        if (selectedPensionType !== 'all' && getPensionType(item) !== selectedPensionType) return false;
+      } else {
+        if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+        if (showExpiringOnly && !isExpiringSoon(item)) return false;
+      }
+      if (selectedOwner === OWNER_NONE) {
+        if (item.owner) return false;
+      } else if (selectedOwner !== 'all' && item.owner !== selectedOwner) {
+        return false;
+      }
       if (q) {
         const hay = [
           item.title,
@@ -200,6 +266,7 @@ export default function PersonalAssetsTab({ members = [] }) {
           item.owner,
           item.policy_or_account_number,
           item.investment_track,
+          inPensionTab ? PENSION_TYPES.find((t) => t.id === getPensionType(item))?.name : '',
           item.notes,
         ]
           .filter(Boolean)
@@ -209,182 +276,239 @@ export default function PersonalAssetsTab({ members = [] }) {
       }
       return true;
     });
-  }, [assets, selectedCategory, selectedOwner, searchQuery, showExpiringOnly]);
+    // בפנסיה וגמל: קופות לא פעילות בסוף הרשימה
+    return inPensionTab ? [...list.filter(isActiveItem), ...list.filter((i) => !isActiveItem(i))] : list;
+  }, [monthlyAssets, pensionAssets, activeTab, selectedCategory, selectedPensionType, selectedOwner, searchQuery, showExpiringOnly]);
 
   const summary = useMemo(() => {
-    const totalMonthly = filteredAssets.reduce((sum, item) => {
-      const val = Number(item.monthly_cost);
-      return Number.isFinite(val) && val > 0 ? sum + val : sum;
-    }, 0);
-
-    const expiringSoon = assets.filter(isExpiringSoon);
+    const totalMonthly =
+      activeTab === 'monthly'
+        ? filteredAssets.reduce((sum, item) => {
+            const val = Number(item.monthly_cost);
+            return Number.isFinite(val) && val > 0 ? sum + val : sum;
+          }, 0)
+        : 0;
 
     return {
       totalMonthly,
       activeCount: filteredAssets.length,
-      expiringSoonCount: expiringSoon.length,
+      expiringSoonCount: monthlyAssets.filter(isExpiringSoon).length,
     };
-  }, [filteredAssets, assets]);
+  }, [filteredAssets, monthlyAssets, activeTab]);
 
   const activeCategoryMeta =
     ASSET_CATEGORIES.find((c) => c.id === editingAsset.category) || ASSET_CATEGORIES[0];
 
   const viewingCatMeta = viewingAsset
-    ? ASSET_CATEGORIES.find((c) => c.id === viewingAsset.category) || ASSET_CATEGORIES[4]
+    ? ASSET_CATEGORIES.find((c) => c.id === viewingAsset.category) || OTHER_CATEGORY
     : null;
   const ViewingIcon = viewingCatMeta?.icon;
   const viewingDaysLeft = viewingAsset ? getDaysUntil(viewingAsset.end_date) : null;
 
   return (
     <div className="mx-auto max-w-5xl w-full space-y-3.5">
-      {/* כרטיס כותרת, סיכום קומפקטי וסינון */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-2xs space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-700 border border-violet-200">
-              <Shield className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-extrabold text-slate-900">נכסים, ביטוחים והתחייבויות</h2>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                  {summary.activeCount} פעילים
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleOpenAdd(selectedCategory)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-violet-700"
-          >
-            <Plus className="h-4 w-4" />
-            <span>הוסף פריט</span>
-          </button>
-        </div>
-
-        {/* שורת סיכום קומפקטית: עלות חודשית + התראת חידושים קטנה */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-2">
-          <div>
-            <div className="text-[11px] font-semibold text-slate-500">סה״כ עלות חודשית</div>
-            <div className="text-lg font-extrabold text-slate-900 leading-tight">
-              ₪{summary.totalMonthly.toLocaleString('he-IL')}
-            </div>
-          </div>
-
-          {summary.expiringSoonCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowExpiringOnly((prev) => !prev)}
-              aria-pressed={showExpiringOnly}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
-                showExpiringOnly
-                  ? 'border-amber-500 bg-amber-200 text-amber-900'
-                  : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-              <span>חידושים בקרוב: {summary.expiringSoonCount}</span>
-            </button>
-          )}
-        </div>
-
-        {/* צ'יפים לסינון לפי קטגוריה */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory('all')}
-            className={`rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
-              selectedCategory === 'all'
-                ? 'bg-slate-900 text-white shadow-2xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-            }`}
-          >
-            הכל ({assets.length})
-          </button>
-
-          {ASSET_CATEGORIES.map((cat) => {
-            const Icon = cat.icon;
-            const count = assets.filter((a) => a.category === cat.id).length;
-            const isSelected = selectedCategory === cat.id;
-            return (
+      {/* כותרת קומפקטית ודביקה: לשוניות, סינון וחיפוש */}
+      <div className="sticky top-[88px] sm:top-[108px] z-20 space-y-2 rounded-2xl border border-slate-200 bg-white/95 p-2.5 shadow-2xs backdrop-blur-md">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-sm font-extrabold text-slate-900">פיננסי</h2>
+            <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+              {summary.activeCount}
+            </span>
+            {activeTab === 'monthly' && summary.totalMonthly > 0 && (
+              <span className="truncate text-[11px] font-bold text-slate-700">
+                ₪{summary.totalMonthly.toLocaleString('he-IL')} / חודש
+              </span>
+            )}
+            {activeTab === 'monthly' && summary.expiringSoonCount > 0 && (
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-all ${
-                  isSelected
-                    ? 'bg-violet-600 text-white shadow-2xs'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                onClick={() => setShowExpiringOnly((prev) => !prev)}
+                aria-pressed={showExpiringOnly}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                  showExpiringOnly
+                    ? 'border-amber-500 bg-amber-200 text-amber-900'
+                    : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{cat.name}</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                    isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
-                  }`}
-                >
-                  {count}
-                </span>
+                <AlertTriangle className="h-3 w-3 text-amber-600" />
+                {summary.expiringSoonCount}
               </button>
-            );
-          })}
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenAdd}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-violet-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>הוסף</span>
+          </button>
         </div>
 
-        {/* חיפוש וסינון לפי משויך */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        {/* לשוניות ראשיות */}
+        <div className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5">
+          {[
+            { id: 'monthly', label: 'הוצאות חודשיות קבועות', count: monthlyAssets.length },
+            { id: 'pension', label: 'פנסיה וגמל', count: pensionAssets.length },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                activeTab === tab.id ? 'bg-violet-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              {tab.label} <span className="opacity-80">{tab.count}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* צ'יפים קטנים לסינון לפי קטגוריה / סוג */}
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          {(() => {
+            const inPension = activeTab === 'pension';
+            const options = inPension
+              ? PENSION_TYPES.map((t) => ({
+                  id: t.id,
+                  name: t.name,
+                  icon: null,
+                  count: pensionAssets.filter((a) => getPensionType(a) === t.id).length,
+                }))
+              : MONTHLY_CATEGORIES.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  icon: c.icon,
+                  count: monthlyAssets.filter((a) => a.category === c.id).length,
+                }));
+            const current = inPension ? selectedPensionType : selectedCategory;
+            const setCurrent = inPension ? setSelectedPensionType : setSelectedCategory;
+            const total = inPension ? pensionAssets.length : monthlyAssets.length;
+            const chipClass = (isSelected) =>
+              `inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold whitespace-nowrap transition-all ${
+                isSelected ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+              }`;
+            return (
+              <>
+                <button type="button" onClick={() => setCurrent('all')} className={chipClass(current === 'all')}>
+                  הכל ({total})
+                </button>
+                {options.map((opt) => {
+                  const Icon = opt.icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setCurrent(opt.id)}
+                      className={chipClass(current === opt.id)}
+                    >
+                      {Icon && <Icon className="h-3 w-3" />}
+                      <span>{opt.name}</span>
+                      <span className="opacity-70">{opt.count}</span>
+                    </button>
+                  );
+                })}
+              </>
+            );
+          })()}
+        </div>
+
+        {/* חיפוש וסינון לפי משויך, בשורה אחת */}
+        <div className="flex items-center gap-1.5">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="חיפוש לפי שם, ספק, אחראי או הערות..."
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-1.5 pr-9 pl-8 text-xs sm:text-sm text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
+              placeholder="חיפוש..."
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1 pr-8 pl-7 text-xs text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600"
+                className="absolute left-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {members.length > 0 && (
-            <select
-              value={selectedOwner}
-              onChange={(e) => setSelectedOwner(e.target.value)}
-              className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-700 focus:border-violet-500 focus:outline-none"
-            >
-              <option value="all">כל האחראים / בני המשפחה</option>
-              {members.map((m) => (
-                <option key={m.id} value={m.name}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <select
+            value={selectedOwner}
+            onChange={(e) => setSelectedOwner(e.target.value)}
+            className="max-w-[45%] shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 focus:border-violet-500 focus:outline-none"
+          >
+            <option value="all">כל האחראים</option>
+            <option value={OWNER_NONE}>{UNASSIGNED_LABEL}</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.name}>
+                {m.name}
+              </option>
+            ))}
+            <option value={OWNER_FAMILY}>{OWNER_FAMILY}</option>
+          </select>
         </div>
       </div>
 
-      {/* רשימת שורות קומפקטיות */}
+      {/* רשימת שורות קומפקטיות (שורה אחת לכל רשומה) */}
       {filteredAssets.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center space-y-1.5">
           <div className="text-sm font-bold text-slate-700">אין פריטים להצגה</div>
           <p className="text-xs text-slate-500">
-            לחץ על &ldquo;הוסף פריט&rdquo; כדי להוסיף ביטוח, פנסיה/גמל, מנוי, חוג או פריט אחר.
+            {activeTab === 'pension'
+              ? 'לחץ על "הוסף" כדי להוסיף פנסיה, גמל, קרן השתלמות או גמל להשקעה.'
+              : 'לחץ על "הוסף" כדי להוסיף ביטוח, מנוי, חוג, הוצאות בית או פריט אחר.'}
           </p>
         </div>
       ) : (
         <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
           {filteredAssets.map((item) => {
-            const catMeta =
-              ASSET_CATEGORIES.find((c) => c.id === item.category) || ASSET_CATEGORIES[4];
+            if (isPension(item)) {
+              const typeName = PENSION_TYPES.find((t) => t.id === getPensionType(item))?.name;
+              const active = isActiveItem(item);
+              const hasBalance = item.current_balance !== '' && item.current_balance !== undefined && item.current_balance !== null;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setViewingAsset(item)}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors ${
+                    active ? '' : 'opacity-60'
+                  }`}
+                >
+                  <span className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                    {typeName}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  {item.investment_track && (
+                    <span
+                      className="max-w-[5.5rem] shrink-0 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                      title={`מסלול השקעה: ${item.investment_track}`}
+                    >
+                      {item.investment_track}
+                    </span>
+                  )}
+                  {hasBalance && (
+                    <span className="shrink-0 text-xs font-extrabold text-slate-900">
+                      ₪{Number(item.current_balance).toLocaleString('he-IL')}
+                    </span>
+                  )}
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                      active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {active ? 'פעיל' : 'לא פעיל'}
+                  </span>
+                </button>
+              );
+            }
+
+            const catMeta = ASSET_CATEGORIES.find((c) => c.id === item.category) || OTHER_CATEGORY;
             const CatIcon = catMeta.icon;
             const daysLeft = hasEndDateField(item.category) ? getDaysUntil(item.end_date) : null;
             const isAlertDate = daysLeft !== null && daysLeft <= 45;
@@ -398,36 +522,26 @@ export default function PersonalAssetsTab({ members = [] }) {
                 key={item.id}
                 type="button"
                 onClick={() => setViewingAsset(item)}
-                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                className="w-full flex items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${catMeta.badgeClass}`}
-                  >
-                    <CatIcon className="h-4 w-4" />
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${catMeta.badgeClass}`}
+                  title={catMeta.name}
+                >
+                  <CatIcon className="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{item.title}</span>
+                {isAlertDate && (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="חידוש בקרוב" />
+                )}
+                <span className="max-w-[5rem] shrink-0 truncate text-[11px] text-slate-500">
+                  {item.owner || UNASSIGNED_LABEL}
+                </span>
+                {hasMonthly && (
+                  <span className="shrink-0 text-sm font-extrabold text-slate-900">
+                    ₪{Number(item.monthly_cost).toLocaleString('he-IL')}
                   </span>
-
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
-                      {isAlertDate && (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="חידוש בקרוב" />
-                      )}
-                    </div>
-                    <div className="truncate text-xs text-slate-500">
-                      {item.owner || 'ללא אחראי'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {hasMonthly && (
-                    <span className="text-sm font-extrabold text-slate-900">
-                      ₪{Number(item.monthly_cost).toLocaleString('he-IL')}
-                    </span>
-                  )}
-                  <ChevronLeft className="h-4 w-4 text-slate-400" />
-                </div>
+                )}
               </button>
             );
           })}
@@ -489,11 +603,9 @@ export default function PersonalAssetsTab({ members = [] }) {
                 </div>
               )}
 
-              {viewingAsset.monthly_cost !== '' && viewingAsset.monthly_cost !== undefined && (
+              {!isPension(viewingAsset) && viewingAsset.monthly_cost !== '' && viewingAsset.monthly_cost !== undefined && (
                 <div className="flex items-center justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">
-                    {viewingAsset.category === 'pension_savings' ? 'הפקדה חודשית' : 'עלות חודשית'}
-                  </span>
+                  <span className="text-slate-500">עלות חודשית</span>
                   <span className="font-extrabold text-slate-900">
                     ₪{Number(viewingAsset.monthly_cost).toLocaleString('he-IL')}
                   </span>
@@ -515,6 +627,24 @@ export default function PersonalAssetsTab({ members = [] }) {
 
               {viewingAsset.category === 'pension_savings' && (
                 <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                    <div className="text-[11px] font-semibold text-slate-500">סוג</div>
+                    <div className="text-sm font-bold text-slate-900">
+                      {PENSION_TYPES.find((t) => t.id === getPensionType(viewingAsset))?.name}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                    <div className="text-[11px] font-semibold text-slate-500">סטטוס</div>
+                    <div
+                      className={`text-sm font-extrabold ${
+                        isActiveItem(viewingAsset) ? 'text-emerald-700' : 'text-slate-500'
+                      }`}
+                    >
+                      {isActiveItem(viewingAsset) ? 'פעיל' : 'לא פעיל'}
+                    </div>
+                  </div>
+
                   {viewingAsset.accumulation_fee_pct !== '' &&
                     viewingAsset.accumulation_fee_pct !== undefined && (
                       <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-2.5">
@@ -634,30 +764,55 @@ export default function PersonalAssetsTab({ members = [] }) {
             </div>
 
             <form onSubmit={handleSaveAsset} className="flex-1 overflow-y-auto p-6 space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">קטגוריה</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {ASSET_CATEGORIES.map((cat) => {
-                    const Icon = cat.icon;
-                    const isSelected = editingAsset.category === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setEditingAsset({ ...editingAsset, category: cat.id })}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
-                          isSelected
-                            ? 'border-violet-600 bg-violet-600 text-white shadow-2xs'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{cat.name}</span>
-                      </button>
-                    );
-                  })}
+              {isPension(editingAsset) ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">סוג</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {PENSION_TYPES.map((type) => {
+                      const isSelected = getPensionType(editingAsset) === type.id;
+                      return (
+                        <button
+                          key={type.id}
+                          type="button"
+                          onClick={() => setEditingAsset({ ...editingAsset, pension_type: type.id })}
+                          className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                            isSelected
+                              ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {type.name}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">קטגוריה</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {MONTHLY_CATEGORIES.map((cat) => {
+                      const Icon = cat.icon;
+                      const isSelected = editingAsset.category === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => setEditingAsset({ ...editingAsset, category: cat.id })}
+                          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                            isSelected
+                              ? 'border-violet-600 bg-violet-600 text-white shadow-2xs'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{cat.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -679,12 +834,13 @@ export default function PersonalAssetsTab({ members = [] }) {
                     onChange={(e) => setEditingAsset({ ...editingAsset, owner: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                   >
-                    <option value="">משפחתי / כללי</option>
+                    <option value="">{UNASSIGNED_LABEL}</option>
                     {members.map((m) => (
                       <option key={m.id} value={m.name}>
                         {m.name}
                       </option>
                     ))}
+                    <option value={OWNER_FAMILY}>{OWNER_FAMILY}</option>
                   </select>
                 </div>
               </div>
@@ -759,20 +915,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700">הפקדה / עלות חודשית (₪)</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        placeholder="אופציונלי"
-                        value={editingAsset.monthly_cost}
-                        onChange={(e) => setEditingAsset({ ...editingAsset, monthly_cost: e.target.value })}
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-                      />
-                    </div>
-
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="block text-xs font-bold text-slate-700">יתרה / צבירה (₪)</label>
                       <input
@@ -805,15 +948,31 @@ export default function PersonalAssetsTab({ members = [] }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700">
-                      תאריך תום הטבת דמי ניהול / מועד נזילות
-                    </label>
-                    <input
-                      type="date"
-                      value={editingAsset.end_date}
-                      onChange={(e) => setEditingAsset({ ...editingAsset, end_date: e.target.value })}
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-                    />
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">סטטוס</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { value: true, label: 'פעיל' },
+                        { value: false, label: 'לא פעיל' },
+                      ].map((opt) => {
+                        const isSelected = (editingAsset.is_active !== false) === opt.value;
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => setEditingAsset({ ...editingAsset, is_active: opt.value })}
+                            className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                              isSelected
+                                ? opt.value
+                                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                                  : 'border-slate-500 bg-slate-500 text-white'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </>
               ) : (
