@@ -113,6 +113,7 @@ const createEmptyAsset = () => ({
   investment_track: '',
   pension_type: '',
   is_active: true,
+  is_liquid: null,
   end_date: '',
   notes: '',
 });
@@ -468,7 +469,6 @@ export default function PersonalAssetsTab({ members = [] }) {
         <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
           {filteredAssets.map((item) => {
             if (isPension(item)) {
-              const typeName = PENSION_TYPES.find((t) => t.id === getPensionType(item))?.name;
               const active = isActiveItem(item);
               const hasBalance = item.current_balance !== '' && item.current_balance !== undefined && item.current_balance !== null;
               return (
@@ -480,13 +480,15 @@ export default function PersonalAssetsTab({ members = [] }) {
                     active ? '' : 'opacity-60'
                   }`}
                 >
-                  <span className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                    {typeName}
-                  </span>
                   <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  {item.provider && (
+                    <span className="max-w-[4.5rem] shrink-0 truncate text-[11px] font-semibold text-slate-600" title={`חברה: ${item.provider}`}>
+                      {item.provider}
+                    </span>
+                  )}
                   {item.investment_track && (
                     <span
-                      className="max-w-[5.5rem] shrink-0 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+                      className="max-w-[4.5rem] shrink-0 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
                       title={`מסלול השקעה: ${item.investment_track}`}
                     >
                       {item.investment_track}
@@ -497,6 +499,9 @@ export default function PersonalAssetsTab({ members = [] }) {
                       ₪{Number(item.current_balance).toLocaleString('he-IL')}
                     </span>
                   )}
+                  <span className="max-w-[3.5rem] shrink-0 truncate text-[11px] text-slate-500" title="אחראי">
+                    {item.owner || UNASSIGNED_LABEL}
+                  </span>
                   <span
                     className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                       active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
@@ -627,13 +632,6 @@ export default function PersonalAssetsTab({ members = [] }) {
 
               {viewingAsset.category === 'pension_savings' && (
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
-                    <div className="text-[11px] font-semibold text-slate-500">סוג</div>
-                    <div className="text-sm font-bold text-slate-900">
-                      {PENSION_TYPES.find((t) => t.id === getPensionType(viewingAsset))?.name}
-                    </div>
-                  </div>
-
                   <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
                     <div className="text-[11px] font-semibold text-slate-500">סטטוס</div>
                     <div
@@ -972,6 +970,29 @@ export default function PersonalAssetsTab({ members = [] }) {
                           </button>
                         );
                       })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">נזילות</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { value: true, label: 'נזיל' },
+                        { value: false, label: 'לא נזיל' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => setEditingAsset({ ...editingAsset, is_liquid: opt.value })}
+                          className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
+                            editingAsset.is_liquid === opt.value
+                              ? 'border-sky-600 bg-sky-600 text-white'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </>
