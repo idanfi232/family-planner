@@ -114,6 +114,7 @@ const createEmptyAsset = () => ({
   pension_type: '',
   is_active: true,
   is_liquid: null,
+  deposit_amount: '',
   end_date: '',
   notes: '',
 });
@@ -225,6 +226,10 @@ export default function PersonalAssetsTab({ members = [] }) {
         editingAsset.current_balance === '' ? '' : Number(editingAsset.current_balance),
       investment_track: (editingAsset.investment_track || '').trim(),
       pension_type: isPension(editingAsset) ? getPensionType(editingAsset) : '',
+      deposit_amount:
+        !isPension(editingAsset) || editingAsset.deposit_amount === '' || editingAsset.deposit_amount == null
+          ? ''
+          : Number(editingAsset.deposit_amount),
       is_active: editingAsset.is_active !== false,
       end_date: showEndDate ? editingAsset.end_date || '' : '',
       notes: (editingAsset.notes || '').trim(),
@@ -277,8 +282,7 @@ export default function PersonalAssetsTab({ members = [] }) {
       }
       return true;
     });
-    // בפנסיה וגמל: קופות לא פעילות בסוף הרשימה
-    return inPensionTab ? [...list.filter(isActiveItem), ...list.filter((i) => !isActiveItem(i))] : list;
+    return list;
   }, [monthlyAssets, pensionAssets, activeTab, selectedCategory, selectedPensionType, selectedOwner, searchQuery, showExpiringOnly]);
 
   const summary = useMemo(() => {
@@ -290,8 +294,18 @@ export default function PersonalAssetsTab({ members = [] }) {
           }, 0)
         : 0;
 
+    // סה"כ הפקדות: רק קופות שמסומן בהן שיש הפקדות
+    const totalDeposits =
+      activeTab === 'pension'
+        ? filteredAssets.reduce((sum, item) => {
+            const val = Number(item.deposit_amount);
+            return isActiveItem(item) && Number.isFinite(val) && val > 0 ? sum + val : sum;
+          }, 0)
+        : 0;
+
     return {
       totalMonthly,
+      totalDeposits,
       activeCount: filteredAssets.length,
       expiringSoonCount: monthlyAssets.filter(isExpiringSoon).length,
     };
@@ -319,6 +333,11 @@ export default function PersonalAssetsTab({ members = [] }) {
             {activeTab === 'monthly' && summary.totalMonthly > 0 && (
               <span className="truncate text-[11px] font-bold text-slate-700">
                 ₪{summary.totalMonthly.toLocaleString('he-IL')} / חודש
+              </span>
+            )}
+            {activeTab === 'pension' && summary.totalDeposits > 0 && (
+              <span className="truncate text-[11px] font-bold text-slate-700">
+                ₪{summary.totalDeposits.toLocaleString('he-IL')} הפקדות
               </span>
             )}
             {activeTab === 'monthly' && summary.expiringSoonCount > 0 && (
@@ -469,45 +488,27 @@ export default function PersonalAssetsTab({ members = [] }) {
         <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
           {filteredAssets.map((item) => {
             if (isPension(item)) {
-              const active = isActiveItem(item);
-              const hasBalance = item.current_balance !== '' && item.current_balance !== undefined && item.current_balance !== null;
+              const hasBalance =
+                item.current_balance !== '' && item.current_balance !== undefined && item.current_balance !== null;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setViewingAsset(item)}
-                  className={`w-full flex items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors ${
-                    active ? '' : 'opacity-60'
-                  }`}
+                  className="grid w-full grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_4.5rem_3.5rem] items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
                 >
-                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{item.title}</span>
-                  {item.provider && (
-                    <span className="max-w-[4.5rem] shrink-0 truncate text-[11px] font-semibold text-slate-600" title={`חברה: ${item.provider}`}>
-                      {item.provider}
-                    </span>
-                  )}
-                  {item.investment_track && (
-                    <span
-                      className="max-w-[4.5rem] shrink-0 truncate rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
-                      title={`מסלול השקעה: ${item.investment_track}`}
-                    >
-                      {item.investment_track}
-                    </span>
-                  )}
-                  {hasBalance && (
-                    <span className="shrink-0 text-xs font-extrabold text-slate-900">
-                      ₪{Number(item.current_balance).toLocaleString('he-IL')}
-                    </span>
-                  )}
-                  <span className="max-w-[3.5rem] shrink-0 truncate text-[11px] text-slate-500" title="אחראי">
-                    {item.owner || UNASSIGNED_LABEL}
+                  <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  <span className="truncate text-[11px] font-semibold text-slate-600" title={item.provider || ''}>
+                    {item.provider}
                   </span>
-                  <span
-                    className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                      active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {active ? 'פעיל' : 'לא פעיל'}
+                  <span className="truncate text-[11px] text-slate-500" title={item.investment_track || ''}>
+                    {item.investment_track}
+                  </span>
+                  <span className="truncate text-end text-xs font-extrabold text-slate-900">
+                    {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
+                  </span>
+                  <span className="truncate text-[11px] text-slate-500" title="אחראי">
+                    {item.owner || UNASSIGNED_LABEL}
                   </span>
                 </button>
               );
@@ -527,7 +528,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                 key={item.id}
                 type="button"
                 onClick={() => setViewingAsset(item)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_4.5rem_4rem] items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
               >
                 <span
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${catMeta.badgeClass}`}
@@ -535,18 +536,16 @@ export default function PersonalAssetsTab({ members = [] }) {
                 >
                   <CatIcon className="h-3.5 w-3.5" />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{item.title}</span>
-                {isAlertDate && (
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="חידוש בקרוב" />
-                )}
-                <span className="max-w-[5rem] shrink-0 truncate text-[11px] text-slate-500">
-                  {item.owner || UNASSIGNED_LABEL}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  {isAlertDate && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="חידוש בקרוב" />
+                  )}
                 </span>
-                {hasMonthly && (
-                  <span className="shrink-0 text-sm font-extrabold text-slate-900">
-                    ₪{Number(item.monthly_cost).toLocaleString('he-IL')}
-                  </span>
-                )}
+                <span className="truncate text-[11px] text-slate-500">{item.owner || UNASSIGNED_LABEL}</span>
+                <span className="truncate text-end text-sm font-extrabold text-slate-900">
+                  {hasMonthly ? `₪${Number(item.monthly_cost).toLocaleString('he-IL')}` : ''}
+                </span>
               </button>
             );
           })}
@@ -633,15 +632,35 @@ export default function PersonalAssetsTab({ members = [] }) {
               {viewingAsset.category === 'pension_savings' && (
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
-                    <div className="text-[11px] font-semibold text-slate-500">סטטוס</div>
+                    <div className="text-[11px] font-semibold text-slate-500">הפקדות</div>
                     <div
                       className={`text-sm font-extrabold ${
                         isActiveItem(viewingAsset) ? 'text-emerald-700' : 'text-slate-500'
                       }`}
                     >
-                      {isActiveItem(viewingAsset) ? 'פעיל' : 'לא פעיל'}
+                      {isActiveItem(viewingAsset) ? 'כן' : 'לא'}
                     </div>
                   </div>
+
+                  {viewingAsset.deposit_amount !== '' &&
+                    viewingAsset.deposit_amount !== undefined &&
+                    viewingAsset.deposit_amount !== null && (
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                        <div className="text-[11px] font-semibold text-slate-500">סכום הפקדה</div>
+                        <div className="text-sm font-extrabold text-slate-900">
+                          ₪{Number(viewingAsset.deposit_amount).toLocaleString('he-IL')}
+                        </div>
+                      </div>
+                    )}
+
+                  {typeof viewingAsset.is_liquid === 'boolean' && (
+                    <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                      <div className="text-[11px] font-semibold text-slate-500">נזילות</div>
+                      <div className="text-sm font-bold text-slate-900">
+                        {viewingAsset.is_liquid ? 'נזיל' : 'לא נזיל'}
+                      </div>
+                    </div>
+                  )}
 
                   {viewingAsset.accumulation_fee_pct !== '' &&
                     viewingAsset.accumulation_fee_pct !== undefined && (
@@ -946,11 +965,24 @@ export default function PersonalAssetsTab({ members = [] }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">סטטוס</label>
+                    <label className="block text-xs font-bold text-slate-700">סכום הפקדה (₪)</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="אופציונלי"
+                      value={editingAsset.deposit_amount ?? ''}
+                      onChange={(e) => setEditingAsset({ ...editingAsset, deposit_amount: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">הפקדות</label>
                     <div className="grid grid-cols-2 gap-2">
                       {[
-                        { value: true, label: 'פעיל' },
-                        { value: false, label: 'לא פעיל' },
+                        { value: true, label: 'כן' },
+                        { value: false, label: 'לא' },
                       ].map((opt) => {
                         const isSelected = (editingAsset.is_active !== false) === opt.value;
                         return (
