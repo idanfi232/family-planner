@@ -495,19 +495,19 @@ export default function PersonalAssetsTab({ members = [] }) {
                   key={item.id}
                   type="button"
                   onClick={() => setViewingAsset(item)}
-                  className="grid w-full grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1fr)_4.5rem_3.5rem] items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                  className="grid w-full grid-cols-[minmax(6rem,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_3.75rem_3rem] sm:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem_5rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
                 >
                   <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
-                  <span className="truncate text-[11px] font-semibold text-slate-600" title={item.provider || ''}>
+                  <span className="truncate text-left text-[11px] font-semibold text-slate-600" title={item.provider || ''}>
                     {item.provider}
                   </span>
-                  <span className="truncate text-[11px] text-slate-500" title={item.investment_track || ''}>
+                  <span className="truncate text-left text-[11px] text-slate-500" title={item.investment_track || ''}>
                     {item.investment_track}
                   </span>
-                  <span className="truncate text-end text-xs font-extrabold text-slate-900">
+                  <span className="truncate text-left text-xs font-extrabold text-slate-900">
                     {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
                   </span>
-                  <span className="truncate text-[11px] text-slate-500" title="אחראי">
+                  <span className="truncate text-left text-[11px] text-slate-500" title="אחראי">
                     {item.owner || UNASSIGNED_LABEL}
                   </span>
                 </button>
@@ -528,7 +528,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                 key={item.id}
                 type="button"
                 onClick={() => setViewingAsset(item)}
-                className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_4.5rem_4rem] items-center gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                className="grid w-full grid-cols-[1.5rem_minmax(0,1fr)_3.5rem_3.75rem] sm:grid-cols-[1.5rem_minmax(0,1fr)_6rem_5rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
               >
                 <span
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${catMeta.badgeClass}`}
@@ -542,8 +542,8 @@ export default function PersonalAssetsTab({ members = [] }) {
                     <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="חידוש בקרוב" />
                   )}
                 </span>
-                <span className="truncate text-[11px] text-slate-500">{item.owner || UNASSIGNED_LABEL}</span>
-                <span className="truncate text-end text-sm font-extrabold text-slate-900">
+                <span className="truncate text-left text-[11px] text-slate-500">{item.owner || UNASSIGNED_LABEL}</span>
+                <span className="truncate text-left text-sm font-extrabold text-slate-900">
                   {hasMonthly ? `₪${Number(item.monthly_cost).toLocaleString('he-IL')}` : ''}
                 </span>
               </button>
