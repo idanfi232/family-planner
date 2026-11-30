@@ -191,6 +191,28 @@ export default function App() {
   const weekDateInputRef = useRef(null);
   const weekScrollRef = useRef(null);
   const weekDayRefs = useRef({});
+  const visibleRafRef = useRef(null);
+  const [visibleDates, setVisibleDates] = useState([]);
+
+  // אילו ימים נראים כרגע בגלילה האופקית של תצוגת השבוע (לסימון בפס הימים)
+  const updateVisibleDates = useCallback(() => {
+    if (visibleRafRef.current) return;
+    visibleRafRef.current = requestAnimationFrame(() => {
+      visibleRafRef.current = null;
+      const container = weekScrollRef.current;
+      if (!container) return;
+      const c = container.getBoundingClientRect();
+      const visible = Object.entries(weekDayRefs.current)
+        .filter(([, el]) => {
+          const r = el.getBoundingClientRect();
+          const overlap = Math.min(r.right, c.right) - Math.max(r.left, c.left);
+          return overlap >= r.width * 0.5;
+        })
+        .map(([dateStr]) => dateStr)
+        .sort();
+      setVisibleDates((prev) => (prev.join() === visible.join() ? prev : visible));
+    });
+  }, []);
 
   const todayStr = getTodayStr();
   const currentSystemWeekStart = getSundayOfWeek(new Date());
@@ -430,10 +452,11 @@ export default function App() {
         const deltaRight = targetRect.right - containerRect.right;
         container.scrollLeft += deltaRight;
       }
+      updateVisibleDates();
     });
 
     return () => cancelAnimationFrame(frame);
-  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr]);
+  }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, updateVisibleDates]);
 
   if (authChecking) {
     return (
@@ -530,11 +553,22 @@ export default function App() {
     input.click();
   };
 
+  // גלילה אופקית בתצוגת השבוע כך שהיום המבוקש יהיה בקצה
+  const scrollWeekToDate = (dateStr) => {
+    const container = weekScrollRef.current;
+    const target = weekDayRefs.current[dateStr];
+    if (!container || !target) return;
+    const delta = target.getBoundingClientRect().right - container.getBoundingClientRect().right;
+    container.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
   const handleJumpToToday = () => {
     const now = new Date();
     setCurrentWeekStart(getSundayOfWeek(now));
     setCurrentMonthStr(getFirstOfMonthStr(now));
     setSelectedDayIndex(now.getDay());
+    // באותו שבוע אין החלפת שבוע שתגלול בעצמה, אז גוללים ליום הנוכחי
+    if (viewMode === 'week') requestAnimationFrame(() => scrollWeekToDate(getTodayStr()));
   };
 
   const handleOpenDayFromDate = (dateStr) => {
@@ -865,9 +899,6 @@ export default function App() {
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
   const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
-  // בתצוגת יום בתוך השבוע הנוכחי: מציגים כפתור "היום" גם כשעברנו ליום אחר
-  const isOnTodayInDayView = viewMode !== 'day' || selectedDayIndex === parseLocalDateStr(todayStr).getDay();
-  const showWeekTodayButton = !isCurrentWeek || !isOnTodayInDayView;
 
   const renderTodayButton = () => (
     <button
@@ -881,56 +912,106 @@ export default function App() {
   );
   const isCurrentMonth = currentMonthStr === currentSystemMonthStr;
 
-  const renderWeekNavigationBar = (compact = false) => (
-    <div
-      style={compact ? undefined : { top: `${headerHeight}px` }}
-      className={
-        compact
-          ? 'flex items-center justify-between gap-2'
-          : 'sticky z-20 flex items-center justify-between gap-2 bg-white/95 p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs backdrop-blur-md'
-      }
-    >
-      <button
-        type="button"
-        onClick={() => changeWeek(-1)}
-        className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
+  // פס ניווט דביק אחד לתצוגות יום ושבוע: חיצי שבוע, טווח תאריכים, כפתור "היום" במקום קבוע, ופס ימים
+  const renderScheduleNav = () => {
+    const isWeekMode = viewMode === 'week';
+    const todayDayIndex = parseLocalDateStr(todayStr).getDay();
+    // "היום" כבוי כשכבר רואים את היום הנוכחי (ביום: היום נבחר, בשבוע: היום נראה במסך)
+    const isViewingToday =
+      isCurrentWeek && (isWeekMode ? visibleDates.includes(todayStr) : selectedDayIndex === todayDayIndex);
+
+    const arrowClass =
+      'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95';
+
+    return (
+      <div
+        style={{ top: `${headerHeight}px` }}
+        className={`sticky z-20 bg-slate-50/95 pt-1.5 pb-1.5 backdrop-blur-md ${isWeekMode ? '' : 'mb-3'}`}
       >
-        <ChevronRight className="h-4 w-4" /> שבוע קודם
-      </button>
+        <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => changeWeek(-1)} title="שבוע קודם" aria-label="שבוע קודם" className={arrowClass}>
+              <ChevronRight className="h-4 w-4" />
+            </button>
 
-      <div className="relative flex flex-col items-center justify-center min-w-0">
-        <button
-          type="button"
-          onClick={openWeekCalendarPicker}
-          title="לחץ לבחירת תאריך מלוח שנה"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors"
-        >
-          <CalendarIcon className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-          <span className="whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
-        </button>
+            <div className="relative flex min-w-0 flex-1 items-center justify-center">
+              <button
+                type="button"
+                onClick={openWeekCalendarPicker}
+                title="לחץ לבחירת תאריך מלוח שנה"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+              >
+                <CalendarIcon className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span className="whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
+              </button>
 
-        <input
-          ref={weekDateInputRef}
-          type="date"
-          aria-label="בחר תאריך מתוך לוח שנה"
-          value={viewMode === 'day' ? (weekDays[selectedDayIndex]?.dateStr || currentWeekStart) : currentWeekStart}
-          onChange={(e) => handleSelectWeekDate(e.target.value)}
-          className="sr-only"
-          tabIndex={-1}
-        />
+              <input
+                ref={weekDateInputRef}
+                type="date"
+                aria-label="בחר תאריך מתוך לוח שנה"
+                value={viewMode === 'day' ? (weekDays[selectedDayIndex]?.dateStr || currentWeekStart) : currentWeekStart}
+                onChange={(e) => handleSelectWeekDate(e.target.value)}
+                className="sr-only"
+                tabIndex={-1}
+              />
+            </div>
 
-        {showWeekTodayButton && renderTodayButton()}
+            <button
+              type="button"
+              onClick={handleJumpToToday}
+              disabled={isViewingToday}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+                isViewingToday
+                  ? 'cursor-default bg-slate-100 text-slate-400'
+                  : 'bg-blue-600 text-white shadow-xs hover:bg-blue-700 active:scale-95'
+              }`}
+            >
+              <CalendarCheck className="h-3.5 w-3.5" />
+              היום
+            </button>
+
+            <button type="button" onClick={() => changeWeek(1)} title="שבוע הבא" aria-label="שבוע הבא" className={arrowClass}>
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1">
+            {weekSequenceDays.map((day, i) => {
+              const isToday = day.dateStr === todayStr;
+              const isSelected = !isWeekMode && i === selectedDayIndex;
+              const isVisible = isWeekMode && visibleDates.includes(day.dateStr);
+              return (
+                <button
+                  key={day.dateStr}
+                  type="button"
+                  onClick={() => (isWeekMode ? scrollWeekToDate(day.dateStr) : setSelectedDayIndex(i))}
+                  className={`flex flex-col items-center rounded-xl py-1 transition-colors ${
+                    isSelected
+                      ? 'bg-blue-600 text-white'
+                      : isVisible
+                        ? 'bg-blue-100 text-blue-800'
+                        : 'text-slate-600 hover:bg-slate-100'
+                  } ${isToday && !isSelected ? 'ring-1 ring-blue-300' : ''}`}
+                >
+                  <span className="text-[11px] font-semibold leading-tight">
+                    {SHORT_DAY_HEADERS[i].replace('יום ', '')}
+                  </span>
+                  <span className={`text-sm font-extrabold leading-tight ${isToday && !isSelected ? 'text-blue-600' : ''}`}>
+                    {Number(day.dateStr.slice(8))}
+                  </span>
+                  <span
+                    className={`mt-0.5 h-1 w-1 rounded-full ${
+                      day.tasks.length > 0 ? (isSelected ? 'bg-white' : 'bg-blue-400') : 'bg-transparent'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
-
-      <button
-        type="button"
-        onClick={() => changeWeek(1)}
-        className="rounded-xl px-2.5 sm:px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
-      >
-        שבוע הבא <ChevronLeft className="h-4 w-4" />
-      </button>
-    </div>
-  );
+    );
+  };
 
   const renderMonthNavigationBar = () => (
     <div
@@ -1229,13 +1310,14 @@ export default function App() {
             <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
           ) : viewMode === 'week' ? (
             <div className="space-y-3.5">
-              {renderWeekNavigationBar(false)}
+              {renderScheduleNav()}
 
               {emptyWeekPrompt}
 
               {/* השבוע הנוכחי ברצף ימים (א'-ש'), מתחיל מהיום הנוכחי */}
               <div
                 ref={weekScrollRef}
+                onScroll={updateVisibleDates}
                 className="flex gap-3 overflow-x-auto pb-2 scroll-smooth"
               >
                 {weekSequenceDays.map((day) => (
@@ -1336,41 +1418,14 @@ export default function App() {
               onTouchEnd={handleDayTouchEnd}
               className="max-w-xl mx-auto select-none sm:select-auto"
             >
-              <div
-                style={{ top: `${headerHeight}px` }}
-                className="sticky z-20 mb-3 bg-slate-50/95 pt-1.5 pb-1.5 backdrop-blur-md"
-              >
-                <div className="w-full bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
-                  {renderWeekNavigationBar(true)}
+              {renderScheduleNav()}
 
-                  <div className="border-t border-slate-100 pt-2 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDayIndex((prev) => Math.max(prev - 1, 0))}
-                      disabled={selectedDayIndex === 0}
-                      className="rounded-xl px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 disabled:opacity-40 disabled:hover:bg-slate-100"
-                    >
-                      <ChevronRight className="h-4 w-4" /> יום קודם
-                    </button>
-                    <div className="text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <h2 className="text-sm font-bold text-slate-800">יום {weekDays[selectedDayIndex].name}</h2>
-                        {weekDays[selectedDayIndex].dateStr === todayStr && (
-                          <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">היום</span>
-                        )}
-                      </div>
-                      <span className="text-xs text-slate-400">{formatShort(weekDays[selectedDayIndex].dateStr)}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDayIndex((prev) => Math.min(prev + 1, 6))}
-                      disabled={selectedDayIndex === 6}
-                      className="rounded-xl px-3 py-1.5 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 disabled:opacity-40 disabled:hover:bg-slate-100"
-                    >
-                      יום הבא <ChevronLeft className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
+              <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
+                <h2 className="text-xl font-extrabold text-slate-900">יום {weekDays[selectedDayIndex].name}</h2>
+                <span className="text-base font-semibold text-slate-500">{formatShort(weekDays[selectedDayIndex].dateStr)}</span>
+                {weekDays[selectedDayIndex].dateStr === todayStr && (
+                  <span className="self-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">היום</span>
+                )}
               </div>
 
               {weekDays[selectedDayIndex].dateStr === todayStr && (

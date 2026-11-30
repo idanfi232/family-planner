@@ -203,14 +203,12 @@ export default function DayColumn({
     <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
       {!hideHeader && (
         <div className={`flex items-center justify-between border-b px-3.5 py-2.5 ${isToday ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50/80 border-slate-100'}`}>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h3 className="text-sm font-bold text-slate-800">יום {dayName}</h3>
-              {isToday && (
-                <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">היום</span>
-              )}
-            </div>
-            <span className="text-xs text-slate-400">{formatDateShort(dateStr)}</span>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+            <h3 className="text-base font-extrabold text-slate-800">יום {dayName}</h3>
+            <span className="text-sm font-semibold text-slate-500">{formatDateShort(dateStr)}</span>
+            {isToday && (
+              <span className="self-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">היום</span>
+            )}
           </div>
           <button
             onClick={onAddTask}
