@@ -88,7 +88,28 @@ export default function DayColumn({
     });
   }
 
-  const renderTaskCard = (task, isNextUp = false) => {
+  // סטטוס "עכשיו" לכל אירוע של היום: כל האירועים שמתקיימים כרגע מסומנים כפעילים (יכולים להיות כמה),
+  // והאירוע/ים הקרובים ביותר שעוד לא התחילו מסומנים כ"הבא"
+  const getLiveStatus = (task) => {
+    if (!isToday || task.is_completed || task.status === 'cancelled') return null;
+    const start = timeToMinutes(task.time);
+    if (start === null) return null;
+    const end = timeToMinutes(task.end_time);
+    if (end !== null && end > start && start <= nowMinutes && nowMinutes < end) return 'active';
+    if (start > nowMinutes && start === nextStartMinutes) return 'next';
+    return null;
+  };
+
+  const nextStartMinutes = isToday
+    ? upcomingTasks
+        .filter((t) => !t.is_completed && t.status !== 'cancelled')
+        .map((t) => timeToMinutes(t.time))
+        .filter((m) => m !== null && m > nowMinutes)
+        .sort((a, b) => a - b)[0]
+    : undefined;
+
+  const renderTaskCard = (task) => {
+    const liveStatus = getLiveStatus(task);
     const cat = EVENT_CATEGORIES.find(c => c.id === (task.category || 'event')) || EVENT_CATEGORIES[0];
     const borderClass = BORDER_BY_COLOR[getColorNameFromClass(cat.color)] || BORDER_BY_COLOR.sky;
     const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
@@ -102,14 +123,20 @@ export default function DayColumn({
         className={`group relative cursor-pointer rounded-xl border p-2.5 transition-all hover:shadow-md ${
           isCompleted
             ? 'border-emerald-200 bg-emerald-50/60 opacity-75'
-            : isNextUp
+            : liveStatus === 'active'
+            ? 'border-emerald-400 bg-emerald-50/40 ring-2 ring-emerald-500/20 shadow-xs'
+            : liveStatus === 'next'
             ? 'border-blue-400 bg-blue-50/30 ring-2 ring-blue-500/20 shadow-xs'
             : `border-slate-200 bg-white ${borderClass}`
         }`}
       >
-        {isNextUp && !isCompleted && (
-          <div className="mb-1.5 inline-flex items-center rounded-md bg-blue-600 px-2 py-0.5 text-[10px] font-bold text-white">
-            הבא / פעיל עכשיו
+        {liveStatus && (
+          <div
+            className={`mb-1.5 inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold text-white ${
+              liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'
+            }`}
+          >
+            {liveStatus === 'active' ? 'פעיל עכשיו' : 'הבא'}
           </div>
         )}
 
@@ -233,7 +260,7 @@ export default function DayColumn({
             </button>
             {showPastEvents && (
               <div className="space-y-2 border-t border-slate-200 p-2 bg-slate-50">
-                {pastTasks.map(task => renderTaskCard(task, false))}
+                {pastTasks.map(task => renderTaskCard(task))}
               </div>
             )}
           </div>
@@ -248,7 +275,7 @@ export default function DayColumn({
             <span className="text-xs text-slate-400">כל אירועי היום הסתיימו</span>
           </div>
         ) : (
-          upcomingTasks.map((task, idx) => renderTaskCard(task, isToday && idx === 0))
+          upcomingTasks.map((task) => renderTaskCard(task))
         )}
       </div>
     </div>
