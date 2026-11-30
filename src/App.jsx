@@ -900,14 +900,31 @@ export default function App() {
   const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
 
-  const renderTodayButton = () => (
+  const renderTodayButton = (disabled) => (
     <button
       type="button"
       onClick={handleJumpToToday}
-      className="mt-1 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs hover:bg-blue-700 active:scale-95"
+      disabled={disabled}
+      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+        disabled
+          ? 'cursor-default bg-slate-100 text-slate-400'
+          : 'bg-blue-600 text-white shadow-xs hover:bg-blue-700 active:scale-95'
+      }`}
     >
       <CalendarCheck className="h-3.5 w-3.5" />
       היום
+    </button>
+  );
+
+  const renderLoadRoutineButton = () => (
+    <button
+      type="button"
+      onClick={handlePopulateWeek}
+      title="טען את השגרה השבועית לשבוע הזה"
+      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 active:scale-95"
+    >
+      <CopyPlus className="h-3.5 w-3.5" />
+      טען שגרה
     </button>
   );
   const isCurrentMonth = currentMonthStr === currentSystemMonthStr;
@@ -929,7 +946,7 @@ export default function App() {
         className={`sticky z-20 bg-slate-50/95 pt-1.5 pb-1.5 backdrop-blur-md ${isWeekMode ? '' : 'mb-3'}`}
       >
         <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button type="button" onClick={() => changeWeek(-1)} title="שבוע קודם" aria-label="שבוע קודם" className={arrowClass}>
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -939,10 +956,10 @@ export default function App() {
                 type="button"
                 onClick={openWeekCalendarPicker}
                 title="לחץ לבחירת תאריך מלוח שנה"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                className="inline-flex min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 sm:px-2.5 py-1 text-xs font-bold text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors"
               >
-                <CalendarIcon className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                <span className="whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
+                <CalendarIcon className="hidden sm:block h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <span className="truncate whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
               </button>
 
               <input
@@ -956,19 +973,8 @@ export default function App() {
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleJumpToToday}
-              disabled={isViewingToday}
-              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-colors ${
-                isViewingToday
-                  ? 'cursor-default bg-slate-100 text-slate-400'
-                  : 'bg-blue-600 text-white shadow-xs hover:bg-blue-700 active:scale-95'
-              }`}
-            >
-              <CalendarCheck className="h-3.5 w-3.5" />
-              היום
-            </button>
+            {renderTodayButton(isViewingToday)}
+            {renderLoadRoutineButton()}
 
             <button type="button" onClick={() => changeWeek(1)} title="שבוע הבא" aria-label="שבוע הבא" className={arrowClass}>
               <ChevronLeft className="h-4 w-4" />
@@ -1013,33 +1019,29 @@ export default function App() {
     );
   };
 
-  const renderMonthNavigationBar = () => (
-    <div
-      style={{ top: `${headerHeight}px` }}
-      className="sticky z-20 flex items-center justify-between gap-2 bg-white/95 p-2 sm:p-2.5 rounded-xl border border-slate-200 shadow-2xs backdrop-blur-md"
-    >
-      <button
-        type="button"
-        onClick={() => changeMonth(-1)}
-        className="rounded-xl px-2.5 py-1 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
-      >
-        <ChevronRight className="h-4 w-4" /> חודש קודם
-      </button>
+  const renderMonthNavigationBar = () => {
+    const arrowClass =
+      'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:scale-95';
+    return (
+      <div style={{ top: `${headerHeight}px` }} className="sticky z-20 bg-slate-50/95 pt-1.5 pb-1.5 backdrop-blur-md">
+        <div className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
+          <button type="button" onClick={() => changeMonth(-1)} title="חודש קודם" aria-label="חודש קודם" className={arrowClass}>
+            <ChevronRight className="h-4 w-4" />
+          </button>
 
-      <div className="flex flex-col items-center justify-center">
-        <span className="text-sm font-extrabold text-slate-900">{monthGridData.title}</span>
-        {!isCurrentMonth && renderTodayButton()}
+          <div className="flex min-w-0 flex-1 items-center justify-center">
+            <span className="truncate text-sm font-extrabold text-slate-900">{monthGridData.title}</span>
+          </div>
+
+          {renderTodayButton(isCurrentMonth)}
+
+          <button type="button" onClick={() => changeMonth(1)} title="חודש הבא" aria-label="חודש הבא" className={arrowClass}>
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        </div>
       </div>
-
-      <button
-        type="button"
-        onClick={() => changeMonth(1)}
-        className="rounded-xl px-2.5 py-1 bg-slate-100 text-xs font-semibold text-slate-700 hover:bg-slate-200 flex items-center gap-1 shrink-0"
-      >
-        חודש הבא <ChevronLeft className="h-4 w-4" />
-      </button>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 pb-20">
@@ -1192,16 +1194,6 @@ export default function App() {
                       חודש
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handlePopulateWeek}
-                    title="טען שגרה שבועית"
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 border border-indigo-200 px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                  >
-                    <CopyPlus className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">טען שגרה</span>
-                  </button>
 
                   <button
                     type="button"
