@@ -1,8 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, CheckCircle2, Circle, Calendar, User, FileText, Trash2, X } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus, CheckCircle2, Circle, Calendar, User, FileText, Trash2, X, Search } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { createEmptyTodo } from '../types/models';
+import { getTodayStr, parseLocalDateStr } from '../utils/dates';
+
+// כמה ימים לפני תאריך הסיום המשימה מסומנת בצהוב
+const DUE_SOON_DAYS = 3;
+
+const formatShortDate = (dateStr) => {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-');
+  const sameYear = Number(y) === new Date().getFullYear();
+  return sameYear ? `${d}/${m}` : `${d}/${m}/${y.slice(2)}`;
+};
+
+const daysUntil = (dateStr, todayStr) =>
+  Math.round((parseLocalDateStr(dateStr) - parseLocalDateStr(todayStr)) / 86400000);
+
+// משימות עם תאריך סיום: מהקרוב לרחוק. משימות בלי תאריך סיום: אחרי הכל, לפי תאריך התחלה מהמאוחר למוקדם.
+const compareActive = (a, b) => {
+  if (a.end_date && b.end_date) return a.end_date.localeCompare(b.end_date);
+  if (a.end_date) return -1;
+  if (b.end_date) return 1;
+  return (b.start_date || '').localeCompare(a.start_date || '');
+};
+
+// בארכיון: האחרונה שהושלמה ראשונה
+const compareDone = (a, b) => (b.completed_at || 0) - (a.completed_at || 0);
 
 export default function TaskTrackerTab({ members }) {
   const [todos, setTodos] = useState([]);
@@ -11,6 +36,8 @@ export default function TaskTrackerTab({ members }) {
   const [currentTodo, setCurrentTodo] = useState(createEmptyTodo());
   const [assigneeMode, setAssigneeMode] = useState('');
   const [customAssigneeText, setCustomAssigneeText] = useState('');
+  const [view, setView] = useState('active'); // 'active' | 'done'
+  const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, 'todos'), (snapshot) => {
@@ -57,8 +84,13 @@ export default function TaskTrackerTab({ members }) {
 
   const handleToggleStatus = async (todo) => {
     const nextStatus = todo.status === 'completed' ? 'pending' : 'completed';
+    const { completed_at: _prevCompletedAt, ...rest } = todo;
     try {
-      await setDoc(doc(db, 'todos', todo.id), { ...todo, status: nextStatus });
+      await setDoc(doc(db, 'todos', todo.id), {
+        ...rest,
+        status: nextStatus,
+        ...(nextStatus === 'completed' ? { completed_at: Date.now() } : {}),
+      });
     } catch (err) {
       console.error("Error updating status:", err);
     }
@@ -73,95 +105,155 @@ export default function TaskTrackerTab({ members }) {
     }
   };
 
-  const sortedTodos = [...todos].sort((a, b) => {
-    if (a.status === b.status) return 0;
-    return a.status === 'completed' ? 1 : -1;
-  });
+  const todayStr = getTodayStr();
+
+  const { activeTodos, doneTodos } = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const matches = (todo) =>
+      !query ||
+      [todo.title, todo.description, todo.assignee].some((v) => String(v || '').toLowerCase().includes(query));
+
+    return {
+      activeTodos: todos.filter((t) => t.status !== 'completed' && matches(t)).sort(compareActive),
+      doneTodos: todos.filter((t) => t.status === 'completed' && matches(t)).sort(compareDone),
+    };
+  }, [todos, searchQuery]);
+
+  const totalActive = todos.filter((t) => t.status !== 'completed').length;
+  const totalDone = todos.length - totalActive;
+  const visibleTodos = view === 'active' ? activeTodos : doneTodos;
+
+  const tabClass = (isActive) =>
+    `inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+      isActive ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200/70'
+    }`;
 
   return (
-    <div className="space-y-4">
-      <div className="sticky top-[88px] sm:top-[108px] z-20 flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/95 px-3.5 py-2.5 sm:px-4 sm:py-3 shadow-2xs backdrop-blur-md">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight">ניהול משימות ומעקב</h2>
-          <p className="text-xs text-slate-500">רשימת מטלות ומשימות משפחתיות לביצוע</p>
+    <div className="space-y-2">
+      <div className="sticky top-[88px] sm:top-[108px] z-20 space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/95 px-3 py-2 shadow-2xs backdrop-blur-md">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">ניהול משימות</h2>
+          <button
+            onClick={handleOpenAddModal}
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>משימה חדשה</span>
+          </button>
         </div>
-        <button
-          onClick={handleOpenAddModal}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700"
-        >
-          <Plus className="h-4 w-4" />
-          <span>משימה חדשה</span>
-        </button>
+
+        <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-0.5 rounded-xl bg-slate-100 p-0.5">
+            <button type="button" onClick={() => setView('active')} className={tabClass(view === 'active')}>
+              פעילות <span className="opacity-80">{totalActive}</span>
+            </button>
+            <button type="button" onClick={() => setView('done')} className={tabClass(view === 'done')}>
+              הושלמו <span className="opacity-80">{totalDone}</span>
+            </button>
+          </div>
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="חיפוש חופשי..."
+              className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-7 pl-7 text-xs text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                title="נקה חיפוש"
+                className="absolute left-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {isLoading ? (
         <div className="flex h-48 items-center justify-center text-sm text-slate-500">
           טוען משימות מהענן...
         </div>
-      ) : sortedTodos.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
-          <FileText className="h-10 w-10 text-slate-300 mb-2" />
-          <p className="text-sm font-medium text-slate-600">אין משימות כרגע</p>
-          <p className="text-xs text-slate-400 mt-1">הוסף משימה חדשה כדי להתחיל לעקוב</p>
+      ) : visibleTodos.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
+          <FileText className="h-9 w-9 text-slate-300 mb-2" />
+          <p className="text-sm font-medium text-slate-600">
+            {searchQuery.trim()
+              ? 'לא נמצאו משימות תואמות לחיפוש'
+              : view === 'active'
+                ? 'אין משימות פעילות'
+                : 'אין משימות שהושלמו'}
+          </p>
+          {!searchQuery.trim() && view === 'active' && (
+            <p className="text-xs text-slate-400 mt-1">הוסף משימה חדשה כדי להתחיל לעקוב</p>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="divide-y divide-slate-100">
-            {sortedTodos.map((todo) => {
+            {visibleTodos.map((todo) => {
               const isCompleted = todo.status === 'completed';
+              const daysLeft = !isCompleted && todo.end_date ? daysUntil(todo.end_date, todayStr) : null;
+              const isOverdue = daysLeft !== null && daysLeft < 0;
+              const isDueSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= DUE_SOON_DAYS;
 
               return (
                 <div
                   key={todo.id}
                   onClick={() => handleOpenEditModal(todo)}
-                  className={`flex cursor-pointer items-center justify-between gap-4 p-4 transition-colors hover:bg-slate-50 ${
-                    isCompleted ? 'bg-slate-50/60 opacity-60' : ''
+                  className={`flex cursor-pointer items-center gap-2 px-2.5 py-1.5 transition-colors ${
+                    isCompleted
+                      ? 'bg-slate-50/60 opacity-70 hover:bg-slate-100'
+                      : isDueSoon
+                        ? 'bg-yellow-100/80 hover:bg-yellow-100'
+                        : 'hover:bg-slate-50'
                   }`}
                 >
-                  {/* עמודה 1: המשימה */}
-                  <div className="flex items-center gap-3 min-w-[220px] flex-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(todo);
-                      }}
-                      className={`shrink-0 rounded-lg p-1 transition-colors ${
-                        isCompleted ? 'text-emerald-600' : 'text-slate-300 hover:text-emerald-600'
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggleStatus(todo);
+                    }}
+                    className={`shrink-0 rounded p-0.5 transition-colors ${
+                      isCompleted ? 'text-emerald-600' : 'text-slate-300 hover:text-emerald-600'
+                    }`}
+                    title={isCompleted ? 'החזר למשימות פעילות' : 'סמן כהושלם'}
+                  >
+                    {isCompleted ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
+                  </button>
+
+                  <span
+                    className={`max-w-[45%] shrink-0 truncate text-[13px] font-bold ${
+                      isCompleted ? 'line-through text-slate-400' : 'text-slate-800'
+                    }`}
+                  >
+                    {todo.title}
+                  </span>
+
+                  <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{todo.description}</span>
+
+                  {todo.end_date && (
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold ${
+                        isOverdue ? 'text-red-600' : isDueSoon ? 'text-yellow-800' : 'text-slate-500'
                       }`}
-                      title={isCompleted ? 'סמן כלא הושלם' : 'סמן כהושלם'}
+                      title={`תאריך סיום: ${todo.end_date}`}
                     >
-                      {isCompleted ? <CheckCircle2 className="h-6 w-6" /> : <Circle className="h-6 w-6" />}
-                    </button>
+                      <Calendar className="h-3 w-3" />
+                      {formatShortDate(todo.end_date)}
+                    </span>
+                  )}
 
-                    <h3 className={`text-sm font-bold ${isCompleted ? 'line-through text-slate-400' : 'text-slate-800'}`}>
-                      {todo.title}
-                    </h3>
-                  </div>
-
-                  {/* עמודה 2: השם (מבצע) */}
-                  <div className="w-32 shrink-0">
-                    {todo.assignee && (
-                      <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700">
-                        {todo.assignee}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* עמודה 3: התאריך */}
-                  <div className="w-40 shrink-0 text-xs text-slate-500 hidden sm:block">
-                    {todo.start_date && (
-                      <span className="inline-flex items-center gap-1">
-                        <Calendar className="h-3 w-3 text-slate-400" />
-                        {todo.start_date} {todo.end_date ? `← ${todo.end_date}` : ''}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* עמודה 4: הערות / פרטים */}
-                  <div className="flex-1 min-w-0 text-xs text-slate-500 truncate hidden md:block">
-                    {todo.description}
-                  </div>
+                  {todo.assignee && (
+                    <span className="max-w-[4.5rem] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {todo.assignee}
+                    </span>
+                  )}
                 </div>
               );
             })}
