@@ -157,6 +157,69 @@ export default function DayColumn({
     </div>
   );
 
+  // תצוגת שבוע (עם כותרת): כרטיס קומפקטי בלי קטגוריה ובלי סימון "בוצע"
+  const compact = !hideHeader;
+
+  const renderCompactCard = (task, liveStatus, borderClass, taskConflicts) => {
+    const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
+    const assignees = getItemAssignees(task);
+    return (
+      <div
+        key={task.id}
+        onClick={() => onEditTask(task)}
+        className={`cursor-pointer rounded-lg border px-2 py-1 transition-all hover:shadow-md ${
+          task.is_completed
+            ? 'border-emerald-200 bg-emerald-50/60 opacity-75'
+            : liveStatus === 'active'
+            ? 'border-emerald-400 bg-emerald-50/40 ring-1 ring-emerald-500/30'
+            : liveStatus === 'next'
+            ? 'border-blue-400 bg-blue-50/30 ring-1 ring-blue-500/30'
+            : `border-slate-200 bg-white ${borderClass}`
+        }`}
+      >
+        <div className="flex items-baseline gap-1.5">
+          {task.time && (
+            <span className="shrink-0 text-[11px] font-semibold text-slate-500" dir="ltr">
+              {task.end_time ? `${task.time}-${task.end_time}` : task.time}
+            </span>
+          )}
+          <h4
+            className={`min-w-0 flex-1 text-[13px] font-bold leading-tight break-words ${
+              task.is_completed ? 'line-through text-slate-500' : 'text-slate-800'
+            }`}
+          >
+            {task.title}
+          </h4>
+          {hasNotes && <StickyNote className="h-3 w-3 shrink-0 self-center text-amber-600" />}
+          {taskConflicts.length > 0 && (
+            <AlertTriangle
+              className="h-3 w-3 shrink-0 self-center text-amber-600"
+              title={taskConflicts.map((c) => c.title).join(', ')}
+            />
+          )}
+        </div>
+        {(assignees.length > 0 || liveStatus) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600">
+            {liveStatus && (
+              <span className={`rounded px-1 text-[10px] font-bold text-white ${liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
+                {liveStatus === 'active' ? 'פעיל' : 'הבא'}
+              </span>
+            )}
+            {assignees.map((name) => {
+              const color = getPersonColor(name, members);
+              return (
+                <span key={name} className="inline-flex items-center gap-1 font-semibold">
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${color.dot}`} />
+                  {name}
+                </span>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderTaskCard = (task) => {
     if (task.status === 'cancelled') return renderCancelledCard(task);
     const liveStatus = getLiveStatus(task);
@@ -165,6 +228,7 @@ export default function DayColumn({
     const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
     const isCompleted = Boolean(task.is_completed);
     const taskConflicts = isCompleted ? [] : conflicts.get(task.id) || [];
+    if (compact) return renderCompactCard(task, liveStatus, borderClass, taskConflicts);
 
     return (
       <div
@@ -297,7 +361,7 @@ export default function DayColumn({
         </div>
       )}
 
-      <div className="flex-1 space-y-2.5 p-2.5 min-h-[140px]">
+      <div className={`flex-1 ${compact ? 'space-y-1.5 p-1.5 min-h-[100px]' : 'space-y-2.5 p-2.5 min-h-[140px]'}`}>
         {isToday && pastTasks.length > 0 && (
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 overflow-hidden">
             <button
