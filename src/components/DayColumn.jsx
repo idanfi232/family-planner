@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle } from 'lucide-react';
+import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Ban, RotateCcw, EyeOff } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
 import { getItemAssignees } from '../utils/assignees';
@@ -34,6 +34,8 @@ export default function DayColumn({
   onAddTask,
   onEditTask,
   onToggleComplete,
+  onRestoreCancelled,
+  onHideCancelled,
   members = [],
   hideHeader = false,
   isToday = false,
@@ -108,7 +110,55 @@ export default function DayColumn({
         .sort((a, b) => a - b)[0]
     : undefined;
 
+  // אירוע שבוטל: נשאר מוצג עם סימון "בוטל", אפשר לשחזר או להסיר מהתצוגה
+  const renderCancelledCard = (task) => (
+    <div key={task.id} className="rounded-xl border border-rose-200 bg-rose-50/70 p-2.5 opacity-90">
+      <div className="flex items-start justify-between gap-2">
+        <h4 className="text-sm font-bold leading-snug break-words text-rose-900 line-through">{task.title}</h4>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+          <Ban className="h-2.5 w-2.5" /> בוטל
+        </span>
+      </div>
+
+      {(task.time || getItemAssignees(task).length > 0) && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-rose-800">
+          {task.time && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-1.5 py-0.5 font-medium line-through">
+              <Clock className="h-3 w-3" />
+              {task.end_time ? `${task.time} - ${task.end_time}` : task.time}
+            </span>
+          )}
+          {getItemAssignees(task).map((name) => (
+            <span key={name} className="font-semibold">{name}</span>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {onRestoreCancelled && (
+          <button
+            type="button"
+            onClick={() => onRestoreCancelled(task)}
+            className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+          >
+            <RotateCcw className="h-3 w-3" /> שחזר
+          </button>
+        )}
+        {onHideCancelled && (
+          <button
+            type="button"
+            onClick={() => onHideCancelled(task)}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+          >
+            <EyeOff className="h-3 w-3" /> הסר מהתצוגה
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   const renderTaskCard = (task) => {
+    if (task.status === 'cancelled') return renderCancelledCard(task);
     const liveStatus = getLiveStatus(task);
     const cat = EVENT_CATEGORIES.find(c => c.id === (task.category || 'event')) || EVENT_CATEGORIES[0];
     const borderClass = BORDER_BY_COLOR[getColorNameFromClass(cat.color)] || BORDER_BY_COLOR.sky;

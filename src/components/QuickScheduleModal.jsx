@@ -106,6 +106,8 @@ export default function QuickScheduleModal({
           if (!weekHasRoutineInstances) return false;
           if (tpl.type !== 'routine') return false;
           if (tpl.day_of_week !== day.id) return false;
+          // שגרה שנוצרה אחרי היום הזה לא יכולה להיחשב "מבוטלת" בו
+          if (tpl.date && day.dateStr < tpl.date) return false;
           if (!matchesQuickMember(tpl, activeMember)) return false;
           if (cancelledTemplateIds.has(tpl.id) || activeTemplateIdsOnDay.has(tpl.id)) return false;
 

@@ -222,14 +222,22 @@ export default function App() {
     user?.email && AUTHORIZED_EMAILS.includes(user.email.trim().toLowerCase())
   );
 
-  const filterEvent = useCallback(
+  const passesFilters = useCallback(
     (e) => {
-      if (e.status === 'cancelled') return false;
       if (!matchesMember(e, selectedMemberFilter)) return false;
       if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
       return true;
     },
     [selectedMemberFilter, selectedCategoryFilter]
+  );
+
+  // תצוגת חודש: בלי אירועים מבוטלים
+  const filterEvent = useCallback((e) => e.status !== 'cancelled' && passesFilters(e), [passesFilters]);
+
+  // תצוגת יום/שבוע: אירוע שבוטל נשאר עם סימון "בוטל" עד שמסירים אותו מהתצוגה (show_cancelled)
+  const filterEventWithCancelled = useCallback(
+    (e) => (e.status !== 'cancelled' || e.show_cancelled === true) && passesFilters(e),
+    [passesFilters]
   );
 
   // רצף הימים של השבוע הנבחר (א' עד ש')
@@ -242,7 +250,7 @@ export default function App() {
       d.setDate(baseSunday.getDate() + i);
       const dateStr = formatLocalDateStr(d);
       const dayMeta = DAYS_OF_WEEK[d.getDay()];
-      const dayTasks = events.filter((e) => e.date === dateStr && filterEvent(e));
+      const dayTasks = events.filter((e) => e.date === dateStr && filterEventWithCancelled(e));
       list.push({
         ...dayMeta,
         dateStr,
@@ -251,7 +259,7 @@ export default function App() {
     }
 
     return list;
-  }, [currentWeekStart, events, filterEvent]);
+  }, [currentWeekStart, events, filterEventWithCancelled]);
 
   // תאי רשת חודשית (42 תאים - 6 שבועות א'-ש')
   const monthGridData = useMemo(() => {
@@ -653,9 +661,10 @@ export default function App() {
     try {
       const { _dateAction, _previousDate, ...cleanTask } = savedTask;
       const isNew = !events.some((e) => e.id === cleanTask.id);
+      let futureAdded = 0;
 
       if (isNew) {
-        await handleNewTask(cleanTask);
+        futureAdded = await handleNewTask(cleanTask);
       } else if (_dateAction === 'duplicate' && _previousDate && cleanTask.date && cleanTask.date !== _previousDate) {
         await handleDateDuplicateTask(cleanTask, _previousDate);
       } else {
@@ -663,15 +672,36 @@ export default function App() {
         await handleExistingTaskEdit(cleanTask, _previousDate, editScope);
       }
 
-      showToast('האירוע נשמר', { tone: 'success' });
+      showToast(futureAdded > 0 ? `האירוע נשמר ונוסף גם ל-${futureAdded} שבועות עתידיים שכבר נטענו` : 'האירוע נשמר', {
+        tone: 'success',
+      });
     } catch (err) {
       console.error('Error saving event:', err);
       showToast('השמירה נכשלה. נסו שוב.', { tone: 'error' });
     }
   };
 
+  // שבועות עתידיים שכבר נטענה אליהם השגרה (יש בהם מופעי שגרה) לא יקבלו שגרה חדשה לבד, אז מייצרים להם את המופע שלה
+  const buildFutureInstances = (template, fromDate) => {
+    const fromWeek = getSundayOfWeek(fromDate);
+    const loadedWeeks = new Set(
+      events.filter((e) => e.template_id && e.date > fromDate).map((e) => getSundayOfWeek(e.date))
+    );
+    const created = [];
+    [...loadedWeeks]
+      .filter((weekStart) => weekStart > fromWeek)
+      .sort()
+      .forEach((weekStart) => {
+        generateWeekSchedule(weekStart, [template], events)
+          .filter((e) => e.template_id === template.id)
+          .forEach((e) => created.push(e));
+      });
+    return created;
+  };
+
   // Handle creating a new task (routine or one-off)
   const handleNewTask = async (task) => {
+    let futureCount = 0;
     if (task.type === 'routine') {
       const newTemplateId = `tpl_${Date.now()}`;
       const newTemplate = { ...task, id: newTemplateId };
@@ -681,6 +711,9 @@ export default function App() {
       const batch = writeBatch(db);
       batch.set(doc(db, 'templates', newTemplateId), newTemplate);
       batch.set(doc(db, 'events', newInstanceId), newInstance);
+      const futureInstances = buildFutureInstances(newTemplate, task.date);
+      futureInstances.forEach((ev) => batch.set(doc(db, 'events', ev.id), ev));
+      futureCount = futureInstances.length;
       await batch.commit();
     } else {
       const oneOffId = `oneoff_${Date.now()}`;
@@ -688,6 +721,7 @@ export default function App() {
     }
 
     await sendTelegramNotification(task, 'added');
+    return futureCount;
   };
 
   // Handle duplicating an event to a new date
@@ -716,10 +750,9 @@ export default function App() {
     }
     // Create new template for duplicated routine if needed
     if (isRoutine && dupTemplateId) {
-      batch.set(doc(db, 'templates', dupTemplateId), {
-        ...duplicatedEvent,
-        id: dupTemplateId,
-      });
+      const dupTemplate = { ...duplicatedEvent, id: dupTemplateId };
+      batch.set(doc(db, 'templates', dupTemplateId), dupTemplate);
+      buildFutureInstances(dupTemplate, task.date).forEach((ev) => batch.set(doc(db, 'events', ev.id), ev));
     }
     // Create the duplicated event
     batch.set(doc(db, 'events', duplicatedId), duplicatedEvent);
@@ -823,11 +856,11 @@ export default function App() {
         const original = events.find((e) => e.id === taskToDelete.id) || taskToDelete;
         if (taskToDelete.template_id) {
           // מחיקת מופע בודד של שגרה: מסמנים כמבוטל (ולא מוחקים) כדי ש"טען שגרה" לא ייצור אותו מחדש
-          await setDoc(doc(db, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled' });
+          await setDoc(doc(db, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled', show_cancelled: true });
         } else {
           await deleteDoc(doc(db, 'events', taskToDelete.id));
         }
-        showToast('האירוע נמחק', {
+        showToast(taskToDelete.template_id ? 'האירוע בוטל' : 'האירוע נמחק', {
           actionLabel: 'בטל',
           onAction: () => restoreDocs({ eventDocs: [original] }),
         });
@@ -835,6 +868,31 @@ export default function App() {
     } catch (err) {
       console.error('Error deleting event:', err);
       showToast('המחיקה נכשלה. נסו שוב.', { tone: 'error' });
+    }
+  };
+
+  // החזרת אירוע שבוטל
+  const handleRestoreCancelled = async (task) => {
+    try {
+      await setDoc(doc(db, 'events', task.id), { ...task, status: 'active', show_cancelled: false });
+      showToast('האירוע שוחזר', { tone: 'success' });
+    } catch (err) {
+      console.error('Error restoring cancelled event:', err);
+      showToast('השחזור נכשל. נסו שוב.', { tone: 'error' });
+    }
+  };
+
+  // הסרת אירוע מבוטל מהתצוגה (נשאר כסימון מבוטל כדי ש"טען שגרה" לא ייצור אותו מחדש)
+  const handleHideCancelled = async (task) => {
+    try {
+      await setDoc(doc(db, 'events', task.id), { ...task, show_cancelled: false });
+      showToast('הוסר מהתצוגה', {
+        actionLabel: 'בטל',
+        onAction: () => setDoc(doc(db, 'events', task.id), { ...task, show_cancelled: true }),
+      });
+    } catch (err) {
+      console.error('Error hiding cancelled event:', err);
+      showToast('ההסרה נכשלה. נסו שוב.', { tone: 'error' });
     }
   };
 
@@ -872,7 +930,7 @@ export default function App() {
 
   const weekDays = allWeekDays.map((day) => ({
     ...day,
-    tasks: day.tasks.filter(filterEvent),
+    tasks: day.tasks.filter(filterEventWithCancelled),
   }));
 
   const weekEndStr = allWeekDays[6]?.dateStr;
@@ -1007,7 +1065,7 @@ export default function App() {
                   </span>
                   <span
                     className={`mt-0.5 h-1 w-1 rounded-full ${
-                      day.tasks.length > 0 ? (isSelected ? 'bg-white' : 'bg-blue-400') : 'bg-transparent'
+                      day.tasks.some((t) => t.status !== 'cancelled') ? (isSelected ? 'bg-white' : 'bg-blue-400') : 'bg-transparent'
                     }`}
                   />
                 </button>
@@ -1332,6 +1390,8 @@ export default function App() {
                       onAddTask={() => handleOpenAddModal(day.id, day.dateStr)}
                       onEditTask={handleOpenEditModal}
                       onToggleComplete={handleToggleCompleteTask}
+                      onRestoreCancelled={handleRestoreCancelled}
+                      onHideCancelled={handleHideCancelled}
                       isToday={day.dateStr === todayStr}
                     />
                   </div>
@@ -1434,6 +1494,8 @@ export default function App() {
                 onAddTask={() => handleOpenAddModal(weekDays[selectedDayIndex].id, weekDays[selectedDayIndex].dateStr)}
                 onEditTask={handleOpenEditModal}
                 onToggleComplete={handleToggleCompleteTask}
+                onRestoreCancelled={handleRestoreCancelled}
+                onHideCancelled={handleHideCancelled}
                 hideHeader={true}
                 isToday={weekDays[selectedDayIndex].dateStr === todayStr}
               />
