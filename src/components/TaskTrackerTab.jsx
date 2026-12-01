@@ -249,6 +249,19 @@ export default function TaskTrackerTab({ members }) {
                     </span>
                   )}
 
+                  {isCompleted && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleStatus(todo);
+                      }}
+                      className="shrink-0 rounded-md border border-emerald-300 bg-white px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      החזר
+                    </button>
+                  )}
+
                   {todo.assignee && (
                     <span className="max-w-[4.5rem] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
                       {todo.assignee}
@@ -355,6 +368,19 @@ export default function TaskTrackerTab({ members }) {
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                 />
               </div>
+
+              {currentTodo.status === 'completed' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleToggleStatus(currentTodo);
+                    setIsModalOpen(false);
+                  }}
+                  className="w-full rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-100"
+                >
+                  החזר לפעילות
+                </button>
+              )}
 
               <div className="flex items-center justify-between border-t pt-4">
                 {currentTodo.id ? (
