@@ -4,6 +4,7 @@ import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
 import { getItemAssignees } from '../utils/assignees';
 import { getPersonColor } from '../utils/personColors';
+import NoteViewer from './NoteViewer';
 import { FAMILY_ASSIGNEE } from '../utils/assignees';
 
 const ALL_LABEL = 'כולם';
@@ -48,6 +49,7 @@ export default function DayColumn({
   isToday = false,
 }) {
   const [showPastEvents, setShowPastEvents] = useState(false);
+  const [viewedNote, setViewedNote] = useState(null);
   const [nowMinutes, setNowMinutes] = useState(() => {
     const now = new Date();
     return now.getHours() * 60 + now.getMinutes();
@@ -241,7 +243,20 @@ export default function DayColumn({
                 title={taskConflicts.map((c) => c.title).join(', ')}
               />
             )}
-            {hasNotes && <StickyNote className="h-3.5 w-3.5 text-amber-600" title={`הערה: ${task.notes}`} />}
+            {hasNotes && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setViewedNote({ title: task.title, notes: task.notes });
+                }}
+                title="הצג הערה"
+                aria-label="הצג הערה"
+                className="rounded-md p-1 text-amber-600 hover:bg-amber-50"
+              >
+                <StickyNote className="h-3.5 w-3.5" />
+              </button>
+            )}
             {renderDuplicateButton(task, 'h-3.5 w-3.5')}
           </span>
         </div>
@@ -319,12 +334,18 @@ export default function DayColumn({
 
           <div className="flex shrink-0 items-center gap-1">
             {hasNotes && (
-              <span
-                title={`הערה: ${task.notes}`}
-                className="inline-flex items-center justify-center rounded-md bg-amber-100 p-1 text-amber-700"
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setViewedNote({ title: task.title, notes: task.notes });
+                }}
+                title="הצג הערה"
+                aria-label="הצג הערה"
+                className="inline-flex items-center justify-center rounded-md bg-amber-100 p-1 text-amber-700 hover:bg-amber-200"
               >
                 <StickyNote className="h-3.5 w-3.5" />
-              </span>
+              </button>
             )}
             <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${cat.color}`}>
               {cat.name}
@@ -432,6 +453,8 @@ export default function DayColumn({
           upcomingTasks.map((task) => renderTaskCard(task))
         )}
       </div>
+
+      {viewedNote && <NoteViewer title={viewedNote.title} notes={viewedNote.notes} onClose={() => setViewedNote(null)} />}
     </div>
   );
 }
