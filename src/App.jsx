@@ -9,8 +9,6 @@ import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } f
 import { matchesMember } from './utils/assignees';
 import DayColumn from './components/DayColumn';
 import TaskModal from './components/TaskModal';
-import SplashScreen from './components/SplashScreen';
-import { ScheduleSkeleton, TabSkeleton } from './components/Skeletons';
 import MembersSettingsModal from './components/MembersSettingsModal';
 import SettingsModal from './components/SettingsModal';
 import { loadSettings, saveSettings } from './utils/settings';
@@ -495,7 +493,11 @@ export default function App() {
   }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, updateVisibleDates]);
 
   if (authChecking) {
-    return <SplashScreen />;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">
+        בודק התחברות...
+      </div>
+    );
   }
 
   if (!isAuthorizedUser) {
@@ -1395,7 +1397,7 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-2 pt-2.5 sm:px-6 sm:pt-4 min-w-0">
         {activeTab === 'schedule' ? (
           isLoading ? (
-            <ScheduleSkeleton />
+            <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
           ) : viewMode === 'week' ? (
             <div className="space-y-3.5">
               {renderScheduleNav()}
@@ -1546,15 +1548,15 @@ export default function App() {
             </div>
           )
         ) : activeTab === 'todos' ? (
-          <Suspense fallback={<TabSkeleton />}>
+          <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
             <TaskTrackerTab members={members} />
           </Suspense>
         ) : activeTab === 'shopping' ? (
-          <Suspense fallback={<TabSkeleton />}>
+          <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
             <ShoppingAndPantryTab />
           </Suspense>
         ) : (
-          <Suspense fallback={<TabSkeleton />}>
+          <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
             <PersonalAssetsTab members={members} />
           </Suspense>
         )}
