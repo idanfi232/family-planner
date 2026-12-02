@@ -4,6 +4,7 @@ import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } 
 
 import { FAMILY_ASSIGNEE } from '../utils/assignees';
 import { findConflictsForCandidate } from '../utils/conflicts';
+import TimeRangePicker from './TimeRangePicker';
 
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
@@ -390,34 +391,15 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
-                <Clock className="h-4 text-slate-400" /> שעת התחלה
-              </label>
-              <input
-                type="time"
-                aria-label="שעת התחלה"
-                title="שעת התחלה"
-                value={task.time || ''}
-                onChange={(e) => setTask({ ...task, time: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
-
-            <div>
-              <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
-                <Clock className="h-4 text-slate-400" /> שעת סיום
-              </label>
-              <input
-                type="time"
-                aria-label="שעת סיום"
-                title="שעת סיום"
-                value={task.end_time || ''}
-                onChange={(e) => setTask({ ...task, end_time: e.target.value })}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-              />
-            </div>
+          <div>
+            <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+              <Clock className="h-4 text-slate-400" /> שעות האירוע
+            </label>
+            <TimeRangePicker
+              start={task.time || ''}
+              end={task.end_time || ''}
+              onChange={(time, end_time) => setTask((prev) => ({ ...prev, time, end_time }))}
+            />
           </div>
 
           <div>
