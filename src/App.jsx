@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut, Settings } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
@@ -9,13 +9,20 @@ import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } f
 import { matchesMember } from './utils/assignees';
 import DayColumn from './components/DayColumn';
 import TaskModal from './components/TaskModal';
-import TaskTrackerTab from './components/TaskTrackerTab';
-import ShoppingAndPantryTab from './components/ShoppingAndPantryTab';
-import PersonalAssetsTab from './components/PersonalAssetsTab';
+import SplashScreen from './components/SplashScreen';
+import { ScheduleSkeleton, TabSkeleton } from './components/Skeletons';
 import MembersSettingsModal from './components/MembersSettingsModal';
 import SettingsModal from './components/SettingsModal';
 import { loadSettings, saveSettings } from './utils/settings';
-import QuickScheduleModal from './components/QuickScheduleModal';
+// לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
+const loadTaskTracker = () => import('./components/TaskTrackerTab');
+const loadShopping = () => import('./components/ShoppingAndPantryTab');
+const loadAssets = () => import('./components/PersonalAssetsTab');
+const loadQuickSchedule = () => import('./components/QuickScheduleModal');
+const TaskTrackerTab = lazy(loadTaskTracker);
+const ShoppingAndPantryTab = lazy(loadShopping);
+const PersonalAssetsTab = lazy(loadAssets);
+const QuickScheduleModal = lazy(loadQuickSchedule);
 import Toast, { OfflineBanner } from './components/Toast';
 import NowNextStrip from './components/NowNextStrip';
 import { getPersonColor } from './utils/personColors';
@@ -167,6 +174,17 @@ export default function App() {
     setToast({ message, tone, actionLabel, onAction });
     const ms = duration ?? (actionLabel ? 7000 : tone === 'error' ? 6000 : 3000);
     toastTimerRef.current = setTimeout(() => setToast(null), ms);
+  }, []);
+
+  // אחרי שהמסך הראשון הוצג, מורידים ברקע את שאר הלשוניות כדי שמעבר ביניהן יהיה מיידי
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadTaskTracker();
+      loadShopping();
+      loadAssets();
+      loadQuickSchedule();
+    }, 2500);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -477,11 +495,7 @@ export default function App() {
   }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, updateVisibleDates]);
 
   if (authChecking) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">
-        בודק התחברות...
-      </div>
-    );
+    return <SplashScreen />;
   }
 
   if (!isAuthorizedUser) {
@@ -1381,7 +1395,7 @@ export default function App() {
       <main className="mx-auto max-w-7xl px-2 pt-2.5 sm:px-6 sm:pt-4 min-w-0">
         {activeTab === 'schedule' ? (
           isLoading ? (
-            <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
+            <ScheduleSkeleton />
           ) : viewMode === 'week' ? (
             <div className="space-y-3.5">
               {renderScheduleNav()}
@@ -1532,11 +1546,17 @@ export default function App() {
             </div>
           )
         ) : activeTab === 'todos' ? (
-          <TaskTrackerTab members={members} />
+          <Suspense fallback={<TabSkeleton />}>
+            <TaskTrackerTab members={members} />
+          </Suspense>
         ) : activeTab === 'shopping' ? (
-          <ShoppingAndPantryTab />
+          <Suspense fallback={<TabSkeleton />}>
+            <ShoppingAndPantryTab />
+          </Suspense>
         ) : (
-          <PersonalAssetsTab members={members} />
+          <Suspense fallback={<TabSkeleton />}>
+            <PersonalAssetsTab members={members} />
+          </Suspense>
         )}
       </main>
 
@@ -1591,16 +1611,20 @@ export default function App() {
 
       <Toast toast={toast} onClose={dismissToast} />
 
-      <QuickScheduleModal
-        isOpen={isQuickScheduleOpen}
-        onClose={() => setIsQuickScheduleOpen(false)}
-        members={members}
-        weekStartDate={currentWeekStart}
-        onChangeWeek={changeWeek}
-        selectedMemberName={selectedMemberFilter}
-        templates={templates}
-        allEvents={events}
-      />
+      {isQuickScheduleOpen && (
+        <Suspense fallback={null}>
+          <QuickScheduleModal
+            isOpen={isQuickScheduleOpen}
+            onClose={() => setIsQuickScheduleOpen(false)}
+            members={members}
+            weekStartDate={currentWeekStart}
+            onChangeWeek={changeWeek}
+            selectedMemberName={selectedMemberFilter}
+            templates={templates}
+            allEvents={events}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
