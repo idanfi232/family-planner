@@ -4,9 +4,10 @@ const STORAGE_KEY = 'family-planner-settings';
 export const DEFAULT_SETTINGS = {
   defaultTab: 'schedule', // 'schedule' | 'todos' | 'shopping' | 'assets'
   defaultView: 'week', // 'day' | 'week' | 'month'
-  defaultMember: 'all', // 'all' | 'משפחה' | שם משתתף
+  defaultMember: 'all', // 'all' | שם משתתף
   showWeekAssignees: true,
   showWeekTimes: true,
+  showStatusLabels: true,
 };
 
 const VALID_TABS = ['schedule', 'todos', 'shopping', 'assets'];
@@ -20,7 +21,7 @@ export function loadSettings() {
     const merged = { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
     if (!VALID_TABS.includes(merged.defaultTab)) merged.defaultTab = DEFAULT_SETTINGS.defaultTab;
     if (!VALID_VIEWS.includes(merged.defaultView)) merged.defaultView = DEFAULT_SETTINGS.defaultView;
-    if (typeof merged.defaultMember !== 'string') merged.defaultMember = 'all';
+    if (typeof merged.defaultMember !== 'string' || merged.defaultMember === 'משפחה') merged.defaultMember = 'all';
     return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };

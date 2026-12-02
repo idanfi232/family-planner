@@ -23,13 +23,19 @@ const extractInitialAssignees = (initialTask, members) => {
         .filter(Boolean)
     : [];
 
-  const knownNames = new Set([FAMILY_ASSIGNEE, ...(members || []).map((m) => m.name)]);
+  const memberNames = (members || []).map((m) => m.name);
+  const knownNames = new Set(memberNames);
   const selected = [];
   let customText = '';
   let hasOther = false;
 
   rawList.forEach((item) => {
-    if (knownNames.has(item)) {
+    if (item === FAMILY_ASSIGNEE) {
+      // אירוע ישן ששויך ל"משפחה": נחשב כאילו נבחרו כל בני המשפחה
+      memberNames.forEach((name) => {
+        if (!selected.includes(name)) selected.push(name);
+      });
+    } else if (knownNames.has(item)) {
       if (!selected.includes(item)) selected.push(item);
     } else {
       hasOther = true;
@@ -213,7 +219,15 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     onClose();
   };
 
-  const assigneeOptions = [FAMILY_ASSIGNEE, ...(members || []).map((m) => m.name)];
+  const assigneeOptions = (members || []).map((m) => m.name);
+  const allMembersSelected = assigneeOptions.length > 0 && assigneeOptions.every((n) => selectedAssignees.includes(n));
+  const toggleAllMembers = () => {
+    setSelectedAssignees((prev) =>
+      allMembersSelected
+        ? prev.filter((n) => !assigneeOptions.includes(n))
+        : [...prev, ...assigneeOptions.filter((n) => !prev.includes(n))]
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
@@ -440,6 +454,20 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             </div>
 
             <div className="mt-2 flex flex-wrap gap-2">
+              {assigneeOptions.length > 1 && (
+                <button
+                  type="button"
+                  onClick={toggleAllMembers}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all ${
+                    allMembersSelected
+                      ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  }`}
+                >
+                  {allMembersSelected && <Check className="h-3.5 w-3.5" />}
+                  <span>כולם</span>
+                </button>
+              )}
               {assigneeOptions.map((optionName) => {
                 const isSelected = selectedAssignees.includes(optionName);
                 return (
@@ -618,7 +646,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         </form>
 
         <div className="border-t bg-slate-50 px-6 py-4 rounded-b-2xl space-y-3">
-          {task.template_id && dateAction === 'move' && !isDuplicateMode && (
+          {task.template_id && task.type === 'routine' && dateAction === 'move' && !isDuplicateMode && (
             <div className="flex items-center justify-between rounded-xl bg-amber-50 p-2.5 border border-amber-200">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
                 <RefreshCw className="h-4 w-4 text-amber-700 shrink-0" />

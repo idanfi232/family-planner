@@ -1333,14 +1333,6 @@ export default function App() {
                       >
                         כולם
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedMemberFilter('משפחה')}
-                        className={`rounded-lg px-2 py-1 text-xs font-semibold whitespace-nowrap ${selectedMemberFilter === 'משפחה' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
-                      >
-                        <span className={`ms-1 inline-block h-2 w-2 rounded-full align-middle ${getPersonColor('משפחה', members).dot}`} />
-                        משפחה
-                      </button>
                       {members.map((member) => (
                         <button
                           key={member.id}
@@ -1425,6 +1417,7 @@ export default function App() {
                       onToggleComplete={handleToggleCompleteTask}
                       onRestoreCancelled={handleRestoreCancelled}
                       onHideCancelled={handleHideCancelled}
+                      showStatusLabels={settings.showStatusLabels}
                       showAssignees={settings.showWeekAssignees}
                       showTimes={settings.showWeekTimes}
                       isToday={day.dateStr === todayStr}
@@ -1533,6 +1526,7 @@ export default function App() {
                 onRestoreCancelled={handleRestoreCancelled}
                 onHideCancelled={handleHideCancelled}
                 hideHeader={true}
+                showStatusLabels={settings.showStatusLabels}
                 isToday={weekDays[selectedDayIndex].dateStr === todayStr}
               />
             </div>

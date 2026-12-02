@@ -101,7 +101,6 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
                 className={selectClass}
               >
                 <option value="all">כולם</option>
-                <option value="משפחה">משפחה</option>
                 {members.map((m) => (
                   <option key={m.id} value={m.name}>{m.name}</option>
                 ))}
@@ -110,6 +109,10 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
 
             <Row label="הצג שעה בכרטיס שבועי">
               <Toggle checked={settings.showWeekTimes} onChange={(v) => set('showWeekTimes', v)} label="הצג שעה" />
+            </Row>
+
+            <Row label="הצג סטטוס (פעיל / הבא)" hint="התווית על הכרטיס. הצבע של אירוע פעיל נשאר">
+              <Toggle checked={settings.showStatusLabels} onChange={(v) => set('showStatusLabels', v)} label="הצג סטטוס" />
             </Row>
 
             <Row label="הצג משתתפים בכרטיס שבועי">

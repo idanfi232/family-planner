@@ -4,6 +4,9 @@ import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
 import { getItemAssignees } from '../utils/assignees';
 import { getPersonColor } from '../utils/personColors';
+import { FAMILY_ASSIGNEE } from '../utils/assignees';
+
+const ALL_LABEL = 'כולם';
 
 const getColorNameFromClass = (colorClass = '') => {
   const match = colorClass.match(/bg-([a-z]+)-/);
@@ -37,6 +40,7 @@ export default function DayColumn({
   onToggleComplete,
   onRestoreCancelled,
   onHideCancelled,
+  showStatusLabels = true,
   showAssignees = true,
   showTimes = true,
   members = [],
@@ -59,6 +63,16 @@ export default function DayColumn({
   }, [isToday, setNowMinutes]);
 
   const conflicts = findConflicts(tasks);
+
+  // כשכל בני המשפחה משויכים (או אירוע ישן של "משפחה") מציגים תווית אחת "כולם" במקום רשימת שמות ארוכה
+  const getDisplayAssignees = (task) => {
+    const list = getItemAssignees(task);
+    const memberNames = members.map((m) => m.name);
+    const coversAll = memberNames.length > 1 && memberNames.every((n) => list.includes(n));
+    if (!coversAll && !list.includes(FAMILY_ASSIGNEE)) return list;
+    return [ALL_LABEL, ...list.filter((n) => n !== FAMILY_ASSIGNEE && !memberNames.includes(n))];
+  };
+  const getAssigneeColor = (name) => getPersonColor(name === ALL_LABEL ? FAMILY_ASSIGNEE : name, members);
 
   const sortedTasks = [...tasks].sort((a, b) => {
     if (!a.time && !b.time) return 0;
@@ -182,7 +196,7 @@ export default function DayColumn({
 
   const renderCompactCard = (task, liveStatus, borderClass, taskConflicts) => {
     const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
-    const assignees = showAssignees ? getItemAssignees(task) : [];
+    const assignees = showAssignees ? getDisplayAssignees(task) : [];
     return (
       <div
         key={task.id}
@@ -206,13 +220,13 @@ export default function DayColumn({
               {task.end_time ? `${task.time}-${task.end_time}` : task.time}
             </span>
           )}
-          {liveStatus && (
+          {liveStatus && showStatusLabels && (
             <span className={`rounded px-1 text-[10px] font-bold text-white ${liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
               {liveStatus === 'active' ? 'פעיל' : 'הבא'}
             </span>
           )}
           {assignees.map((name) => {
-            const color = getPersonColor(name, members);
+            const color = getAssigneeColor(name);
             return (
               <span key={name} className="inline-flex items-center gap-1 text-[13px] font-semibold text-slate-600">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${color.dot}`} />
@@ -268,7 +282,7 @@ export default function DayColumn({
             : `border-slate-200 bg-white ${borderClass}`
         }`}
       >
-        {liveStatus && (
+        {liveStatus && showStatusLabels && (
           <div
             className={`mb-1.5 inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold text-white ${
               liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'
@@ -326,8 +340,8 @@ export default function DayColumn({
             </span>
           )}
 
-          {getItemAssignees(task).map((name) => {
-            const color = getPersonColor(name, members);
+          {getDisplayAssignees(task).map((name) => {
+            const color = getAssigneeColor(name);
             return (
               <span
                 key={name}
