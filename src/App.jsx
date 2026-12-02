@@ -981,13 +981,13 @@ export default function App() {
       type="button"
       onClick={handleJumpToToday}
       disabled={disabled}
-      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2.5 text-xs font-bold transition-colors ${
+      className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 sm:px-2.5 text-xs font-bold transition-colors ${
         disabled
           ? 'cursor-default bg-slate-100 text-slate-400'
           : 'bg-blue-600 text-white shadow-xs hover:bg-blue-700 active:scale-95'
       }`}
     >
-      <CalendarCheck className="h-3.5 w-3.5" />
+      <CalendarCheck className="hidden sm:block h-3.5 w-3.5" />
       היום
     </button>
   );
@@ -999,7 +999,7 @@ export default function App() {
       title="טען את השגרה השבועית לשבוע הזה"
       className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 active:scale-95"
     >
-      <CopyPlus className="h-3.5 w-3.5" />
+      <CopyPlus className="hidden sm:block h-3.5 w-3.5" />
       טען שגרה
     </button>
   );
@@ -1032,14 +1032,14 @@ export default function App() {
                 type="button"
                 onClick={openWeekCalendarPicker}
                 title="לחץ לבחירת תאריך מלוח שנה"
-                className={`inline-flex min-w-0 items-center gap-1.5 rounded-xl border px-2 sm:px-3 py-1 text-sm sm:text-base font-extrabold shadow-xs transition-colors ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-2 sm:px-3 py-1 text-[13px] sm:text-base font-extrabold shadow-xs transition-colors ${
                   isCurrentWeek
                     ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
                     : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
                 }`}
               >
                 <CalendarIcon className={`hidden sm:block h-4 w-4 shrink-0 ${isCurrentWeek ? 'text-blue-100' : 'text-amber-600'}`} />
-                <span className="truncate whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
+                <span className="whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
               </button>
 
               <input
