@@ -36,6 +36,8 @@ export default function DayColumn({
   onToggleComplete,
   onRestoreCancelled,
   onHideCancelled,
+  showAssignees = true,
+  showTimes = true,
   members = [],
   hideHeader = false,
   isToday = false,
@@ -162,7 +164,7 @@ export default function DayColumn({
 
   const renderCompactCard = (task, liveStatus, borderClass, taskConflicts) => {
     const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
-    const assignees = getItemAssignees(task);
+    const assignees = showAssignees ? getItemAssignees(task) : [];
     return (
       <div
         key={task.id}
@@ -178,7 +180,7 @@ export default function DayColumn({
         }`}
       >
         <div className="flex items-baseline gap-1.5">
-          {task.time && (
+          {showTimes && task.time && (
             <span className="shrink-0 text-[11px] font-semibold text-slate-500" dir="ltr">
               {task.end_time ? `${task.time}-${task.end_time}` : task.time}
             </span>

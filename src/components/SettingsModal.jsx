@@ -1,0 +1,140 @@
+import React from 'react';
+import { X, RotateCcw } from 'lucide-react';
+import { DEFAULT_SETTINGS } from '../utils/settings';
+
+const TAB_OPTIONS = [
+  { id: 'schedule', name: 'לו"ז' },
+  { id: 'todos', name: 'משימות' },
+  { id: 'shopping', name: 'קניות ומלאי' },
+  { id: 'assets', name: 'פיננסי' },
+];
+
+const VIEW_OPTIONS = [
+  { id: 'day', name: 'יום' },
+  { id: 'week', name: 'שבוע' },
+  { id: 'month', name: 'חודש' },
+];
+
+const selectClass =
+  'rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:outline-none';
+
+function Row({ label, hint, children }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-2.5">
+      <div className="min-w-0">
+        <div className="text-sm font-bold text-slate-800">{label}</div>
+        {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Toggle({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 rounded-full transition-colors ${checked ? 'bg-blue-600' : 'bg-slate-300'}`}
+    >
+      <span
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${
+          checked ? 'right-0.5' : 'right-[1.375rem]'
+        }`}
+      />
+    </button>
+  );
+}
+
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [] }) {
+  if (!isOpen) return null;
+
+  const set = (key, value) => onChange({ ...settings, [key]: value });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <div className="flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b px-5 py-3.5">
+          <h3 className="text-lg font-bold text-slate-800">הגדרות</h3>
+          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="סגור">
+            <X className="h-6 w-6" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto px-5 py-3">
+          <p className="mb-1 text-[11px] text-slate-500">
+            ההגדרות נשמרות במכשיר הזה בלבד. לשונית, תצוגה וסינון פתיחה ייכנסו לתוקף בפתיחה הבאה של האפליקציה.
+          </p>
+
+          <div className="divide-y divide-slate-100">
+            <Row label="לשונית פתיחה" hint="איזו לשונית תיפתח ראשונה">
+              <select
+                value={settings.defaultTab}
+                onChange={(e) => set('defaultTab', e.target.value)}
+                className={selectClass}
+              >
+                {TAB_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+            </Row>
+
+            <Row label="תצוגת לו&quot;ז" hint="יום, שבוע או חודש">
+              <select
+                value={settings.defaultView}
+                onChange={(e) => set('defaultView', e.target.value)}
+                className={selectClass}
+              >
+                {VIEW_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+            </Row>
+
+            <Row label="סינון משתתף" hint="הלו&quot;ז ייפתח מסונן לפי משתתף">
+              <select
+                value={settings.defaultMember}
+                onChange={(e) => set('defaultMember', e.target.value)}
+                className={selectClass}
+              >
+                <option value="all">כולם</option>
+                <option value="משפחה">משפחה</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.name}>{m.name}</option>
+                ))}
+              </select>
+            </Row>
+
+            <Row label="הצג שעה בכרטיס שבועי">
+              <Toggle checked={settings.showWeekTimes} onChange={(v) => set('showWeekTimes', v)} label="הצג שעה" />
+            </Row>
+
+            <Row label="הצג משתתפים בכרטיס שבועי">
+              <Toggle checked={settings.showWeekAssignees} onChange={(v) => set('showWeekAssignees', v)} label="הצג משתתפים" />
+            </Row>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-t px-5 py-3">
+          <button
+            type="button"
+            onClick={() => onChange({ ...DEFAULT_SETTINGS })}
+            className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+          >
+            <RotateCcw className="h-4 w-4" /> איפוס
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            סגור
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

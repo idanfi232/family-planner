@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut, Settings } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
@@ -13,6 +13,8 @@ import TaskTrackerTab from './components/TaskTrackerTab';
 import ShoppingAndPantryTab from './components/ShoppingAndPantryTab';
 import PersonalAssetsTab from './components/PersonalAssetsTab';
 import MembersSettingsModal from './components/MembersSettingsModal';
+import SettingsModal from './components/SettingsModal';
+import { loadSettings, saveSettings } from './utils/settings';
 import QuickScheduleModal from './components/QuickScheduleModal';
 import Toast, { OfflineBanner } from './components/Toast';
 import NowNextStrip from './components/NowNextStrip';
@@ -135,7 +137,14 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState('schedule');
+  const [settings, setSettings] = useState(loadSettings);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const handleSettingsChange = (next) => {
+    setSettings(next);
+    saveSettings(next);
+  };
+
+  const [activeTab, setActiveTab] = useState(settings.defaultTab);
   const [currentWeekStart, setCurrentWeekStart] = useState(() => getSundayOfWeek(new Date()));
   const [currentMonthStr, setCurrentMonthStr] = useState(() => getFirstOfMonthStr(new Date()));
   const [templates, setTemplates] = useState([]);
@@ -173,11 +182,11 @@ export default function App() {
   }, []);
 
   // תצוגת שבוע כברירת מחדל בפתיחת הלו"ז
-  const [viewMode, setViewMode] = useState('week');
+  const [viewMode, setViewMode] = useState(settings.defaultView);
   const [selectedDayIndex, setSelectedDayIndex] = useState(() => new Date().getDay());
 
   const [showFilters, setShowFilters] = useState(false);
-  const [selectedMemberFilter, setSelectedMemberFilter] = useState('all');
+  const [selectedMemberFilter, setSelectedMemberFilter] = useState(settings.defaultMember);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1148,6 +1157,16 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                title="הגדרות"
+                aria-label="הגדרות"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-blue-700"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
                 onClick={handleSignOut}
                 title={`התנתק (${user?.email || ''})`}
                 className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700"
@@ -1392,6 +1411,8 @@ export default function App() {
                       onToggleComplete={handleToggleCompleteTask}
                       onRestoreCancelled={handleRestoreCancelled}
                       onHideCancelled={handleHideCancelled}
+                      showAssignees={settings.showWeekAssignees}
+                      showTimes={settings.showWeekTimes}
                       isToday={day.dateStr === todayStr}
                     />
                   </div>
@@ -1548,6 +1569,14 @@ export default function App() {
         members={members}
         onAddMember={handleAddMember}
         onDeleteMember={handleDeleteMember}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        settings={settings}
+        onChange={handleSettingsChange}
+        members={members}
       />
 
       <Toast toast={toast} onClose={dismissToast} />

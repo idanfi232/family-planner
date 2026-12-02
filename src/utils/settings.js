@@ -1,0 +1,36 @@
+// הגדרות אישיות של המכשיר (נשמרות ב-localStorage, לא ב-Firestore)
+const STORAGE_KEY = 'family-planner-settings';
+
+export const DEFAULT_SETTINGS = {
+  defaultTab: 'schedule', // 'schedule' | 'todos' | 'shopping' | 'assets'
+  defaultView: 'week', // 'day' | 'week' | 'month'
+  defaultMember: 'all', // 'all' | 'משפחה' | שם משתתף
+  showWeekAssignees: true,
+  showWeekTimes: true,
+};
+
+const VALID_TABS = ['schedule', 'todos', 'shopping', 'assets'];
+const VALID_VIEWS = ['day', 'week', 'month'];
+
+export function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw);
+    const merged = { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
+    if (!VALID_TABS.includes(merged.defaultTab)) merged.defaultTab = DEFAULT_SETTINGS.defaultTab;
+    if (!VALID_VIEWS.includes(merged.defaultView)) merged.defaultView = DEFAULT_SETTINGS.defaultView;
+    if (typeof merged.defaultMember !== 'string') merged.defaultMember = 'all';
+    return merged;
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // אחסון חסום (חלון פרטי וכד'): ההגדרות יחולו רק עד הרענון
+  }
+}
