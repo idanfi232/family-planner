@@ -24,7 +24,7 @@ const fromMin = (total) => {
   return `${pad(Math.floor(clamped / 60))}:${pad(clamped % 60)}`;
 };
 
-function TimeColumn({ label, value, onHour, onMinute, accentClass }) {
+function TimeColumn({ label, value, onHour, onMinute, accentClass, defaultHour = DEFAULT_HOUR }) {
   const hourRef = useRef(null);
   const minuteRef = useRef(null);
   const hour = value ? Number(value.split(':')[0]) : null;
@@ -34,7 +34,7 @@ function TimeColumn({ label, value, onHour, onMinute, accentClass }) {
   // מביאים את הערך הנבחר למרכז הרשימה
   useEffect(() => {
     [hourRef.current, minuteRef.current].forEach((container) => {
-      const selected = container?.querySelector('[data-selected="true"]');
+      const selected = container?.querySelector('[data-selected="true"], [data-default="true"]');
       if (container && selected) {
         container.scrollTop = selected.offsetTop - container.clientHeight / 2 + selected.clientHeight / 2;
       }
@@ -55,7 +55,7 @@ function TimeColumn({ label, value, onHour, onMinute, accentClass }) {
       <div className="flex gap-1.5" dir="ltr">
         <div ref={hourRef} className="relative h-44 flex-1 space-y-0.5 overflow-y-auto rounded-xl bg-slate-50 p-1">
           {HOURS.map((h) => (
-            <button key={h} type="button" data-selected={h === hour} onClick={() => onHour(h)} className={itemClass(h === hour)}>
+            <button key={h} type="button" data-selected={h === hour} data-default={!value && h === defaultHour} onClick={() => onHour(h)} className={itemClass(h === hour)}>
               {pad(h)}
             </button>
           ))}
@@ -119,7 +119,7 @@ function PickerPanel({ start, end, onConfirm, onClose }) {
 
         <div className="flex gap-3">
           <TimeColumn label="התחלה" value={s} onHour={(h) => changeStart(h, null)} onMinute={(m) => changeStart(null, m)} accentClass="bg-blue-600" />
-          <TimeColumn label="סיום" value={e} onHour={(h) => changeEnd(h, null)} onMinute={(m) => changeEnd(null, m)} accentClass="bg-indigo-600" />
+          <TimeColumn label="סיום" value={e} onHour={(h) => changeEnd(h, null)} onMinute={(m) => changeEnd(null, m)} accentClass="bg-indigo-600" defaultHour={startMin !== null ? Math.min(Math.floor(startMin / 60) + 1, 23) : DEFAULT_HOUR} />
         </div>
 
         <div className="mt-3">
@@ -170,7 +170,7 @@ function PickerPanel({ start, end, onConfirm, onClose }) {
   );
 }
 
-export default function TimeRangePicker({ start, end, onChange }) {
+export default function TimeRangePicker({ start, end, onChange, compact = false }) {
   const [open, setOpen] = useState(false);
   const label = start ? (end ? `${start} – ${end}` : start) : '';
 
@@ -179,7 +179,9 @@ export default function TimeRangePicker({ start, end, onChange }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 px-3 py-2.5 text-start text-slate-800 hover:border-blue-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+        className={`flex w-full items-center justify-between gap-2 border border-slate-300 text-start text-slate-800 hover:border-blue-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 ${
+          compact ? 'mt-0.5 rounded-lg px-2.5 py-1.5 text-xs' : 'mt-1 rounded-xl px-3 py-2.5'
+        }`}
       >
         <span className={`font-semibold ${label ? 'text-slate-800' : 'text-slate-400'}`} dir="ltr">
           {label || 'בחר שעת התחלה וסיום'}
