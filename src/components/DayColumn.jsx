@@ -197,46 +197,47 @@ export default function DayColumn({
             : `border-slate-200 bg-white ${borderClass}`
         }`}
       >
-        <div className="flex items-baseline gap-1.5">
+        {/* שורה 1: שעה, סטטוס, אחראי, ואייקונים (הערה/חפיפה/שכפול) */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {showTimes && task.time && (
-            <span className="shrink-0 text-[11px] font-semibold text-slate-500" dir="ltr">
+            <span className="shrink-0 text-[13px] font-bold text-slate-700" dir="ltr">
               {task.end_time ? `${task.time}-${task.end_time}` : task.time}
             </span>
           )}
-          <h4
-            className={`min-w-0 flex-1 text-[13px] font-bold leading-tight break-words ${
-              task.is_completed ? 'line-through text-slate-500' : 'text-slate-800'
-            }`}
-          >
-            {task.title}
-          </h4>
-          {hasNotes && <StickyNote className="h-3 w-3 shrink-0 self-center text-amber-600" />}
-          {taskConflicts.length > 0 && (
-            <AlertTriangle
-              className="h-3 w-3 shrink-0 self-center text-amber-600"
-              title={taskConflicts.map((c) => c.title).join(', ')}
-            />
+          {liveStatus && (
+            <span className={`rounded px-1 text-[10px] font-bold text-white ${liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
+              {liveStatus === 'active' ? 'פעיל' : 'הבא'}
+            </span>
           )}
-        </div>
-        {(assignees.length > 0 || liveStatus || onDuplicateTask) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600">
-            {liveStatus && (
-              <span className={`rounded px-1 text-[10px] font-bold text-white ${liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
-                {liveStatus === 'active' ? 'פעיל' : 'הבא'}
+          {assignees.map((name) => {
+            const color = getPersonColor(name, members);
+            return (
+              <span key={name} className="inline-flex items-center gap-1 text-[13px] font-semibold text-slate-600">
+                <span className={`h-2 w-2 shrink-0 rounded-full ${color.dot}`} />
+                {name}
               </span>
+            );
+          })}
+          <span className="ms-auto flex shrink-0 items-center gap-0.5">
+            {taskConflicts.length > 0 && (
+              <AlertTriangle
+                className="h-3.5 w-3.5 text-amber-600"
+                title={taskConflicts.map((c) => c.title).join(', ')}
+              />
             )}
-            {assignees.map((name) => {
-              const color = getPersonColor(name, members);
-              return (
-                <span key={name} className="inline-flex items-center gap-1 font-semibold">
-                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${color.dot}`} />
-                  {name}
-                </span>
-              );
-            })}
-            <span className="ms-auto">{renderDuplicateButton(task, 'h-3.5 w-3.5')}</span>
-          </div>
-        )}
+            {hasNotes && <StickyNote className="h-3.5 w-3.5 text-amber-600" title={`הערה: ${task.notes}`} />}
+            {renderDuplicateButton(task, 'h-3.5 w-3.5')}
+          </span>
+        </div>
+
+        {/* שורה 2: שם האירוע */}
+        <h4
+          className={`mt-0.5 text-[13px] font-bold leading-tight break-words ${
+            task.is_completed ? 'line-through text-slate-500' : 'text-slate-800'
+          }`}
+        >
+          {task.title}
+        </h4>
       </div>
     );
   };
