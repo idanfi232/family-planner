@@ -1032,9 +1032,13 @@ export default function App() {
                 type="button"
                 onClick={openWeekCalendarPicker}
                 title="לחץ לבחירת תאריך מלוח שנה"
-                className="inline-flex min-w-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-1.5 sm:px-2.5 py-1 text-xs font-bold text-slate-800 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                className={`inline-flex min-w-0 items-center gap-1.5 rounded-xl border px-2 sm:px-3 py-1 text-sm sm:text-base font-extrabold shadow-xs transition-colors ${
+                  isCurrentWeek
+                    ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
+                    : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                }`}
               >
-                <CalendarIcon className="hidden sm:block h-3.5 w-3.5 text-blue-600 shrink-0" />
+                <CalendarIcon className={`hidden sm:block h-4 w-4 shrink-0 ${isCurrentWeek ? 'text-blue-100' : 'text-amber-600'}`} />
                 <span className="truncate whitespace-nowrap">{formatShort(currentWeekStart)} - {formatShort(weekEndStr)}</span>
               </button>
 
