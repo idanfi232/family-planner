@@ -39,6 +39,8 @@ export default function ShoppingAndPantryTab() {
   const [newShoppingQty, setNewShoppingQty] = useState(1);
 
   const [newPantryName, setNewPantryName] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [showAllPantry, setShowAllPantry] = useState(false);
   const [newPantryQty, setNewPantryQty] = useState(1);
   const [pantryError, setPantryError] = useState('');
 
@@ -403,6 +405,12 @@ export default function ShoppingAndPantryTab() {
     return pantryItems.filter(item => item.name.toLowerCase().includes(pantryFilterQuery));
   }, [pantryItems, pantryFilterQuery]);
 
+  // בזמן חיפוש מציגים רק את ההתאמות הראשונות, כדי שהתוצאות ייכנסו במסך שנשאר מעל המקלדת
+  const PANTRY_SEARCH_LIMIT = 6;
+  const limitedPantryItems =
+    pantryFilterQuery && !showAllPantry ? filteredPantryItems.slice(0, PANTRY_SEARCH_LIMIT) : filteredPantryItems;
+  const hiddenPantryCount = filteredPantryItems.length - limitedPantryItems.length;
+
   const shoppingFilterQuery = newShoppingName.trim().toLowerCase();
   const filteredShoppingItems = useMemo(() => {
     if (!shoppingFilterQuery) return shoppingItems;
@@ -516,6 +524,9 @@ export default function ShoppingAndPantryTab() {
     );
   };
 
+  // בזמן הקלדה/חיפוש החלק העליון הדביק מצטמצם (בלי טאבים וכותרת) כדי שהתוצאות יישארו גלויות מעל המקלדת
+  const compactHeader = searchFocused || (subTab === 'pantry' ? Boolean(pantryFilterQuery) : Boolean(shoppingFilterQuery));
+
   return (
     <div
       onTouchStart={handleTouchStart}
@@ -531,6 +542,7 @@ export default function ShoppingAndPantryTab() {
       {/* כל החלק העליון שמעל רשימת המוצרים מקובע יחד בזמן גלילה */}
       <div className="sticky top-[88px] sm:top-[108px] z-20 space-y-3 bg-slate-50/95 pt-1 pb-3 backdrop-blur-md">
         {/* בורר טאבי משנה: מלאי (ברירת מחדל) / רשימת קניות */}
+        {!compactHeader && (
         <div className="flex items-center justify-center">
           <div className="inline-flex w-full sm:w-auto rounded-2xl border border-slate-200 bg-slate-100 p-1 shadow-2xs">
             <button
@@ -570,6 +582,7 @@ export default function ShoppingAndPantryTab() {
             </button>
           </div>
         </div>
+        )}
 
         {addedToast && (
           <div
@@ -620,7 +633,7 @@ export default function ShoppingAndPantryTab() {
 
         {subTab === 'pantry' ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
-            <div className="mb-3 flex items-center justify-between">
+            <div className={compactHeader ? 'hidden' : 'mb-3 flex items-center justify-between'}>
               <div className="flex items-center gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                   <Home className="h-5 w-5" />
@@ -642,9 +655,12 @@ export default function ShoppingAndPantryTab() {
                 <input
                   type="text"
                   list="product-catalog-list"
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
                   value={newPantryName}
                   onChange={(e) => {
                     setNewPantryName(e.target.value);
+                    setShowAllPantry(false);
                     if (pantryError) setPantryError('');
                   }}
                   placeholder="חפש במלאי או הוסף מוצר חדש..."
@@ -726,7 +742,7 @@ export default function ShoppingAndPantryTab() {
           </div>
         ) : (
           <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5 shadow-xs">
-            <div className="mb-3 flex items-center justify-between">
+            <div className={compactHeader ? 'hidden' : 'mb-3 flex items-center justify-between'}>
               <div className="flex items-center gap-2">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                   <ShoppingCart className="h-5 w-5" />
@@ -750,6 +766,8 @@ export default function ShoppingAndPantryTab() {
                 <input
                   type="text"
                   list="product-catalog-list"
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
                   value={newShoppingName}
                   onChange={(e) => setNewShoppingName(e.target.value)}
                   placeholder="חפש בקניות או הוסף מוצר..."
@@ -829,7 +847,7 @@ export default function ShoppingAndPantryTab() {
             </div>
           ) : (
             <ul className="space-y-2">
-              {filteredPantryItems.map(item => {
+              {limitedPantryItems.map(item => {
                 const qty = Math.max(0, Number(item.quantity) || 0);
                 const isOutOfStock = qty === 0;
                 const isLowStock = Boolean(item.lowStock) && !isOutOfStock;
@@ -949,6 +967,17 @@ export default function ShoppingAndPantryTab() {
                   </li>
                 );
               })}
+              {hiddenPantryCount > 0 && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPantry(true)}
+                    className="w-full rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    הצג עוד ({hiddenPantryCount})
+                  </button>
+                </li>
+              )}
             </ul>
           )}
         </section>
