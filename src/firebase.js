@@ -1,6 +1,12 @@
 import { initializeApp } from 'firebase/app';
 import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  initializeAuth,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+} from 'firebase/auth';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -24,6 +30,11 @@ try {
   firestore = getFirestore(app);
 }
 export const db = firestore;
-export const auth = getAuth(app);
+// בלי popupRedirectResolver באתחול: במובייל Firebase טוען אחרת iframe של גוגל בכל פתיחה (בערך שנייה).
+// ה-resolver מועבר רק בלחיצה על "התחבר" (signInWithPopup). ההתחברות השמורה נשארת כמו קודם.
+export const auth = initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+});
+export const popupResolver = browserPopupRedirectResolver;
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
