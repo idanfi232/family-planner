@@ -33,6 +33,26 @@ const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 
+// האימייל האחרון שהתחבר: מאפשר להציג את האפליקציה מיד בפתיחה, בלי לחכות לאימות המלא מול גוגל (שלוקח כשנייה).
+// זו רק הצגה מקומית של נתונים שכבר שמורים במכשיר; ההרשאה האמיתית נבדקת בשרת, ואם האימות נכשל חוזרים למסך ההתחברות.
+const LAST_USER_KEY = 'family-planner-last-user';
+const readLastUserEmail = () => {
+  try {
+    const email = localStorage.getItem(LAST_USER_KEY);
+    return email && AUTHORIZED_EMAILS.includes(email.trim().toLowerCase()) ? email : null;
+  } catch {
+    return null;
+  }
+};
+const writeLastUserEmail = (email) => {
+  try {
+    if (email) localStorage.setItem(LAST_USER_KEY, email);
+    else localStorage.removeItem(LAST_USER_KEY);
+  } catch {
+    // אחסון חסום: פשוט לא נשמר
+  }
+};
+
 const TELEGRAM_BOT_TOKEN = (import.meta.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
 const TELEGRAM_CHAT_ID = (import.meta.env.VITE_TELEGRAM_CHAT_ID || '').trim();
 
@@ -140,8 +160,9 @@ const sendTelegramNotification = async (task, actionType) => {
 };
 
 export default function App() {
-  const [user, setUser] = useState(null);
-  const [authChecking, setAuthChecking] = useState(true);
+  const [lastUserEmail] = useState(readLastUserEmail);
+  const [user, setUser] = useState(() => (lastUserEmail ? { email: lastUserEmail } : null));
+  const [authChecking, setAuthChecking] = useState(() => !lastUserEmail);
   const [authError, setAuthError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
 
@@ -327,6 +348,7 @@ export default function App() {
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       markTiming('auth_ready');
+      writeLastUserEmail(currentUser?.email || null);
       setUser(currentUser);
       setAuthChecking(false);
       if (currentUser && currentUser.email) {
