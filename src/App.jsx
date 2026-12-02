@@ -193,6 +193,7 @@ export default function App() {
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isQuickScheduleOpen, setIsQuickScheduleOpen] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [modalMode, setModalMode] = useState('edit'); // 'edit' | 'duplicate'
 
   const [headerHeight, setHeaderHeight] = useState(104);
   const headerRef = useRef(null);
@@ -640,6 +641,7 @@ export default function App() {
   };
 
   const handleOpenAddModal = (dayIndex, dateStr) => {
+    setModalMode('edit');
     const computedDay =
       dateStr ? parseLocalDateStr(dateStr).getDay() : (dayIndex ?? new Date().getDay());
     const newTask = createEmptyTask(computedDay);
@@ -648,7 +650,14 @@ export default function App() {
     setIsModalOpen(true);
   };
 
+  const handleOpenDuplicateModal = (task) => {
+    setModalMode('duplicate');
+    setEditingTask({ ...task });
+    setIsModalOpen(true);
+  };
+
   const handleOpenEditModal = (task) => {
+    setModalMode('edit');
     setEditingTask({ ...task });
     setIsModalOpen(true);
   };
@@ -674,7 +683,7 @@ export default function App() {
 
       if (isNew) {
         futureAdded = await handleNewTask(cleanTask);
-      } else if (_dateAction === 'duplicate' && _previousDate && cleanTask.date && cleanTask.date !== _previousDate) {
+      } else if (_dateAction === 'duplicate' && _previousDate && cleanTask.date) {
         await handleDateDuplicateTask(cleanTask, _previousDate);
       } else {
         // Default: edit existing task (template scope or instance edit)
@@ -1408,6 +1417,7 @@ export default function App() {
                       members={members}
                       onAddTask={() => handleOpenAddModal(day.id, day.dateStr)}
                       onEditTask={handleOpenEditModal}
+                      onDuplicateTask={handleOpenDuplicateModal}
                       onToggleComplete={handleToggleCompleteTask}
                       onRestoreCancelled={handleRestoreCancelled}
                       onHideCancelled={handleHideCancelled}
@@ -1514,6 +1524,7 @@ export default function App() {
                 members={members}
                 onAddTask={() => handleOpenAddModal(weekDays[selectedDayIndex].id, weekDays[selectedDayIndex].dateStr)}
                 onEditTask={handleOpenEditModal}
+                onDuplicateTask={handleOpenDuplicateModal}
                 onToggleComplete={handleToggleCompleteTask}
                 onRestoreCancelled={handleRestoreCancelled}
                 onHideCancelled={handleHideCancelled}
@@ -1560,6 +1571,7 @@ export default function App() {
           initialTask={editingTask}
           members={members}
           events={events}
+          mode={modalMode}
         />
       )}
 

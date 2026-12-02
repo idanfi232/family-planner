@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Ban, RotateCcw, EyeOff } from 'lucide-react';
+import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Copy, Ban, RotateCcw, EyeOff } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
 import { getItemAssignees } from '../utils/assignees';
@@ -33,6 +33,7 @@ export default function DayColumn({
   tasks,
   onAddTask,
   onEditTask,
+  onDuplicateTask,
   onToggleComplete,
   onRestoreCancelled,
   onHideCancelled,
@@ -159,6 +160,23 @@ export default function DayColumn({
     </div>
   );
 
+  // כפתור שכפול קטן על הכרטיס: פותח חלון שכפול (בלי מחיקה) לבחירת תאריך חדש
+  const renderDuplicateButton = (task, iconClass) =>
+    onDuplicateTask ? (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDuplicateTask(task);
+        }}
+        title="שכפל לתאריך אחר"
+        aria-label="שכפל לתאריך אחר"
+        className="shrink-0 self-center rounded-md p-1 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+      >
+        <Copy className={iconClass} />
+      </button>
+    ) : null;
+
   // תצוגת שבוע (עם כותרת): כרטיס קומפקטי בלי קטגוריה ובלי סימון "בוצע"
   const compact = !hideHeader;
 
@@ -193,6 +211,7 @@ export default function DayColumn({
             {task.title}
           </h4>
           {hasNotes && <StickyNote className="h-3 w-3 shrink-0 self-center text-amber-600" />}
+          {renderDuplicateButton(task, 'h-3.5 w-3.5')}
           {taskConflicts.length > 0 && (
             <AlertTriangle
               className="h-3 w-3 shrink-0 self-center text-amber-600"
@@ -290,6 +309,7 @@ export default function DayColumn({
                 <StickyNote className="h-3.5 w-3.5" />
               </span>
             )}
+            {renderDuplicateButton(task, 'h-4 w-4')}
             <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${cat.color}`}>
               {cat.name}
             </span>

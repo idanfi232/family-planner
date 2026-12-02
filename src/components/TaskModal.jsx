@@ -40,7 +40,8 @@ const extractInitialAssignees = (initialTask, members) => {
   return { selected, hasOther, customText };
 };
 
-export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members, events = [] }) {
+export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members, events = [], mode = 'edit' }) {
+  const isDuplicateMode = mode === 'duplicate';
   const [task, setTask] = useState(() => {
     const { affected_members: _ignored, ...rest } = initialTask || {};
     return {
@@ -77,13 +78,18 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       schedule_lessons: Array.isArray(restTask?.schedule_lessons) ? restTask.schedule_lessons : [],
     });
     setUpdateAllFuture(false);
-    setDateAction('move');
+    setDateAction(isDuplicateMode ? 'duplicate' : 'move');
+
+    // שכפול מתחיל כעותק חד-פעמי באותו תאריך; אפשר לשנות תאריך או לסמן "כל השבועות הבאים" (שגרה)
+    if (isDuplicateMode) {
+      setTask((prev) => ({ ...prev, type: 'one-off' }));
+    }
 
     const extracted = extractInitialAssignees(restTask, membersRef.current);
     setSelectedAssignees(extracted.selected);
     setIncludeOtherAssignee(extracted.hasOther);
     setCustomAssigneeText(extracted.customText);
-  }, [initialTask, isOpen]);
+  }, [initialTask, isOpen, isDuplicateMode]);
 
   if (!isOpen) return null;
 
@@ -91,6 +97,13 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const originalDate = initialTask?.date || '';
   // Only track date change for existing events; for new events, use 'move' as default action
   const hasDateChanged = isExistingEvent && Boolean(task.date) && task.date !== originalDate;
+
+  // שכפול כשגרה עם אותה כותרת ושעה כמו המקור: יצירת השגרה בשבועות הבאים תדלג עליו כאירוע זהה
+  const duplicateNeedsChange =
+    isDuplicateMode &&
+    task.type === 'routine' &&
+    (task.title || '').trim() === (initialTask?.title || '').trim() &&
+    (task.time || '') === (initialTask?.time || '');
 
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
 
@@ -192,7 +205,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         assignee: finalAssigneeSummary,
         assignees: finalAssigneesList,
         schedule_lessons: cleanedLessons,
-        _dateAction: hasDateChanged ? dateAction : 'move',
+        _dateAction: isDuplicateMode ? 'duplicate' : hasDateChanged ? dateAction : 'move',
         _previousDate: originalDate,
       },
       editScope
@@ -207,7 +220,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl transition-all">
         <div className="flex items-center justify-between border-b px-6 py-4">
           <h3 className="text-xl font-bold text-slate-800">
-            {isExistingEvent ? 'עריכת אירוע' : 'הוספת אירוע חדש'}
+            {isDuplicateMode ? 'שכפול אירוע' : isExistingEvent ? 'עריכת אירוע' : 'הוספת אירוע חדש'}
           </h3>
           <button
             type="button"
@@ -303,7 +316,33 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             )}
           </div>
 
-          {hasDateChanged && (
+          {isDuplicateMode && (
+            <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/80 p-3 text-xs font-bold text-indigo-900">
+              <div>
+                האירוע המקורי ב-{originalDate.split('-').reverse().join('/')} יישאר כמו שהוא. אפשר לבחור תאריך אחר או להשאיר את אותו תאריך (ולשנות שעה/משתתפים).
+              </div>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg bg-white/70 p-2 text-indigo-900">
+                <span className="flex items-center gap-1.5">
+                  <RefreshCw className="h-4 w-4 shrink-0 text-indigo-600" />
+                  שכפל לכל השבועות הבאים (שגרה שבועית)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={task.type === 'routine'}
+                  onChange={(e) => setTask({ ...task, type: e.target.checked ? 'routine' : 'one-off' })}
+                  className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                />
+              </label>
+              {duplicateNeedsChange && (
+                <div className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-2 text-amber-800">
+                  <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+                  <span>כדי לשכפל כשגרה באותו יום, שנה את הכותרת או השעה, אחרת השבועות הבאים ידולגו כאירוע כפול.</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {hasDateChanged && !isDuplicateMode && (
             <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-3 space-y-2">
               <div className="text-xs font-bold text-blue-950">
                 שינית את התאריך מ-{originalDate.split('-').reverse().join('/')} ל-{task.date.split('-').reverse().join('/')}. מה תרצה לעשות?
@@ -579,7 +618,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         </form>
 
         <div className="border-t bg-slate-50 px-6 py-4 rounded-b-2xl space-y-3">
-          {task.template_id && dateAction === 'move' && (
+          {task.template_id && dateAction === 'move' && !isDuplicateMode && (
             <div className="flex items-center justify-between rounded-xl bg-amber-50 p-2.5 border border-amber-200">
               <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
                 <RefreshCw className="h-4 w-4 text-amber-700 shrink-0" />
@@ -595,7 +634,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           )}
 
           <div className="flex items-center justify-between">
-            {task.id && onDelete ? (
+            {task.id && onDelete && !isDuplicateMode ? (
               <button
                 type="button"
                 onClick={() => {
@@ -622,9 +661,11 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               <button
                 type="submit"
                 form="task-form"
-                className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-lg shadow-blue-200 hover:bg-blue-700"
+                disabled={duplicateNeedsChange}
+                title={duplicateNeedsChange ? 'שנה כותרת או שעה כדי לשכפל כשגרה' : undefined}
+                className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-lg shadow-blue-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {hasDateChanged && dateAction === 'duplicate' ? 'שכפל אירוע' : 'שמור אירוע'}
+                {isDuplicateMode || (hasDateChanged && dateAction === 'duplicate') ? 'שכפל אירוע' : 'שמור אירוע'}
               </button>
             </div>
           </div>
