@@ -211,7 +211,6 @@ export default function DayColumn({
             {task.title}
           </h4>
           {hasNotes && <StickyNote className="h-3 w-3 shrink-0 self-center text-amber-600" />}
-          {renderDuplicateButton(task, 'h-3.5 w-3.5')}
           {taskConflicts.length > 0 && (
             <AlertTriangle
               className="h-3 w-3 shrink-0 self-center text-amber-600"
@@ -219,7 +218,7 @@ export default function DayColumn({
             />
           )}
         </div>
-        {(assignees.length > 0 || liveStatus) && (
+        {(assignees.length > 0 || liveStatus || onDuplicateTask) && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600">
             {liveStatus && (
               <span className={`rounded px-1 text-[10px] font-bold text-white ${liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
@@ -235,6 +234,7 @@ export default function DayColumn({
                 </span>
               );
             })}
+            <span className="ms-auto">{renderDuplicateButton(task, 'h-3.5 w-3.5')}</span>
           </div>
         )}
       </div>
@@ -309,7 +309,6 @@ export default function DayColumn({
                 <StickyNote className="h-3.5 w-3.5" />
               </span>
             )}
-            {renderDuplicateButton(task, 'h-4 w-4')}
             <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${cat.color}`}>
               {cat.name}
             </span>
@@ -343,6 +342,8 @@ export default function DayColumn({
               {task.affected_members.join(', ')}
             </span>
           )}
+
+          <span className="ms-auto">{renderDuplicateButton(task, 'h-4 w-4')}</span>
         </div>
 
         {taskConflicts.length > 0 && (
