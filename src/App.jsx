@@ -12,6 +12,9 @@ import TaskModal from './components/TaskModal';
 import MembersSettingsModal from './components/MembersSettingsModal';
 import SettingsModal from './components/SettingsModal';
 import { loadSettings, saveSettings } from './utils/settings';
+import { markTiming, getTimings } from './utils/loadTiming';
+
+markTiming('code_ready');
 // לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
 const loadTaskTracker = () => import('./components/TaskTrackerTab');
 const loadShopping = () => import('./components/ShoppingAndPantryTab');
@@ -174,16 +177,17 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => setToast(null), ms);
   }, []);
 
-  // אחרי שהמסך הראשון הוצג, מורידים ברקע את שאר הלשוניות כדי שמעבר ביניהן יהיה מיידי
+  // רק אחרי שנתוני הלו"ז הגיעו, מורידים ברקע את שאר הלשוניות (כדי שלא יתחרו על רוחב הפס)
   useEffect(() => {
+    if (isLoading) return undefined;
     const timer = setTimeout(() => {
       loadTaskTracker();
       loadShopping();
       loadAssets();
       loadQuickSchedule();
-    }, 2500);
+    }, 1500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isLoading]);
 
   useEffect(() => {
     const goOnline = () => setIsOnline(true);
@@ -322,6 +326,7 @@ export default function App() {
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      markTiming('auth_ready');
       setUser(currentUser);
       setAuthChecking(false);
       if (currentUser && currentUser.email) {
@@ -436,6 +441,7 @@ export default function App() {
     const unsubEvents = onSnapshot(
       collection(db, 'events'),
       (snapshot) => {
+        markTiming(snapshot.metadata.fromCache ? 'data_from_device' : 'data_from_server');
         setEvents(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
         if (!loadedEvents) {
           loadedEvents = true;
@@ -1609,6 +1615,7 @@ export default function App() {
         settings={settings}
         onChange={handleSettingsChange}
         members={members}
+        timings={isSettingsOpen ? getTimings() : null}
       />
 
       <Toast toast={toast} onClose={dismissToast} />

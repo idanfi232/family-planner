@@ -49,7 +49,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [] }) {
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], timings = null }) {
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });
@@ -120,6 +120,16 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
             </Row>
           </div>
         </div>
+
+        {timings && (
+          <div className="border-t bg-slate-50 px-5 py-2 text-[11px] leading-relaxed text-slate-500">
+            <div className="font-bold text-slate-600">זמני טעינה (מילישניות מפתיחת הדף)</div>
+            <div>
+              קוד נטען: {timings.code_ready ?? '—'} · התחברות: {timings.auth_ready ?? '—'} · נתונים מהמכשיר:{' '}
+              {timings.data_from_device ?? '—'} · נתונים מהשרת: {timings.data_from_server ?? '—'}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-between border-t px-5 py-3">
           <button
