@@ -187,7 +187,7 @@ export default function DayColumn({
       <div
         key={task.id}
         onClick={() => onEditTask(task)}
-        className={`cursor-pointer rounded-lg border px-2 py-1 transition-all hover:shadow-md ${
+        className={`cursor-pointer overflow-hidden rounded-lg border transition-all hover:shadow-md ${
           task.is_completed
             ? 'border-emerald-200 bg-emerald-50/60 opacity-75'
             : liveStatus === 'active'
@@ -198,9 +198,19 @@ export default function DayColumn({
         }`}
       >
         {/* שורה 1: שעה, סטטוס, אחראי, ואייקונים (הערה/חפיפה/שכפול) */}
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <div
+          className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b px-2 py-1 ${
+            task.is_completed
+              ? 'border-emerald-200/70 bg-emerald-100/50'
+              : liveStatus === 'active'
+              ? 'border-emerald-200 bg-emerald-100/70'
+              : liveStatus === 'next'
+              ? 'border-blue-200 bg-blue-100/60'
+              : 'border-slate-200/80 bg-slate-100/80'
+          }`}
+        >
           {showTimes && task.time && (
-            <span className="shrink-0 text-[13px] font-bold text-slate-700" dir="ltr">
+            <span className="shrink-0 text-[14px] font-bold text-slate-700" dir="ltr">
               {task.end_time ? `${task.time}-${task.end_time}` : task.time}
             </span>
           )}
@@ -212,7 +222,7 @@ export default function DayColumn({
           {assignees.map((name) => {
             const color = getPersonColor(name, members);
             return (
-              <span key={name} className="inline-flex items-center gap-1 text-[13px] font-semibold text-slate-600">
+              <span key={name} className="inline-flex items-center gap-1 text-[14px] font-semibold text-slate-600">
                 <span className={`h-2 w-2 shrink-0 rounded-full ${color.dot}`} />
                 {name}
               </span>
@@ -232,8 +242,8 @@ export default function DayColumn({
 
         {/* שורה 2: שם האירוע */}
         <h4
-          className={`mt-0.5 text-[13px] font-bold leading-tight break-words ${
-            task.is_completed ? 'line-through text-slate-500' : 'text-slate-800'
+          className={`px-2 py-1.5 text-[15px] font-extrabold leading-tight break-words ${
+            task.is_completed ? 'line-through text-slate-500' : 'text-slate-900'
           }`}
         >
           {task.title}
