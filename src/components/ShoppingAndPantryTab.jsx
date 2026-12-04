@@ -1021,16 +1021,6 @@ export default function ShoppingAndPantryTab() {
                           </button>
                         </div>
                         )}
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePantryItem(item.id)}
-                          title="מחק מוצר מהמלאי"
-                          aria-label="מחק מוצר מהמלאי"
-                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
                       </div>
                     </div>
 
@@ -1053,6 +1043,17 @@ export default function ShoppingAndPantryTab() {
                             יש / אין
                           </button>
                         </div>
+                      </div>
+                    )}
+                    {isExpanded && (
+                      <div className="mt-2 flex justify-end border-t border-slate-100 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePantryItem(item.id)}
+                          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> מחק מהמלאי
+                        </button>
                       </div>
                     )}
                     {isExpanded && renderCategoryEditor('pantry_items', item, itemKey, 'emerald')}
