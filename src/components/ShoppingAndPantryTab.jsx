@@ -19,6 +19,9 @@ const DEFAULT_CATEGORIES = [
   GENERAL_CATEGORY,
 ];
 
+// פירות וירקות נספרים בדרך כלל לא ביחידות: ברירת המחדל שלהם במלאי היא סימון יש / אין
+const PRODUCE_CATEGORY = 'ירקות ופירות';
+
 const normalizeItemName = (name = '') => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
 const normalizeCategoryName = (cat = '') => {
@@ -26,6 +29,10 @@ const normalizeCategoryName = (cat = '') => {
   if (!clean || clean === 'כללי / אחר') return GENERAL_CATEGORY;
   return clean;
 };
+
+// האם הפריט במלאי מנוהל כ"יש / אין" (ולא ככמות). אם נבחר מצב ידני - הוא קובע, אחרת לפי הקטגוריה
+const isFlagItem = (item) =>
+  item.track_mode ? item.track_mode === 'flag' : normalizeCategoryName(item.category) === PRODUCE_CATEGORY;
 
 export default function ShoppingAndPantryTab() {
   const [subTab, setSubTab] = useState('pantry'); // 'pantry' (ברירת מחדל) | 'shopping'
@@ -312,13 +319,15 @@ export default function ShoppingAndPantryTab() {
     const resolvedCat = resolveCategoryForName(name);
     await saveToCatalog(name, resolvedCat);
 
+    const isFlag = normalizeCategoryName(resolvedCat) === PRODUCE_CATEGORY;
     const id = `pantry_${Date.now()}`;
     await setDoc(doc(db, 'pantry_items', id), {
       id,
       name,
-      quantity: qty,
+      quantity: isFlag ? 1 : qty,
       category: resolvedCat,
-      lowStock: false
+      lowStock: false,
+      track_mode: isFlag ? 'flag' : 'count',
     });
 
     setNewPantryName('');
@@ -346,6 +355,23 @@ export default function ShoppingAndPantryTab() {
     });
   };
 
+  // פריט יש / אין: "יש" = 1, "אין" = 0
+  const handleSetPantryFlag = async (item, hasItem) => {
+    await updateDoc(doc(db, 'pantry_items', item.id), { quantity: hasItem ? 1 : 0 });
+    if (!hasItem) {
+      setRestockPrompt({ name: item.name, category: item.category, isOutOfStock: true });
+    }
+  };
+
+  // מעבר בין מעקב בכמות למעקב יש / אין
+  const handleSetTrackMode = async (item, mode) => {
+    const qty = Math.max(0, Number(item.quantity) || 0);
+    await updateDoc(doc(db, 'pantry_items', item.id), {
+      track_mode: mode,
+      quantity: mode === 'flag' ? (qty > 0 ? 1 : 0) : qty,
+    });
+  };
+
   const handleDeletePantryItem = async (id) => {
     await deleteDoc(doc(db, 'pantry_items', id));
   };
@@ -365,18 +391,21 @@ export default function ShoppingAndPantryTab() {
 
     if (existingPantry) {
       await updateDoc(doc(db, 'pantry_items', existingPantry.id), {
-        quantity: (Number(existingPantry.quantity) || 0) + boughtQty,
+        // פריט יש / אין: קנייה פשוט הופכת אותו ל"יש"
+        quantity: isFlagItem(existingPantry) ? 1 : (Number(existingPantry.quantity) || 0) + boughtQty,
         category: itemCategory !== GENERAL_CATEGORY ? itemCategory : normalizeCategoryName(existingPantry.category),
         lowStock: false
       });
     } else {
       const id = `pantry_${Date.now()}`;
+      const isFlag = itemCategory === PRODUCE_CATEGORY;
       await setDoc(doc(db, 'pantry_items', id), {
         id,
         name: shopItem.name,
-        quantity: boughtQty,
+        quantity: isFlag ? 1 : boughtQty,
         category: itemCategory,
-        lowStock: false
+        lowStock: false,
+        track_mode: isFlag ? 'flag' : 'count',
       });
     }
 
@@ -849,8 +878,9 @@ export default function ShoppingAndPantryTab() {
             <ul className="space-y-2">
               {limitedPantryItems.map(item => {
                 const qty = Math.max(0, Number(item.quantity) || 0);
+                const isFlag = isFlagItem(item);
                 const isOutOfStock = qty === 0;
-                const isLowStock = Boolean(item.lowStock) && !isOutOfStock;
+                const isLowStock = !isFlag && Boolean(item.lowStock) && !isOutOfStock;
                 const itemKey = `pantry_${item.id}`;
                 const isExpanded = expandedItemKey === itemKey;
 
@@ -904,6 +934,7 @@ export default function ShoppingAndPantryTab() {
                           <ShoppingCart className="h-3.5 w-3.5" />
                         </button>
 
+                        {!isFlag && (
                         <button
                           type="button"
                           onClick={() => handleToggleLowStock(item)}
@@ -917,7 +948,32 @@ export default function ShoppingAndPantryTab() {
                         >
                           <AlertTriangle className="h-3.5 w-3.5" />
                         </button>
+                        )}
 
+                        {isFlag ? (
+                          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="יש / אין">
+                            <button
+                              type="button"
+                              onClick={() => handleSetPantryFlag(item, true)}
+                              aria-pressed={!isOutOfStock}
+                              className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+                                !isOutOfStock ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500 hover:bg-white'
+                              }`}
+                            >
+                              יש
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSetPantryFlag(item, false)}
+                              aria-pressed={isOutOfStock}
+                              className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
+                                isOutOfStock ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500 hover:bg-white'
+                              }`}
+                            >
+                              אין
+                            </button>
+                          </div>
+                        ) : (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -950,6 +1006,7 @@ export default function ShoppingAndPantryTab() {
                             <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
+                        )}
 
                         <button
                           type="button"
@@ -963,6 +1020,27 @@ export default function ShoppingAndPantryTab() {
                       </div>
                     </div>
 
+                    {isExpanded && (
+                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                        <span className="text-[11px] font-semibold text-slate-500">סוג מעקב במלאי</span>
+                        <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSetTrackMode(item, 'count')}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${!isFlag ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-white'}`}
+                          >
+                            כמות
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSetTrackMode(item, 'flag')}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-bold ${isFlag ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-white'}`}
+                          >
+                            יש / אין
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     {isExpanded && renderCategoryEditor('pantry_items', item, itemKey, 'emerald')}
                   </li>
                 );

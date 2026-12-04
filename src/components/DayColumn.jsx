@@ -24,6 +24,9 @@ const BORDER_BY_COLOR = {
   slate: 'border-r-4 border-r-slate-500',
 };
 
+// משך ברירת מחדל לאירוע בלי שעת סיום, עד שנחשב כאילו הסתיים
+const DEFAULT_DURATION_MINUTES = 60;
+
 const timeToMinutes = (timeStr) => {
   if (!timeStr) return null;
   const [h, m] = timeStr.split(':').map(Number);
@@ -99,9 +102,17 @@ export default function DayColumn({
     sortedTasks.forEach((task) => {
       const startMin = timeToMinutes(task.time);
       const endMin = timeToMinutes(task.end_time);
-      const effectiveEndMin = endMin !== null ? endMin : startMin;
+      // אירוע נחשב "הסתיים" רק אחרי שעת הסיום שלו. בלי שעת סיום: שעה מההתחלה. אירוע שחוצה חצות נשאר עד סוף היום
+      let effectiveEndMin = null;
+      if (endMin !== null && startMin !== null) {
+        effectiveEndMin = endMin > startMin ? endMin : 24 * 60;
+      } else if (endMin !== null) {
+        effectiveEndMin = endMin;
+      } else if (startMin !== null) {
+        effectiveEndMin = startMin + DEFAULT_DURATION_MINUTES;
+      }
 
-      if (effectiveEndMin !== null && effectiveEndMin < nowMinutes) {
+      if (effectiveEndMin !== null && effectiveEndMin <= nowMinutes) {
         pastTasks.push(task);
       } else {
         upcomingTasks.push(task);

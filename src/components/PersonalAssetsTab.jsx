@@ -454,7 +454,9 @@ export default function PersonalAssetsTab({ members = [] }) {
                 <button type="button" onClick={() => setCurrent('all')} className={chipClass(current === 'all')}>
                   הכל ({total})
                 </button>
-                {options.map((opt) => {
+                {options
+                  .filter((opt) => opt.count > 0 || opt.id === current)
+                  .map((opt) => {
                   const Icon = opt.icon;
                   return (
                     <button
@@ -582,9 +584,9 @@ export default function PersonalAssetsTab({ members = [] }) {
                   key={item.id}
                   type="button"
                   onClick={() => setViewingAsset(item)}
-                  className="grid w-full grid-cols-[minmax(6rem,2.2fr)_3.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_5rem_5rem_7rem_7rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                  className="grid w-full grid-cols-[minmax(0,3.4fr)_3.25rem_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_5rem_5rem_7rem_7rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-right hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
                 >
-                  <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  <span className="line-clamp-2 break-words text-sm font-bold leading-tight text-slate-900">{item.title}</span>
                   <span className="truncate text-left text-xs font-extrabold text-slate-900">
                     {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
                   </span>
@@ -624,7 +626,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                   <CatIcon className="h-3.5 w-3.5" />
                 </span>
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  <span className="line-clamp-2 break-words text-sm font-bold leading-tight text-slate-900">{item.title}</span>
                   {isAlertDate && (
                     <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" title="חידוש בקרוב" />
                   )}

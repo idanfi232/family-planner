@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, CheckCircle2, Circle, Calendar, User, FileText, Trash2, X, Search } from 'lucide-react';
+import { Plus, CheckCircle2, Circle, Calendar, User, FileText, Trash2, X, Search, StickyNote } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { createEmptyTodo } from '../types/models';
 import { getTodayStr, parseLocalDateStr } from '../utils/dates';
+import NotesField from './NotesField';
+import NoteViewer from './NoteViewer';
 
 // כמה ימים לפני תאריך הסיום המשימה מסומנת בצהוב
 const DUE_SOON_DAYS = 3;
@@ -33,6 +35,7 @@ export default function TaskTrackerTab({ members }) {
   const [todos, setTodos] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [viewedNote, setViewedNote] = useState(null);
   const [currentTodo, setCurrentTodo] = useState(createEmptyTodo());
   const [assigneeMode, setAssigneeMode] = useState('');
   const [customAssigneeText, setCustomAssigneeText] = useState('');
@@ -228,14 +231,27 @@ export default function TaskTrackerTab({ members }) {
                   </button>
 
                   <span
-                    className={`max-w-[45%] shrink-0 truncate text-[13px] font-bold ${
+                    className={`min-w-0 flex-1 line-clamp-2 break-words text-[13px] font-bold leading-tight ${
                       isCompleted ? 'line-through text-slate-400' : 'text-slate-800'
                     }`}
                   >
                     {todo.title}
                   </span>
 
-                  <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{todo.description}</span>
+                  {todo.description && todo.description.trim() && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setViewedNote({ title: todo.title, notes: todo.description });
+                      }}
+                      title="הצג הערה"
+                      aria-label="הצג הערה"
+                      className="shrink-0 rounded-md p-1 text-amber-600 hover:bg-amber-50"
+                    >
+                      <StickyNote className="h-3.5 w-3.5" />
+                    </button>
+                  )}
 
                   {todo.end_date && (
                     <span
@@ -360,12 +376,11 @@ export default function TaskTrackerTab({ members }) {
 
               <div>
                 <label className="block text-sm font-medium text-slate-700">פרטים והערות</label>
-                <textarea 
-                  rows="3"
+                <NotesField
+                  title="פרטים והערות"
                   placeholder="פרטים נוספים..."
                   value={currentTodo.description || ''}
-                  onChange={(e) => setCurrentTodo({ ...currentTodo, description: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  onChange={(val) => setCurrentTodo((prev) => ({ ...prev, description: val }))}
                 />
               </div>
 
@@ -417,6 +432,8 @@ export default function TaskTrackerTab({ members }) {
           </div>
         </div>
       )}
+
+      {viewedNote && <NoteViewer title={viewedNote.title} notes={viewedNote.notes} onClose={() => setViewedNote(null)} />}
     </div>
   );
 }
