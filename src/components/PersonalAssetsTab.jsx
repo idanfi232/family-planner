@@ -584,14 +584,12 @@ export default function PersonalAssetsTab({ members = [] }) {
                   key={item.id}
                   type="button"
                   onClick={() => setViewingAsset(item)}
-                  className="grid w-full grid-cols-[minmax(0,13fr)_minmax(0,2fr)_minmax(0,2.4fr)_minmax(0,2.4fr)] sm:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-start hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                  className="grid w-full grid-cols-[minmax(0,10rem)_2.4rem_3.4rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_8rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-start hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
                 >
-                  {/* עמודה 1 (כ-65%): שם + יתרה בקצה שלה */}
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{item.title}</span>
-                    <span className="w-14 shrink-0 truncate text-start text-xs font-extrabold text-slate-900">
-                      {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
-                    </span>
+                  {/* שם: מקום לכ-22 אותיות, אחראי: 5, חברה: 7-8, והשאר למסלול ההשקעה. היתרה מוצגת בשורה רק במסך רחב */}
+                  <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
+                  <span className="hidden truncate text-start text-xs font-extrabold text-slate-900 sm:block">
+                    {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
                   </span>
                   <span className="truncate text-start text-[11px] text-slate-500" title="אחראי">
                     {item.owner || UNASSIGNED_LABEL}
