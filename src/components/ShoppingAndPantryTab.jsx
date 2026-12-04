@@ -252,6 +252,13 @@ export default function ShoppingAndPantryTab() {
     setExpandedItemKey(prev => (prev === itemKey ? null : itemKey));
   };
 
+  // האם הפריט מנוהל כ"יש / אין": לפי הפריט במלאי אם קיים, אחרת לפי הקטגוריה. פריט כזה נקנה בלי כמות
+  const isFlagByName = (name, category) => {
+    const pantry = pantryItems.find((p) => normalizeItemName(p.name) === normalizeItemName(name));
+    if (pantry) return isFlagItem(pantry);
+    return normalizeCategoryName(category) === PRODUCE_CATEGORY;
+  };
+
   const handleAddShoppingItem = async (e, overrideName = null, overrideQty = 1, notifyUser = false, overrideCategory = null) => {
     if (e) e.preventDefault();
     const name = (overrideName !== null ? overrideName : newShoppingName).trim();
@@ -262,10 +269,11 @@ export default function ShoppingAndPantryTab() {
     const resolvedCat = resolveCategoryForName(name, overrideCategory || existing?.category);
 
     await saveToCatalog(name, resolvedCat);
+    const isFlag = isFlagByName(name, existing?.category || resolvedCat);
 
     if (existing) {
       await updateDoc(doc(db, 'shopping_items', existing.id), {
-        quantity: (existing.quantity || 1) + qty,
+        quantity: isFlag ? 1 : (existing.quantity || 1) + qty,
         category: normalizeCategoryName(existing.category || resolvedCat),
       });
     } else {
@@ -273,7 +281,7 @@ export default function ShoppingAndPantryTab() {
       await setDoc(doc(db, 'shopping_items', id), {
         id,
         name,
-        quantity: qty,
+        quantity: isFlag ? 1 : qty,
         category: resolvedCat,
         createdAt: Date.now(),
       });
@@ -554,6 +562,10 @@ export default function ShoppingAndPantryTab() {
   };
 
   // בזמן הקלדה/חיפוש החלק העליון הדביק מצטמצם (בלי טאבים וכותרת) כדי שהתוצאות יישארו גלויות מעל המקלדת
+  // פריט שמוקלד בשדה ההוספה ומנוהל כ"יש / אין": אין צורך בבחירת כמות
+  const newShoppingIsFlag = Boolean(newShoppingName.trim()) && isFlagByName(newShoppingName, resolveCategoryForName(newShoppingName));
+  const newPantryIsFlag = Boolean(newPantryName.trim()) && isFlagByName(newPantryName, resolveCategoryForName(newPantryName));
+
   const compactHeader = searchFocused || (subTab === 'pantry' ? Boolean(pantryFilterQuery) : Boolean(shoppingFilterQuery));
 
   return (
@@ -710,6 +722,7 @@ export default function ShoppingAndPantryTab() {
                 )}
               </div>
 
+              {!newPantryIsFlag && (
               <div className="flex items-center rounded-xl border border-slate-300 bg-slate-50 p-0.5 shrink-0">
                 <button
                   type="button"
@@ -731,6 +744,7 @@ export default function ShoppingAndPantryTab() {
                   <Plus className="h-3 w-3" />
                 </button>
               </div>
+              )}
 
               <button
                 type="submit"
@@ -814,6 +828,7 @@ export default function ShoppingAndPantryTab() {
                 )}
               </div>
 
+              {!newShoppingIsFlag && (
               <div className="flex items-center rounded-xl border border-slate-300 bg-slate-50 p-0.5 shrink-0">
                 <button
                   type="button"
@@ -835,6 +850,7 @@ export default function ShoppingAndPantryTab() {
                   <Plus className="h-3 w-3" />
                 </button>
               </div>
+              )}
 
               <button
                 type="submit"
@@ -880,7 +896,7 @@ export default function ShoppingAndPantryTab() {
                 const qty = Math.max(0, Number(item.quantity) || 0);
                 const isFlag = isFlagItem(item);
                 const isOutOfStock = qty === 0;
-                const isLowStock = !isFlag && Boolean(item.lowStock) && !isOutOfStock;
+                const isLowStock = Boolean(item.lowStock) && !isOutOfStock;
                 const itemKey = `pantry_${item.id}`;
                 const isExpanded = expandedItemKey === itemKey;
 
@@ -934,7 +950,6 @@ export default function ShoppingAndPantryTab() {
                           <ShoppingCart className="h-3.5 w-3.5" />
                         </button>
 
-                        {!isFlag && (
                         <button
                           type="button"
                           onClick={() => handleToggleLowStock(item)}
@@ -948,16 +963,15 @@ export default function ShoppingAndPantryTab() {
                         >
                           <AlertTriangle className="h-3.5 w-3.5" />
                         </button>
-                        )}
 
                         {isFlag ? (
-                          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label="יש / אין">
+                          <div className="flex h-7 w-[5.5rem] items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50" role="group" aria-label="יש / אין">
                             <button
                               type="button"
                               onClick={() => handleSetPantryFlag(item, true)}
                               aria-pressed={!isOutOfStock}
-                              className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
-                                !isOutOfStock ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500 hover:bg-white'
+                              className={`h-full flex-1 text-xs font-bold transition-colors ${
+                                !isOutOfStock ? 'bg-emerald-600 text-white' : 'text-slate-500 hover:bg-white'
                               }`}
                             >
                               יש
@@ -966,8 +980,8 @@ export default function ShoppingAndPantryTab() {
                               type="button"
                               onClick={() => handleSetPantryFlag(item, false)}
                               aria-pressed={isOutOfStock}
-                              className={`rounded-md px-2.5 py-1 text-xs font-bold transition-colors ${
-                                isOutOfStock ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500 hover:bg-white'
+                              className={`h-full flex-1 text-xs font-bold transition-colors ${
+                                isOutOfStock ? 'bg-rose-600 text-white' : 'text-slate-500 hover:bg-white'
                               }`}
                             >
                               אין
@@ -1087,6 +1101,7 @@ export default function ShoppingAndPantryTab() {
                 <ul className="divide-y divide-slate-100">
                   {group.items.map(item => {
                     const qty = Math.max(1, Number(item.quantity) || 1);
+                    const isFlag = isFlagByName(item.name, item.category);
                     const itemKey = `shop_${item.id}`;
                     const isExpanded = expandedItemKey === itemKey;
 
@@ -1115,6 +1130,8 @@ export default function ShoppingAndPantryTab() {
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {!isFlag && (
+                            <>
                             <button
                               type="button"
                               onClick={() => handleDecreaseShoppingItemQty(item)}
@@ -1137,6 +1154,8 @@ export default function ShoppingAndPantryTab() {
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
+                            </>
+                            )}
 
                             <button
                               type="button"
@@ -1184,7 +1203,9 @@ export default function ShoppingAndPantryTab() {
                         <span className="truncate text-sm font-semibold text-slate-400 line-through">{item.name}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="min-w-[1.75rem] text-center text-sm font-bold text-slate-400">{qty}</span>
+                        {!isFlagByName(item.name, item.category) && (
+                          <span className="min-w-[1.75rem] text-center text-sm font-bold text-slate-400">{qty}</span>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleDeleteShoppingItem(item.id)}
