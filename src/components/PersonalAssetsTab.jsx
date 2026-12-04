@@ -409,8 +409,8 @@ export default function PersonalAssetsTab({ members = [] }) {
         {/* לשוניות ראשיות */}
         <div className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5">
           {[
-            { id: 'monthly', label: 'הוצאות חודשיות קבועות', count: monthlyAssets.length },
-            { id: 'pension', label: 'פנסיה וגמל', count: pensionAssets.length },
+            { id: 'monthly', label: 'הוצאות חודשיות קבועות' },
+            { id: 'pension', label: 'פנסיה וגמל' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -420,7 +420,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                 activeTab === tab.id ? 'bg-violet-600 text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-200/70'
               }`}
             >
-              {tab.label} <span className="opacity-80">{tab.count}</span>
+              {tab.label}
             </button>
           ))}
         </div>
