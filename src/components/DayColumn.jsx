@@ -318,8 +318,8 @@ export default function DayColumn({
 
         {/* שורה 2: שם האירוע */}
         <h4
-          className={`px-2 py-1.5 text-[13px] font-bold leading-tight break-words ${
-            task.is_completed ? 'line-through text-slate-500' : 'text-slate-800'
+          className={`px-2 py-1.5 text-[13px] font-extrabold leading-tight break-words ${
+            task.is_completed ? 'line-through text-slate-500' : 'text-slate-900'
           }`}
         >
           {task.title}
@@ -380,8 +380,8 @@ export default function DayColumn({
             </button>
 
             <h4
-              className={`text-sm font-bold leading-snug break-words ${
-                isCompleted ? 'line-through text-slate-500' : 'text-slate-800'
+              className={`text-sm font-extrabold leading-snug break-words ${
+                isCompleted ? 'line-through text-slate-500' : 'text-slate-900'
               }`}
             >
               {task.title}
