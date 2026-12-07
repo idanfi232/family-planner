@@ -67,6 +67,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const [updateAllFuture, setUpdateAllFuture] = useState(false);
   const [dateAction, setDateAction] = useState('move');
+  // טקסט "מישהו אחר" לכל שלב (לפי מזהה שלב); קיים רק כשהשדה פתוח
+  const [stageOther, setStageOther] = useState({});
 
   const initialExtracted = extractInitialAssignees(initialTask, members);
   const [selectedAssignees, setSelectedAssignees] = useState(initialExtracted.selected);
@@ -87,6 +89,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       schedule_lessons: Array.isArray(restTask?.schedule_lessons) ? restTask.schedule_lessons : [],
     });
     setUpdateAllFuture(false);
+    setStageOther({});
     setDateAction(isDuplicateMode ? 'duplicate' : 'move');
 
     // שכפול מתחיל כעותק חד-פעמי באותו תאריך; אפשר לשנות תאריך או לסמן "כל השבועות הבאים" (שגרה)
@@ -186,6 +189,29 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     updateStage(stage.id, {
       assignees: allOn ? current.filter((n) => !allNames.includes(n)) : [...current, ...allNames.filter((n) => !current.includes(n))],
     });
+  };
+
+  // "מישהו אחר" בשלב: שמות חופשיים (מופרדים בפסיק) שנוספים לאחראים שנבחרו מהרשימה
+  const changeStageOther = (stage, text) => {
+    setStageOther((prev) => ({ ...prev, [stage.id]: text }));
+    const memberPart = (Array.isArray(stage.assignees) ? stage.assignees : []).filter((n) => assigneeOptions.includes(n));
+    const custom = text.split(',').map((x) => x.trim()).filter(Boolean);
+    updateStage(stage.id, { assignees: [...memberPart, ...custom.filter((n) => !memberPart.includes(n))] });
+  };
+
+  const toggleStageOther = (stage, isOpen) => {
+    if (isOpen) {
+      setStageOther((prev) => {
+        const next = { ...prev };
+        delete next[stage.id];
+        return next;
+      });
+      updateStage(stage.id, {
+        assignees: (Array.isArray(stage.assignees) ? stage.assignees : []).filter((n) => assigneeOptions.includes(n)),
+      });
+    } else {
+      setStageOther((prev) => ({ ...prev, [stage.id]: '' }));
+    }
   };
 
   const handleDateChange = (newDateStr) => {
@@ -578,6 +604,9 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 {stagesList.map((stage) => {
                   const stageNames = Array.isArray(stage.assignees) ? stage.assignees : [];
                   const allOn = assigneeOptions.length > 1 && assigneeOptions.every((n) => stageNames.includes(n));
+                  const customNames = stageNames.filter((n) => !assigneeOptions.includes(n));
+                  const isOtherOpen = stageOther[stage.id] !== undefined || customNames.length > 0;
+                  const otherText = stageOther[stage.id] ?? customNames.join(', ');
                   return (
                     <div key={stage.id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
                       <div className="flex items-center gap-2">
@@ -637,7 +666,28 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                             </button>
                           );
                         })}
+                        <button
+                          type="button"
+                          onClick={() => toggleStageOther(stage, isOtherOpen)}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition-all ${
+                            isOtherOpen
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          מישהו אחר...
+                        </button>
                       </div>
+
+                      {isOtherOpen && (
+                        <input
+                          type="text"
+                          placeholder="הקלד שם (אפשר כמה, מופרדים בפסיק)..."
+                          value={otherText}
+                          onChange={(e) => changeStageOther(stage, e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+                        />
+                      )}
                     </div>
                   );
                 })}
