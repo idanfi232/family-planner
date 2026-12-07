@@ -7,7 +7,7 @@ export default {
     theme: {
       extend: {
         fontFamily: {
-          sans: ['Heebo', 'Rubik', 'system-ui', 'sans-serif'],
+          sans: ['Heebo Variable', 'Heebo', 'Rubik', 'system-ui', 'sans-serif'],
         },
       },
     },

@@ -3,5 +3,5 @@
 @tailwind utilities;
 
 body {
-  font-family: 'Heebo', system-ui, sans-serif;
+  font-family: 'Heebo Variable', 'Heebo', system-ui, sans-serif;
 }
