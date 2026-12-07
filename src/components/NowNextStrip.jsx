@@ -36,7 +36,12 @@ export default function NowNextStrip({ tasks = [] }) {
 
   // אירוע עם שלבים נספר שלב-שלב (למשל "בית ספר (איסוף) · מרי"), אחרת האירוע כולו
   const timed = tasks
-    .filter((t) => !t.is_completed && t.status !== 'cancelled' && t.category !== 'school_schedule')
+    .filter(
+      (t) =>
+        !t.is_completed &&
+        t.status !== 'cancelled' &&
+        (t.category !== 'school_schedule' || getStages(t).length > 0)
+    )
     .flatMap((t) => {
       const stages = getStages(t).filter((s) => toMinutes(s.time) !== null);
       const sources =

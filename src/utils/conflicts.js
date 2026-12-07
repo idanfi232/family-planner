@@ -18,7 +18,9 @@ const buildInterval = (time, endTime) => {
 
 const namedPeople = (assignees) => assignees.filter((name) => name !== FAMILY_ASSIGNEE);
 
-const isCheckable = (task) => task.status !== 'cancelled' && task.category !== 'school_schedule';
+// מערכת שעות לא נבדקת, אלא אם יש בה שלבים (הסעה/איסוף וכד'), שהם התחייבות אמיתית של אדם בשעה מסוימת
+const isCheckable = (task) =>
+  task.status !== 'cancelled' && (task.category !== 'school_schedule' || getStages(task).length > 0);
 
 // שני טווחי זמן חופפים אם ההתחלה של כל אחד לפני הסיום של השני (אירועים צמודים לא נחשבים חופפים)
 const rangesOverlap = (a, b) => a.start < b.end && b.start < a.end;

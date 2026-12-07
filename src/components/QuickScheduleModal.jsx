@@ -3,6 +3,39 @@ import { X, BookOpen, Sparkles, Clock, Calendar, Ban, ChevronRight, ChevronLeft 
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory } from '../types/models';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from '../utils/dates';
 import { FAMILY_ASSIGNEE, getItemAssignees, matchesMember as matchesQuickMember } from '../utils/assignees';
+import { getStages, stageAssignees, deriveFromStages, formatStageTime } from '../utils/stages';
+
+// אירוע עם שלבים: בתצוגה של משתתף מסוים מראים רק את השלבים שלו, והשעות הן של השלבים האלה
+const adaptForMember = (item, member) => {
+  const stages = getStages(item);
+  if (stages.length === 0) return item;
+  const mine = stages.filter(
+    (st) =>
+      !member ||
+      member === 'all' ||
+      stageAssignees(st).includes(member) ||
+      stageAssignees(st).includes(FAMILY_ASSIGNEE)
+  );
+  const shown = mine.length > 0 ? mine : stages;
+  const derived = deriveFromStages(shown);
+  return { ...item, time: derived.time, end_time: derived.end_time, _stageLines: shown };
+};
+
+const StageLines = ({ stages, className = '' }) =>
+  stages && stages.length > 0 ? (
+    <div className={`mt-1 space-y-0.5 text-[11px] ${className}`}>
+      {stages.map((st) => (
+        <div key={st.id} className="flex items-center gap-1.5">
+          {st.time && (
+            <span dir="ltr" className="shrink-0 font-bold">
+              {formatStageTime(st)}
+            </span>
+          )}
+          <span className="truncate">{st.label}</span>
+        </div>
+      ))}
+    </div>
+  ) : null;
 
 export default function QuickScheduleModal({
   isOpen,
@@ -73,10 +106,12 @@ export default function QuickScheduleModal({
 
   const weeklyByDay = useMemo(() => {
     return activeWeekDays.map((day) => {
-      const activeDayTasks = (day.tasks || []).filter((item) => {
-        if (item.status === 'cancelled') return false;
-        return matchesQuickMember(item, activeMember);
-      });
+      const activeDayTasks = (day.tasks || [])
+        .filter((item) => {
+          if (item.status === 'cancelled') return false;
+          return matchesQuickMember(item, activeMember);
+        })
+        .map((item) => adaptForMember(item, activeMember));
 
       const explicitCancelled = (allEvents || [])
         .filter((ev) => {
@@ -149,7 +184,8 @@ export default function QuickScheduleModal({
       const otherEvents = activeDayTasks
         .filter((item) => {
           const cat = normalizeCategory(item.category);
-          return cat !== 'school_schedule' && cat !== 'class';
+          // מערכת שעות מוצגת בנפרד (שיעורים), אלא אם יש בה שלבים (הסעה/איסוף) - אז היא מוצגת גם כאירוע
+          return (cat !== 'school_schedule' || getStages(item).length > 0) && cat !== 'class';
         })
         .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
@@ -348,6 +384,7 @@ export default function QuickScheduleModal({
                                     </span>
                                   )}
                                 </div>
+                                <StageLines stages={cls._stageLines} className="text-indigo-900" />
                                 {cls.location && (
                                   <div className="mt-0.5 text-[11px] text-indigo-800/80">{cls.location}</div>
                                 )}
@@ -378,6 +415,7 @@ export default function QuickScheduleModal({
                                     </span>
                                   )}
                                 </div>
+                                <StageLines stages={ev._stageLines} className="text-slate-700" />
                                 <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                                   <div className="flex flex-wrap items-center gap-1">
                                     <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
