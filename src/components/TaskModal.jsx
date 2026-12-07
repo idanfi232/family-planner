@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, Check, AlertTriangle } from 'lucide-react';
+import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, AlertTriangle } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
 
 import { FAMILY_ASSIGNEE } from '../utils/assignees';
 import { findConflictsForCandidate } from '../utils/conflicts';
 import TimeRangePicker from './TimeRangePicker';
 import NotesField from './NotesField';
+import { createEmptyStage, getStages, deriveFromStages } from '../utils/stages';
 
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
@@ -115,6 +116,10 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
 
+  // שלבי האירוע (הסעה / בית ספר / איסוף וכד'): כשיש שלבים, השעה והמשתתפים נקבעים מהם
+  const stagesList = Array.isArray(task.stages) ? task.stages : [];
+  const hasStages = stagesList.length > 0;
+
   // חפיפה עם אירועים קיימים של אותו בן משפחה באותו תאריך (אזהרה בלבד, לא חוסמת שמירה)
   const candidatePeople = [
     ...selectedAssignees,
@@ -128,6 +133,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       end_time: task.end_time,
       category: normalizeCategory(task.category),
       people: candidatePeople,
+      stages: stagesList,
     },
     events
   );
@@ -137,6 +143,49 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     setSelectedAssignees((prev) =>
       prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]
     );
+  };
+
+  const addStage = () => {
+    setTask((prev) => {
+      const current = Array.isArray(prev.stages) ? prev.stages : [];
+      const stage = createEmptyStage();
+      if (current.length === 0) {
+        // השלב הראשון מתחיל מהשעות והמשתתפים שכבר הוגדרו לאירוע
+        stage.time = prev.time || '';
+        stage.end_time = prev.end_time || '';
+        stage.assignees = [
+          ...selectedAssignees,
+          ...(includeOtherAssignee ? customAssigneeText.split(',').map((x) => x.trim()).filter(Boolean) : []),
+        ];
+      }
+      return { ...prev, stages: [...current, stage] };
+    });
+  };
+
+  const updateStage = (stageId, patch) => {
+    setTask((prev) => ({
+      ...prev,
+      stages: (prev.stages || []).map((st) => (st.id === stageId ? { ...st, ...patch } : st)),
+    }));
+  };
+
+  const removeStage = (stageId) => {
+    setTask((prev) => ({ ...prev, stages: (prev.stages || []).filter((st) => st.id !== stageId) }));
+  };
+
+  const toggleStageAssignee = (stage, name) => {
+    const current = Array.isArray(stage.assignees) ? stage.assignees : [];
+    updateStage(stage.id, {
+      assignees: current.includes(name) ? current.filter((n) => n !== name) : [...current, name],
+    });
+  };
+
+  const toggleStageAll = (stage, allNames) => {
+    const current = Array.isArray(stage.assignees) ? stage.assignees : [];
+    const allOn = allNames.length > 0 && allNames.every((n) => current.includes(n));
+    updateStage(stage.id, {
+      assignees: allOn ? current.filter((n) => !allNames.includes(n)) : [...current, ...allNames.filter((n) => !current.includes(n))],
+    });
   };
 
   const handleDateChange = (newDateStr) => {
@@ -181,7 +230,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!task.title?.trim()) return;
-    if (includeOtherAssignee && !customAssigneeText.split(',').some((s) => s.trim())) return;
+    if (!hasStages && includeOtherAssignee && !customAssigneeText.split(',').some((s) => s.trim())) return;
     const customNames = includeOtherAssignee
       ? customAssigneeText
           .split(',')
@@ -196,7 +245,11 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       }
     });
 
-    const finalAssigneeSummary = finalAssigneesList.join(', ');
+    // עם שלבים: השעה והמשתתפים של האירוע נגזרים מהם (ההתחלה המוקדמת, הסיום המאוחר וכל המשתתפים)
+    const cleanStages = getStages({ stages: stagesList });
+    const derived = cleanStages.length > 0 ? deriveFromStages(cleanStages) : null;
+    const savedAssignees = derived ? derived.assignees : finalAssigneesList;
+    const finalAssigneeSummary = savedAssignees.join(', ');
     const editScope = updateAllFuture ? 'template' : 'instance';
     const normalizedCategory = normalizeCategory(task.category);
     const cleanedLessons =
@@ -211,7 +264,10 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         ...task,
         category: normalizedCategory,
         assignee: finalAssigneeSummary,
-        assignees: finalAssigneesList,
+        assignees: savedAssignees,
+        time: derived ? derived.time : task.time,
+        end_time: derived ? derived.end_time : task.end_time,
+        stages: cleanStages,
         schedule_lessons: cleanedLessons,
         _dateAction: isDuplicateMode ? 'duplicate' : hasDateChanged ? dateAction : 'move',
         _previousDate: originalDate,
@@ -392,6 +448,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             </div>
           )}
 
+          {!hasStages && (
           <div>
             <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
               <Clock className="h-4 text-slate-400" /> שעות האירוע
@@ -402,6 +459,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               onChange={(time, end_time) => setTask((prev) => ({ ...prev, time, end_time }))}
             />
           </div>
+          )}
 
           <div>
             <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
@@ -416,6 +474,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             />
           </div>
 
+          {!hasStages && (
           <div>
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
@@ -447,7 +506,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                       : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                   }`}
                 >
-                  {allMembersSelected && <Check className="h-3.5 w-3.5" />}
                   <span>כולם</span>
                 </button>
               )}
@@ -464,7 +522,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                         : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
-                    {isSelected && <Check className="h-3.5 w-3.5" />}
                     <span>{optionName}</span>
                   </button>
                 );
@@ -479,7 +536,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                {includeOtherAssignee && <Check className="h-3.5 w-3.5" />}
                 <span>מישהו אחר...</span>
               </button>
             </div>
@@ -493,6 +549,99 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 onChange={(e) => setCustomAssigneeText(e.target.value)}
                 className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
+            )}
+          </div>
+          )}
+
+          {/* שלבים: למשל הסעה / בית ספר / איסוף, לכל שלב שעות ומשתתפים משלו */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                <RefreshCw className="h-4 text-slate-400" /> שלבים באירוע
+              </label>
+              <button
+                type="button"
+                onClick={addStage}
+                className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 hover:bg-blue-100"
+              >
+                <Plus className="h-3.5 w-3.5" /> הוסף שלב
+              </button>
+            </div>
+
+            {!hasStages ? (
+              <p className="text-[11px] text-slate-500">
+                אירוע אחד עם כמה שלבים ואחראים שונים בשעות שונות, למשל: הסעה, בית ספר, איסוף.
+              </p>
+            ) : (
+              <>
+                <p className="text-[11px] text-slate-500">השעה והמשתתפים של האירוע נקבעים לפי השלבים.</p>
+                {stagesList.map((stage) => {
+                  const stageNames = Array.isArray(stage.assignees) ? stage.assignees : [];
+                  const allOn = assigneeOptions.length > 1 && assigneeOptions.every((n) => stageNames.includes(n));
+                  return (
+                    <div key={stage.id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="שם השלב (למשל: הסעה, בית ספר, איסוף)"
+                          value={stage.label || ''}
+                          onChange={(e) => updateStage(stage.id, { label: e.target.value })}
+                          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeStage(stage.id)}
+                          title="הסר שלב"
+                          aria-label="הסר שלב"
+                          className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <TimeRangePicker
+                        compact
+                        start={stage.time || ''}
+                        end={stage.end_time || ''}
+                        onChange={(time, end_time) => updateStage(stage.id, { time, end_time })}
+                      />
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {assigneeOptions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleStageAll(stage, assigneeOptions)}
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition-all ${
+                              allOn
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                            }`}
+                          >
+                            כולם
+                          </button>
+                        )}
+                        {assigneeOptions.map((name) => {
+                          const on = stageNames.includes(name);
+                          return (
+                            <button
+                              key={name}
+                              type="button"
+                              onClick={() => toggleStageAssignee(stage, name)}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition-all ${
+                                on
+                                  ? 'border-blue-600 bg-blue-600 text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
             )}
           </div>
 

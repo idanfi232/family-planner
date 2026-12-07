@@ -13,6 +13,7 @@ import MembersSettingsModal from './components/MembersSettingsModal';
 import SettingsModal from './components/SettingsModal';
 import { loadSettings, saveSettings } from './utils/settings';
 import { markTiming, getTimings } from './utils/loadTiming';
+import { getStages, formatStageTime } from './utils/stages';
 
 markTiming('code_ready');
 // לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
@@ -97,6 +98,7 @@ const ROUTINE_FIELDS = [
   'assignees',
   'notes',
   'schedule_lessons',
+  'stages',
 ];
 
 const pickRoutineFields = (task) =>
@@ -139,7 +141,17 @@ const sendTelegramNotification = async (task, actionType) => {
     ? `\n👤 אחראי: ${escapeHtml(task.assignee)}`
     : '';
 
-  const message = `${header}\n📅 יום ${dayName} (${formattedDate})\n${actionLine}${timeLine}${assigneeLine}`;
+  const stages = getStages(task);
+  const stagesLines = stages.length
+    ? `\n${stages
+        .map((s) => {
+          const who = Array.isArray(s.assignees) && s.assignees.length ? ` – ${escapeHtml(s.assignees.join(', '))}` : '';
+          return `▫️ ${formatStageTime(s)} ${escapeHtml(s.label || '')}${who}`.replace(/\s+/g, ' ').trim();
+        })
+        .join('\n')}`
+    : '';
+
+  const message = `${header}\n📅 יום ${dayName} (${formattedDate})\n${actionLine}${timeLine}${assigneeLine}${stagesLines}`;
 
   try {
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -1462,6 +1474,7 @@ export default function App() {
                       onRestoreCancelled={handleRestoreCancelled}
                       onHideCancelled={handleHideCancelled}
                       showStatusLabels={settings.showStatusLabels}
+                      highlightMember={selectedMemberFilter}
                       showAssignees={settings.showWeekAssignees}
                       showTimes={settings.showWeekTimes}
                       isToday={day.dateStr === todayStr}
@@ -1571,6 +1584,7 @@ export default function App() {
                 onHideCancelled={handleHideCancelled}
                 hideHeader={true}
                 showStatusLabels={settings.showStatusLabels}
+                highlightMember={selectedMemberFilter}
                 isToday={weekDays[selectedDayIndex].dateStr === todayStr}
               />
             </div>

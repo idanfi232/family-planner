@@ -5,6 +5,7 @@ import { findConflicts } from '../utils/conflicts';
 import { getItemAssignees } from '../utils/assignees';
 import { getPersonColor } from '../utils/personColors';
 import NoteViewer from './NoteViewer';
+import { getStages, stageAssignees, formatStageTime } from '../utils/stages';
 import { FAMILY_ASSIGNEE } from '../utils/assignees';
 
 const ALL_LABEL = 'כולם';
@@ -44,6 +45,7 @@ export default function DayColumn({
   onToggleComplete,
   onRestoreCancelled,
   onHideCancelled,
+  highlightMember = 'all',
   showStatusLabels = true,
   showAssignees = true,
   showTimes = true,
@@ -70,13 +72,13 @@ export default function DayColumn({
   const conflicts = findConflicts(tasks);
 
   // כשכל בני המשפחה משויכים (או אירוע ישן של "משפחה") מציגים תווית אחת "כולם" במקום רשימת שמות ארוכה
-  const getDisplayAssignees = (task) => {
-    const list = getItemAssignees(task);
+  const compressAssignees = (list) => {
     const memberNames = members.map((m) => m.name);
     const coversAll = memberNames.length > 1 && memberNames.every((n) => list.includes(n));
     if (!coversAll && !list.includes(FAMILY_ASSIGNEE)) return list;
     return [ALL_LABEL, ...list.filter((n) => n !== FAMILY_ASSIGNEE && !memberNames.includes(n))];
   };
+  const getDisplayAssignees = (task) => compressAssignees(getItemAssignees(task));
   const getAssigneeColor = (name) => getPersonColor(name === ALL_LABEL ? FAMILY_ASSIGNEE : name, members);
 
   const sortedTasks = [...tasks].sort((a, b) => {
@@ -204,12 +206,54 @@ export default function DayColumn({
       </button>
     ) : null;
 
+  // שלבי האירוע (למשל הסעה / בית ספר / איסוף): שורה לכל שלב עם שעות ומשתתפים משלו
+  const renderStageLines = (task, textClass, containerClass) => {
+    const stages = getStages(task);
+    if (stages.length === 0) return null;
+    return (
+      <div className={`space-y-0.5 ${containerClass}`}>
+        {stages.map((stage) => {
+          const start = timeToMinutes(stage.time);
+          const end = timeToMinutes(stage.end_time);
+          const activeNow =
+            isToday && !task.is_completed && start !== null && end !== null && end > start && start <= nowMinutes && nowMinutes < end;
+          const names = compressAssignees(stageAssignees(stage));
+          const isMine = highlightMember !== 'all' && stageAssignees(stage).includes(highlightMember);
+          return (
+            <div
+              key={stage.id}
+              className={`flex items-center gap-1.5 rounded-md px-1 py-0.5 ${textClass} ${
+                activeNow ? 'bg-emerald-100/80' : isMine ? 'bg-blue-100/70' : ''
+              }`}
+            >
+              {showTimes && stage.time && (
+                <span dir="ltr" className="shrink-0 font-bold text-slate-600">{formatStageTime(stage)}</span>
+              )}
+              <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">{stage.label}</span>
+              {showAssignees && names.length > 0 && (
+                <span className="flex shrink-0 items-center gap-1.5 font-semibold text-slate-600">
+                  {names.map((name) => (
+                    <span key={name} className="inline-flex items-center gap-1">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${getAssigneeColor(name).dot}`} />
+                      {name}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   // תצוגת שבוע (עם כותרת): כרטיס קומפקטי בלי קטגוריה ובלי סימון "בוצע"
   const compact = !hideHeader;
 
   const renderCompactCard = (task, liveStatus, borderClass, taskConflicts) => {
     const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
-    const assignees = showAssignees ? getDisplayAssignees(task) : [];
+    // באירוע עם שלבים המשתתפים מוצגים בכל שלב, לא ברצועה העליונה
+    const assignees = showAssignees && getStages(task).length === 0 ? getDisplayAssignees(task) : [];
     return (
       <div
         key={task.id}
@@ -280,6 +324,7 @@ export default function DayColumn({
         >
           {task.title}
         </h4>
+        {renderStageLines(task, 'text-[12px]', 'px-2 pb-1.5')}
       </div>
     );
   };
@@ -372,7 +417,7 @@ export default function DayColumn({
             </span>
           )}
 
-          {getDisplayAssignees(task).map((name) => {
+          {(getStages(task).length > 0 ? [] : getDisplayAssignees(task)).map((name) => {
             const color = getAssigneeColor(name);
             return (
               <span
@@ -394,6 +439,8 @@ export default function DayColumn({
 
           <span className="ms-auto">{renderDuplicateButton(task, 'h-4 w-4')}</span>
         </div>
+
+        {renderStageLines(task, 'text-xs', 'mt-1.5')}
 
         {taskConflicts.length > 0 && (
           <div

@@ -58,6 +58,7 @@ export const createEmptyTask = (dayOfWeek = 0) => ({
   template_id: null,
   notes: '',
   schedule_lessons: [],
+  stages: [],
 });
 
 // מבנה ריק למשימה חדשה

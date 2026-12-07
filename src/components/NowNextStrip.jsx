@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, PlayCircle, ArrowLeftCircle } from 'lucide-react';
+import { getStages, stageAssignees } from '../utils/stages';
 
 const toMinutes = (timeStr) => {
   if (!timeStr) return null;
@@ -33,18 +34,27 @@ export default function NowNextStrip({ tasks = [] }) {
     return () => clearInterval(interval);
   }, []);
 
+  // אירוע עם שלבים נספר שלב-שלב (למשל "בית ספר (איסוף) · מרי"), אחרת האירוע כולו
   const timed = tasks
-    .filter(
-      (t) =>
-        !t.is_completed &&
-        t.status !== 'cancelled' &&
-        t.category !== 'school_schedule' &&
-        toMinutes(t.time) !== null
-    )
-    .map((t) => {
-      const start = toMinutes(t.time);
-      const end = toMinutes(t.end_time);
-      return { task: t, start, end: end !== null && end > start ? end : null };
+    .filter((t) => !t.is_completed && t.status !== 'cancelled' && t.category !== 'school_schedule')
+    .flatMap((t) => {
+      const stages = getStages(t).filter((s) => toMinutes(s.time) !== null);
+      const sources =
+        stages.length > 0
+          ? stages.map((s) => ({
+              title: s.label ? `${t.title} (${s.label})` : t.title,
+              time: s.time,
+              end_time: s.end_time,
+              people: stageAssignees(s).join(', '),
+            }))
+          : [{ title: t.title, time: t.time, end_time: t.end_time, people: t.assignee || '' }];
+      return sources
+        .filter((src) => toMinutes(src.time) !== null)
+        .map((src) => {
+          const start = toMinutes(src.time);
+          const end = toMinutes(src.end_time);
+          return { task: src, start, end: end !== null && end > start ? end : null };
+        });
     });
 
   const active = timed.filter((i) => i.end !== null && i.start <= nowMinutes && nowMinutes < i.end);
@@ -71,7 +81,7 @@ export default function NowNextStrip({ tasks = [] }) {
           <div className="min-w-0">
             <span className="font-bold">הבא: </span>
             {next.task.title}
-            {next.task.assignee && <span className="text-blue-800/80"> ({next.task.assignee})</span>}
+            {next.task.people && <span className="text-blue-800/80"> ({next.task.people})</span>}
             <span className="ms-1.5 inline-flex items-center gap-1 rounded-md bg-white/80 px-1.5 py-0.5 text-xs font-semibold text-blue-800">
               <Clock className="h-3 w-3" />
               {next.task.time} · {formatCountdown(next.start - nowMinutes)}
