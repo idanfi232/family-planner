@@ -3,7 +3,7 @@ import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shi
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
-import { getUserProfile } from './utils/families';
+import { getUserProfile, leaveFamily } from './utils/families';
 import FamilySetup from './components/FamilySetup';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
@@ -406,6 +406,13 @@ export default function App() {
     } finally {
       setIsSigningIn(false);
     }
+  };
+
+  const handleLeaveFamily = async () => {
+    await leaveFamily(user, familyId);
+    writeLastUser(null);
+    setIsSettingsOpen(false);
+    setFamilyId(null);
   };
 
   const handleSignOut = async () => {
@@ -1682,6 +1689,7 @@ export default function App() {
         members={members}
         timings={isSettingsOpen ? getTimings() : null}
         familyRef={familyRef}
+        onLeaveFamily={handleLeaveFamily}
       />
 
       <Toast toast={toast} onClose={dismissToast} />

@@ -60,7 +60,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], timings = null, familyRef = null }) {
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], timings = null, familyRef = null, onLeaveFamily }) {
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });
@@ -76,7 +76,7 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
         </div>
 
         <div className="overflow-y-auto px-5 py-3">
-          {familyRef && <FamilyInfo familyRef={familyRef} />}
+          {familyRef && <FamilyInfo familyRef={familyRef} onLeave={onLeaveFamily} />}
           <p className="mb-1 text-[11px] text-slate-500">
             ההגדרות נשמרות במכשיר הזה בלבד. לשונית, תצוגה וסינון פתיחה ייכנסו לתוקף בפתיחה הבאה של האפליקציה.
           </p>
