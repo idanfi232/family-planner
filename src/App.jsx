@@ -14,7 +14,7 @@ import TaskModal from './components/TaskModal';
 import MembersSettingsModal from './components/MembersSettingsModal';
 import SettingsModal from './components/SettingsModal';
 import { loadSettings, saveSettings } from './utils/settings';
-import { markTiming, getTimings } from './utils/loadTiming';
+import { markTiming } from './utils/loadTiming';
 import { getStages, formatStageTime, stageAssignees } from './utils/stages';
 import Toast, { OfflineBanner } from './components/Toast';
 import NowNextStrip from './components/NowNextStrip';
@@ -1687,7 +1687,6 @@ export default function App() {
         settings={settings}
         onChange={handleSettingsChange}
         members={members}
-        timings={isSettingsOpen ? getTimings() : null}
         familyRef={familyRef}
         onLeaveFamily={handleLeaveFamily}
       />

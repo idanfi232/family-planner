@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
-import { ShoppingCart, Home, Plus, Minus, Check, Trash2, AlertTriangle, X, CheckCircle2, Tag, FolderPlus } from 'lucide-react';
+import { ShoppingCart, Home, Plus, Minus, Check, Trash2, AlertTriangle, X, CheckCircle2, Tag, FolderPlus, ChevronDown } from 'lucide-react';
 
 const GENERAL_CATEGORY = 'כללי';
 
@@ -875,7 +875,12 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                 return (
                   <li
                     key={item.id}
-                    className={`rounded-xl border px-3 py-2.5 transition-colors ${stockStyle.row}`}
+                    onClick={(e) => {
+                      // לחיצה על כל הכרטיס פותחת/סוגרת את הפרטים (חוץ מכפתורים ואזור הפרטים עצמו)
+                      if (e.target.closest('button, input, select, textarea, [data-stop]')) return;
+                      toggleItemExpansion(itemKey);
+                    }}
+                    className={`cursor-pointer rounded-xl border px-3 py-2.5 transition-colors ${stockStyle.row}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       {/* שם הפריט (לחיצה מציגה שם מלא ופותחת קטגוריה) */}
@@ -883,13 +888,17 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                         <button
                           type="button"
                           onClick={() => toggleItemExpansion(itemKey)}
-                          title="לחץ להצגת שם מלא וניהול קטגוריה"
+                          title="לחץ להצגת פרטים"
                           className={`text-right text-sm font-semibold ${
                             isExpanded ? 'whitespace-normal break-words' : 'truncate'
                           } ${stockStyle.name}`}
                         >
                           {item.name}
                         </button>
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                        />
 
                         {isOutOfStock && (
                           <span className="inline-flex shrink-0 items-center rounded-md border border-rose-300 bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
@@ -977,7 +986,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                     </div>
 
                     {isExpanded && (
-                      <div className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                      <div data-stop className="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
                         <span className="text-[11px] font-semibold text-slate-500">סוג מעקב במלאי</span>
                         <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                           <button
@@ -998,7 +1007,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                       </div>
                     )}
                     {isExpanded && (
-                      <div className="mt-2 flex justify-end border-t border-slate-100 pt-2">
+                      <div data-stop className="mt-2 flex justify-end border-t border-slate-100 pt-2">
                         <button
                           type="button"
                           onClick={() => handleDeletePantryItem(item.id)}
@@ -1008,7 +1017,9 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                         </button>
                       </div>
                     )}
-                    {isExpanded && renderCategoryEditor('pantry_items', item, itemKey, 'emerald')}
+                    {isExpanded && (
+                      <div data-stop>{renderCategoryEditor('pantry_items', item, itemKey, 'emerald')}</div>
+                    )}
                   </li>
                 );
               })}
