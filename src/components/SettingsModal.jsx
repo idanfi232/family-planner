@@ -1,6 +1,10 @@
 import React from 'react';
 import { X, RotateCcw } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../utils/settings';
+import FamilyInfo from './FamilyInfo';
+import LegacyImport from './LegacyImport';
+
+const LEGACY_IMPORT_ENABLED = import.meta.env.VITE_ENABLE_LEGACY_IMPORT === '1';
 
 const TAB_OPTIONS = [
   { id: 'schedule', name: 'לו"ז' },
@@ -59,7 +63,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], timings = null }) {
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], timings = null, familyRef = null, onLeaveFamily }) {
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });
@@ -75,6 +79,8 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
         </div>
 
         <div className="overflow-y-auto px-5 py-3">
+          {familyRef && <FamilyInfo familyRef={familyRef} onLeave={onLeaveFamily} />}
+          {familyRef && LEGACY_IMPORT_ENABLED && <LegacyImport familyRef={familyRef} />}
           <p className="mb-1 text-[11px] text-slate-500">
             ההגדרות נשמרות במכשיר הזה בלבד. לשונית, תצוגה וסינון פתיחה ייכנסו לתוקף בפתיחה הבאה של האפליקציה.
           </p>

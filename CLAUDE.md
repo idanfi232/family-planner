@@ -22,13 +22,17 @@ There is no test suite or test runner.
 
 All config comes from `VITE_*` env vars in `.env` (gitignored), read through `import.meta.env`:
 - `VITE_FIREBASE_*`: Firebase web config (`src/firebase.js`)
-- `VITE_AUTHORIZED_EMAILS`: comma-separated allowlist. Google sign-in works for anyone, but `App.jsx` shows data and subscribes to Firestore only when the signed-in email is on this list. This is a client-side gate only; real protection has to come from Firestore security rules (they are not in this repo).
+- Access is by family membership, not an email list (the old `VITE_AUTHORIZED_EMAILS` is gone). Real protection is in `firestore.rules` (in this repo; publish it by pasting into Firebase console > Firestore > Rules).
+- `.env.test` (gitignored) points at a separate test Firebase project; run it with `npm run dev:test`.
+- `VITE_TELEGRAM_FAMILY_ID`: Telegram notifications are sent only while the active family has this id (so other families never post to the owner's chat).
+- `VITE_ENABLE_LEGACY_IMPORT=1`: shows a one-time backup/import tool in Settings that copies the old root-level collections into the family (`utils/legacyImport.js`, `LegacyImport.jsx`). Remove once migration is finished.
 - `VITE_TELEGRAM_BOT_TOKEN`, `VITE_TELEGRAM_CHAT_ID`: optional. When set, adding or editing a schedule event posts a message from the browser through the Telegram Bot API (`sendTelegramNotification` in `App.jsx`). Because of the `VITE_` prefix, the token ends up in the client bundle.
 
 ## Architecture
 
 - **`src/App.jsx`** is the hub: auth (Google popup via `src/firebase.js`), the allowlist check, the tab bar (`schedule`, `todos`, `shopping`, `assets`), and the whole schedule feature (day/week/month views, filters, and every schedule write handler). It subscribes to the `templates`, `events` and `members` collections and passes `members` down to the other tabs.
-- **Other tabs own their data.** `TaskTrackerTab` (`todos`), `ShoppingAndPantryTab` (`pantry_items`, `shopping_items`, `product_catalog`, `product_categories`) and `PersonalAssetsTab` (`personal_assets`) each run their own `onSnapshot` listeners and write to Firestore directly. Nothing is stored in localStorage; Firestore is the only state store, and the UI updates through the snapshot listeners rather than through local state after a write.
+- **Other tabs own their data.** `TaskTrackerTab` (`todos`), `ShoppingAndPantryTab` (`pantry_items`, `shopping_items`, `product_catalog`, `product_categories`) and `PersonalAssetsTab` (`personal_assets`) each run their own `onSnapshot` listeners and write to Firestore directly. Firestore is the only data store (localStorage keeps only per-device settings and the last signed-in user/family for fast startup), and the UI updates through the snapshot listeners rather than through local state after a write.
+- **Multi-family.** All data lives under `families/{familyId}/{collection}`; `App.jsx` builds `familyRef = doc(db, 'families', familyId)` and passes it to the tabs, which call `collection(familyRef, name)` / `doc(familyRef, name, id)`. `users/{uid}` is the profile (holds `familyId`); `families/{id}/memberships/{uid}` (role owner/member) is what the security rules check; `invites/{code}` maps an invite code to a family. `utils/families.js` has `createFamily`, `joinFamily` (invite code), `leaveFamily`; `FamilySetup.jsx` is the create/join screen shown to users without a family, `FamilyInfo.jsx` (in Settings) shows the invite code and the leave button. A family owner cannot leave while other members remain.
 - **Document IDs are made on the client** with prefixes plus `Date.now()` (`tpl_`, `instance_`, `oneoff_`, `dup_`, `member_`, `todo_`, `lesson_`…) and written with `setDoc`, not `addDoc`. Each document also stores its own `id` field.
 
 ### Schedule data model (routine templates vs. event instances)

@@ -22,7 +22,6 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 
 const ASSET_CATEGORIES = [
   {
@@ -200,7 +199,7 @@ const compareByRenewal = (a, b) => {
   return (a.title || '').localeCompare(b.title || '', 'he');
 };
 
-export default function PersonalAssetsTab({ members = [] }) {
+export default function PersonalAssetsTab({ members = [], familyRef }) {
   const [assets, setAssets] = useState([]);
   const [activeTab, setActiveTab] = useState('monthly'); // 'monthly' | 'pension'
   const [sortMode, setSortMode] = useState('renewal'); // 'renewal' | 'name'
@@ -215,13 +214,13 @@ export default function PersonalAssetsTab({ members = [] }) {
   const [editingAsset, setEditingAsset] = useState(createEmptyAsset());
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'personal_assets'), (snap) => {
+    const unsub = onSnapshot(collection(familyRef, 'personal_assets'), (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'he'));
       setAssets(list);
     });
     return () => unsub();
-  }, []);
+  }, [familyRef]);
 
   const updateEditing = (patch) => setEditingAsset({ ...editingAsset, ...patch });
 
@@ -285,13 +284,13 @@ export default function PersonalAssetsTab({ members = [] }) {
       updated_at: Date.now(),
     };
 
-    await setDoc(doc(db, 'personal_assets', id), payload);
+    await setDoc(doc(familyRef, 'personal_assets', id), payload);
     setIsModalOpen(false);
   };
 
   const handleDeleteAsset = async (asset) => {
     if (!asset?.id) return;
-    await deleteDoc(doc(db, 'personal_assets', asset.id));
+    await deleteDoc(doc(familyRef, 'personal_assets', asset.id));
     setIsModalOpen(false);
     setViewingAsset(null);
   };
