@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// כללי אבטחה לריבוי משפחות. להדביק ב-Firebase console > Firestore Database > Rules ולפרסם.
+// הרשאה למשפחה נקבעת לפי מסמך families/{familyId}/memberships/{uid}.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isMember(familyId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid));
+    }
+    function isOwner(familyId) {
+      return isMember(familyId) &&
+        get(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    // פרופיל אישי: כל אחד רק את שלו
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // קוד הזמנה: אפשר לקרוא קוד ידוע (לא לרשום את כולם). יצירה רק לבעל המשפחה.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() &&
+        getAfter(/databases/$(database)/documents/families/$(request.resource.data.familyId)).data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && isOwner(resource.data.familyId);
+    }
+
+    match /families/{familyId} {
+      allow read: if isMember(familyId);
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isOwner(familyId);
+
+      // חברות במשפחה: ניהול רק דרך הכללים כאן (לא דרך הכלל הכללי של הנתונים)
+      match /memberships/{uid} {
+        allow read: if isMember(familyId);
+        // בעל המשפחה פותח את המשפחה: מסמך החברות הראשון שלו
+        allow create: if signedIn() && request.auth.uid == uid &&
+          request.resource.data.role == 'owner' &&
+          getAfter(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == request.auth.uid;
+        // הצטרפות עם קוד הזמנה תקף של אותה משפחה
+        allow create: if signedIn() && request.auth.uid == uid &&
+          request.resource.data.role == 'member' &&
+          get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.familyId == familyId;
+        // עזיבה, או הסרה בידי הבעלים
+        allow delete: if signedIn() && (request.auth.uid == uid || isOwner(familyId));
+      }
+
+      // נתוני המשפחה: רק חברים (רשימה מפורשת, כדי שלא יכסה את memberships)
+      match /{col}/{docId} {
+        allow read, write: if isMember(familyId) &&
+          col in ['templates', 'events', 'members', 'todos', 'pantry_items',
+                  'shopping_items', 'product_catalog', 'product_categories', 'personal_assets'];
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
