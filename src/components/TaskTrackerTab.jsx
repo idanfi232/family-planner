@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, CheckCircle2, Circle, Calendar, User, FileText, Trash2, X, Search, StickyNote } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import { createEmptyTodo } from '../types/models';
 import { getTodayStr, parseLocalDateStr } from '../utils/dates';
 import NotesField from './NotesField';
@@ -31,7 +30,7 @@ const compareActive = (a, b) => {
 // בארכיון: האחרונה שהושלמה ראשונה
 const compareDone = (a, b) => (b.completed_at || 0) - (a.completed_at || 0);
 
-export default function TaskTrackerTab({ members }) {
+export default function TaskTrackerTab({ members, familyRef }) {
   const [todos, setTodos] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -43,7 +42,7 @@ export default function TaskTrackerTab({ members }) {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'todos'), (snapshot) => {
+    const unsubscribe = onSnapshot(collection(familyRef, 'todos'), (snapshot) => {
       const list = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       setTodos(list);
       setIsLoading(false);
@@ -53,7 +52,7 @@ export default function TaskTrackerTab({ members }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [familyRef]);
 
   const handleOpenAddModal = () => {
     setCurrentTodo(createEmptyTodo());
@@ -76,7 +75,7 @@ export default function TaskTrackerTab({ members }) {
     const updatedTodo = { ...currentTodo, assignee: finalAssignee };
 
     try {
-      await setDoc(doc(db, 'todos', updatedTodo.id), updatedTodo);
+      await setDoc(doc(familyRef, 'todos', updatedTodo.id), updatedTodo);
       setIsModalOpen(false);
     } catch (err) {
       console.error("Error saving todo:", err);
@@ -88,7 +87,7 @@ export default function TaskTrackerTab({ members }) {
     const nextStatus = todo.status === 'completed' ? 'pending' : 'completed';
     const { completed_at: _prevCompletedAt, ...rest } = todo;
     try {
-      await setDoc(doc(db, 'todos', todo.id), {
+      await setDoc(doc(familyRef, 'todos', todo.id), {
         ...rest,
         status: nextStatus,
         ...(nextStatus === 'completed' ? { completed_at: Date.now() } : {}),
@@ -101,7 +100,7 @@ export default function TaskTrackerTab({ members }) {
   const handleDeleteTodo = async (id) => {
     if (!window.confirm('האם למחוק את המשימה?')) return;
     try {
-      await deleteDoc(doc(db, 'todos', id));
+      await deleteDoc(doc(familyRef, 'todos', id));
     } catch (err) {
       console.error("Error deleting todo:", err);
     }

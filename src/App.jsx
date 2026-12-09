@@ -3,6 +3,8 @@ import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shi
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
+import { getUserProfile } from './utils/families';
+import FamilySetup from './components/FamilySetup';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
@@ -29,25 +31,21 @@ const ShoppingAndPantryTab = lazy(loadShopping);
 const PersonalAssetsTab = lazy(loadAssets);
 const QuickScheduleModal = lazy(loadQuickSchedule);
 
-const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
-  .split(',')
-  .map((e) => e.trim().toLowerCase())
-  .filter(Boolean);
-
-// האימייל האחרון שהתחבר: מאפשר להציג את האפליקציה מיד בפתיחה, בלי לחכות לאימות המלא מול גוגל (שלוקח כשנייה).
-// זו רק הצגה מקומית של נתונים שכבר שמורים במכשיר; ההרשאה האמיתית נבדקת בשרת, ואם האימות נכשל חוזרים למסך ההתחברות.
+// המשתמש האחרון והמשפחה שלו: מאפשר להציג את האפליקציה מיד בפתיחה, בלי לחכות לאימות המלא מול גוגל (שלוקח כשנייה).
+// זו רק הצגה מקומית של נתונים שכבר שמורים במכשיר; ההרשאה האמיתית נבדקת בשרת (כללי Firestore), ואם האימות נכשל חוזרים למסך ההתחברות.
 const LAST_USER_KEY = 'family-planner-last-user';
-const readLastUserEmail = () => {
+const readLastUser = () => {
   try {
-    const email = localStorage.getItem(LAST_USER_KEY);
-    return email && AUTHORIZED_EMAILS.includes(email.trim().toLowerCase()) ? email : null;
+    const raw = localStorage.getItem(LAST_USER_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed?.email && parsed?.familyId ? parsed : null;
   } catch {
     return null;
   }
 };
-const writeLastUserEmail = (email) => {
+const writeLastUser = (value) => {
   try {
-    if (email) localStorage.setItem(LAST_USER_KEY, email);
+    if (value) localStorage.setItem(LAST_USER_KEY, JSON.stringify(value));
     else localStorage.removeItem(LAST_USER_KEY);
   } catch {
     // אחסון חסום: פשוט לא נשמר
@@ -56,6 +54,9 @@ const writeLastUserEmail = (email) => {
 
 const TELEGRAM_BOT_TOKEN = (import.meta.env.VITE_TELEGRAM_BOT_TOKEN || '').trim();
 const TELEGRAM_CHAT_ID = (import.meta.env.VITE_TELEGRAM_CHAT_ID || '').trim();
+// התראות טלגרם נשלחות רק עבור המשפחה הזו (כדי שמשפחות אחרות לא ישלחו לקבוצה שלכם)
+const TELEGRAM_FAMILY_ID = (import.meta.env.VITE_TELEGRAM_FAMILY_ID || '').trim();
+let activeFamilyId = null;
 
 const HEBREW_MONTHS = [
   'ינואר',
@@ -109,6 +110,7 @@ const escapeHtml = (value) =>
 
 const sendTelegramNotification = async (task, actionType) => {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) return;
+  if (!TELEGRAM_FAMILY_ID || activeFamilyId !== TELEGRAM_FAMILY_ID) return;
   if (!task || !task.date) return;
 
   const todaySundayStr = getSundayOfWeek(new Date());
@@ -173,9 +175,11 @@ const sendTelegramNotification = async (task, actionType) => {
 };
 
 export default function App() {
-  const [lastUserEmail] = useState(readLastUserEmail);
-  const [user, setUser] = useState(() => (lastUserEmail ? { email: lastUserEmail } : null));
-  const [authChecking, setAuthChecking] = useState(() => !lastUserEmail);
+  const [lastUser] = useState(readLastUser);
+  const [user, setUser] = useState(() => (lastUser ? { email: lastUser.email } : null));
+  const [familyId, setFamilyId] = useState(() => lastUser?.familyId || null);
+  const [authChecking, setAuthChecking] = useState(() => !lastUser);
+  const [profileLoading, setProfileLoading] = useState(() => !lastUser);
   const [authError, setAuthError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
 
@@ -282,9 +286,11 @@ export default function App() {
   const currentSystemWeekStart = getSundayOfWeek(new Date());
   const currentSystemMonthStr = getFirstOfMonthStr(new Date());
 
-  const isAuthorizedUser = Boolean(
-    user?.email && AUTHORIZED_EMAILS.includes(user.email.trim().toLowerCase())
-  );
+  const isAuthorizedUser = Boolean(user && familyId);
+  const familyRef = useMemo(() => (familyId ? doc(db, 'families', familyId) : null), [familyId]);
+  useEffect(() => {
+    activeFamilyId = familyId;
+  }, [familyId]);
 
   const passesFilters = useCallback(
     (e) => {
@@ -361,15 +367,27 @@ export default function App() {
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       markTiming('auth_ready');
-      writeLastUserEmail(currentUser?.email || null);
       setUser(currentUser);
       setAuthChecking(false);
-      if (currentUser && currentUser.email) {
-        const allowed = AUTHORIZED_EMAILS.includes(currentUser.email.trim().toLowerCase());
-        setAuthError(allowed ? '' : `החשבון ${currentUser.email} אינו מורשה לגשת למערכת.`);
-      } else {
-        setAuthError('');
+      setAuthError('');
+      if (!currentUser) {
+        writeLastUser(null);
+        setFamilyId(null);
+        setProfileLoading(false);
+        return;
       }
+      // הפרופיל קובע לאיזו משפחה המשתמש שייך
+      getUserProfile(currentUser.uid)
+        .then((profile) => {
+          const id = profile?.familyId || null;
+          setFamilyId(id);
+          writeLastUser(id && currentUser.email ? { email: currentUser.email, familyId: id } : null);
+        })
+        .catch((err) => {
+          // בלי רשת ובלי עותק מקומי של הפרופיל: נשארים עם המשפחה השמורה במכשיר (אם יש)
+          console.error('Failed to load profile:', err);
+        })
+        .finally(() => setProfileLoading(false));
     });
 
     return () => unsubAuth();
@@ -463,7 +481,7 @@ export default function App() {
     let loadedEvents = false;
 
     const unsubTemplates = onSnapshot(
-      collection(db, 'templates'),
+      collection(familyRef, 'templates'),
       (snapshot) => {
         setTemplates(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
       },
@@ -474,7 +492,7 @@ export default function App() {
     );
 
     const unsubEvents = onSnapshot(
-      collection(db, 'events'),
+      collection(familyRef, 'events'),
       (snapshot) => {
         markTiming(snapshot.metadata.fromCache ? 'data_from_device' : 'data_from_server');
         setEvents(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
@@ -491,7 +509,7 @@ export default function App() {
     );
 
     const unsubMembers = onSnapshot(
-      collection(db, 'members'),
+      collection(familyRef, 'members'),
       (snapshot) => {
         setMembers(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
       },
@@ -506,7 +524,7 @@ export default function App() {
       unsubEvents();
       unsubMembers();
     };
-  }, [isAuthorizedUser, showToast]);
+  }, [isAuthorizedUser, familyRef, showToast]);
 
   // ברצף השבועי (א' -> ש'): מציב את היום הנוכחי בראש התצוגה כך שגלילה שמאלה עוברת לימים הבאים וגלילה ימינה לימים הקודמים
   useEffect(() => {
@@ -533,11 +551,24 @@ export default function App() {
     return () => cancelAnimationFrame(frame);
   }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, updateVisibleDates]);
 
-  if (authChecking) {
+  if (authChecking || (user && profileLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">
         בודק התחברות...
       </div>
+    );
+  }
+
+  if (user && !familyId) {
+    return (
+      <FamilySetup
+        user={user}
+        onDone={(id) => {
+          setFamilyId(id);
+          writeLastUser(user.email ? { email: user.email, familyId: id } : null);
+        }}
+        onSignOut={handleSignOut}
+      />
     );
   }
 
@@ -552,7 +583,7 @@ export default function App() {
           <div className="space-y-1">
             <h1 className="text-xl font-extrabold text-slate-900">המערכת המשפחתית</h1>
             <p className="text-xs text-slate-500">
-              התחבר עם חשבון Google המורשה כדי לגשת ללו״ז, למשימות ולפיננסי.
+              התחבר עם חשבון Google כדי לגשת ללו״ז, למשימות ולפיננסי של המשפחה.
             </p>
           </div>
 
@@ -673,7 +704,7 @@ export default function App() {
 
       const batch = writeBatch(db);
       newlyCreated.forEach((item) => {
-        batch.set(doc(db, 'events', item.id), item);
+        batch.set(doc(familyRef, 'events', item.id), item);
       });
       await batch.commit();
 
@@ -683,7 +714,7 @@ export default function App() {
         onAction: async () => {
           try {
             const undoBatch = writeBatch(db);
-            newlyCreated.forEach((item) => undoBatch.delete(doc(db, 'events', item.id)));
+            newlyCreated.forEach((item) => undoBatch.delete(doc(familyRef, 'events', item.id)));
             await undoBatch.commit();
           } catch (err) {
             console.error('Error undoing populate:', err);
@@ -719,7 +750,7 @@ export default function App() {
   const handleToggleCompleteTask = async (task) => {
     try {
       await setDoc(
-        doc(db, 'events', task.id),
+        doc(familyRef, 'events', task.id),
         { ...task, is_completed: !task.is_completed },
         { merge: true }
       );
@@ -781,15 +812,15 @@ export default function App() {
       const newInstance = { ...task, id: newInstanceId, template_id: newTemplateId, status: 'active' };
 
       const batch = writeBatch(db);
-      batch.set(doc(db, 'templates', newTemplateId), newTemplate);
-      batch.set(doc(db, 'events', newInstanceId), newInstance);
+      batch.set(doc(familyRef, 'templates', newTemplateId), newTemplate);
+      batch.set(doc(familyRef, 'events', newInstanceId), newInstance);
       const futureInstances = buildFutureInstances(newTemplate, task.date);
-      futureInstances.forEach((ev) => batch.set(doc(db, 'events', ev.id), ev));
+      futureInstances.forEach((ev) => batch.set(doc(familyRef, 'events', ev.id), ev));
       futureCount = futureInstances.length;
       await batch.commit();
     } else {
       const oneOffId = `oneoff_${Date.now()}`;
-      await setDoc(doc(db, 'events', oneOffId), { ...task, id: oneOffId, template_id: null, status: 'active' });
+      await setDoc(doc(familyRef, 'events', oneOffId), { ...task, id: oneOffId, template_id: null, status: 'active' });
     }
 
     await sendTelegramNotification(task, 'added');
@@ -815,7 +846,7 @@ export default function App() {
     // Restore original event to its previous date
     const originalEvent = events.find((e) => e.id === task.id);
     if (originalEvent) {
-      batch.set(doc(db, 'events', originalEvent.id), {
+      batch.set(doc(familyRef, 'events', originalEvent.id), {
         ...originalEvent,
         date: previousDate,
       });
@@ -823,11 +854,11 @@ export default function App() {
     // Create new template for duplicated routine if needed
     if (isRoutine && dupTemplateId) {
       const dupTemplate = { ...duplicatedEvent, id: dupTemplateId };
-      batch.set(doc(db, 'templates', dupTemplateId), dupTemplate);
-      buildFutureInstances(dupTemplate, task.date).forEach((ev) => batch.set(doc(db, 'events', ev.id), ev));
+      batch.set(doc(familyRef, 'templates', dupTemplateId), dupTemplate);
+      buildFutureInstances(dupTemplate, task.date).forEach((ev) => batch.set(doc(familyRef, 'events', ev.id), ev));
     }
     // Create the duplicated event
-    batch.set(doc(db, 'events', duplicatedId), duplicatedEvent);
+    batch.set(doc(familyRef, 'events', duplicatedId), duplicatedEvent);
     await batch.commit();
 
     await sendTelegramNotification(duplicatedEvent, 'added');
@@ -845,7 +876,7 @@ export default function App() {
     if (task.template_id && editScope === 'template') {
       // Template-wide edit: update template and unmodified future instances
       batch.set(
-        doc(db, 'templates', task.template_id),
+        doc(familyRef, 'templates', task.template_id),
         {
           id: task.template_id,
           ...pickRoutineFields(task),
@@ -856,26 +887,26 @@ export default function App() {
 
       events.forEach((e) => {
         if (e.id === task.id) {
-          batch.set(doc(db, 'events', e.id), { ...task, is_modified: false });
+          batch.set(doc(familyRef, 'events', e.id), { ...task, is_modified: false });
         } else if (
           e.template_id === task.template_id &&
           e.date >= task.date &&
           !e.is_modified &&
           e.status !== 'cancelled'
         ) {
-          batch.set(doc(db, 'events', e.id), { ...e, ...pickRoutineFields(task) });
+          batch.set(doc(familyRef, 'events', e.id), { ...e, ...pickRoutineFields(task) });
         }
       });
     } else {
       // Instance edit: just mark as modified
-      batch.set(doc(db, 'events', task.id), { ...task, is_modified: true });
+      batch.set(doc(familyRef, 'events', task.id), { ...task, is_modified: true });
     }
 
     // Handle date move: leave cancelled marker at original date
     if (dateMoved) {
       const originalEvent = events.find((e) => e.id === task.id);
       const markerId = `cancelled_${Date.now()}`;
-      batch.set(doc(db, 'events', markerId), {
+      batch.set(doc(familyRef, 'events', markerId), {
         ...(originalEvent || task),
         id: markerId,
         date: previousDate,
@@ -885,7 +916,7 @@ export default function App() {
       // If returning a cancelled instance to a date that already has a cancel marker, remove it
       events.forEach((e) => {
         if (e.status === 'cancelled' && e.template_id === task.template_id && e.date === task.date) {
-          batch.delete(doc(db, 'events', e.id));
+          batch.delete(doc(familyRef, 'events', e.id));
         }
       });
     }
@@ -898,9 +929,9 @@ export default function App() {
   const restoreDocs = async ({ template = null, eventDocs = [], memberDoc = null }) => {
     try {
       const batch = writeBatch(db);
-      if (template) batch.set(doc(db, 'templates', template.id), template);
-      eventDocs.forEach((e) => batch.set(doc(db, 'events', e.id), e));
-      if (memberDoc) batch.set(doc(db, 'members', memberDoc.id), memberDoc);
+      if (template) batch.set(doc(familyRef, 'templates', template.id), template);
+      eventDocs.forEach((e) => batch.set(doc(familyRef, 'events', e.id), e));
+      if (memberDoc) batch.set(doc(familyRef, 'members', memberDoc.id), memberDoc);
       await batch.commit();
       showToast('הפעולה בוטלה', { tone: 'success' });
     } catch (err) {
@@ -917,8 +948,8 @@ export default function App() {
           (e) => e.template_id === taskToDelete.template_id && e.date >= taskToDelete.date
         );
         const batch = writeBatch(db);
-        batch.delete(doc(db, 'templates', taskToDelete.template_id));
-        removedEvents.forEach((e) => batch.delete(doc(db, 'events', e.id)));
+        batch.delete(doc(familyRef, 'templates', taskToDelete.template_id));
+        removedEvents.forEach((e) => batch.delete(doc(familyRef, 'events', e.id)));
         await batch.commit();
         showToast('השגרה נמחקה מכאן והלאה', {
           actionLabel: 'בטל',
@@ -928,9 +959,9 @@ export default function App() {
         const original = events.find((e) => e.id === taskToDelete.id) || taskToDelete;
         if (taskToDelete.template_id) {
           // מחיקת מופע בודד של שגרה: מסמנים כמבוטל (ולא מוחקים) כדי ש"טען שגרה" לא ייצור אותו מחדש
-          await setDoc(doc(db, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled', show_cancelled: true });
+          await setDoc(doc(familyRef, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled', show_cancelled: true });
         } else {
-          await deleteDoc(doc(db, 'events', taskToDelete.id));
+          await deleteDoc(doc(familyRef, 'events', taskToDelete.id));
         }
         showToast(taskToDelete.template_id ? 'האירוע בוטל' : 'האירוע נמחק', {
           actionLabel: 'בטל',
@@ -946,7 +977,7 @@ export default function App() {
   // החזרת אירוע שבוטל
   const handleRestoreCancelled = async (task) => {
     try {
-      await setDoc(doc(db, 'events', task.id), { ...task, status: 'active', show_cancelled: false });
+      await setDoc(doc(familyRef, 'events', task.id), { ...task, status: 'active', show_cancelled: false });
       showToast('האירוע שוחזר', { tone: 'success' });
     } catch (err) {
       console.error('Error restoring cancelled event:', err);
@@ -957,10 +988,10 @@ export default function App() {
   // הסרת אירוע מבוטל מהתצוגה (נשאר כסימון מבוטל כדי ש"טען שגרה" לא ייצור אותו מחדש)
   const handleHideCancelled = async (task) => {
     try {
-      await setDoc(doc(db, 'events', task.id), { ...task, show_cancelled: false });
+      await setDoc(doc(familyRef, 'events', task.id), { ...task, show_cancelled: false });
       showToast('הוסר מהתצוגה', {
         actionLabel: 'בטל',
-        onAction: () => setDoc(doc(db, 'events', task.id), { ...task, show_cancelled: true }),
+        onAction: () => setDoc(doc(familyRef, 'events', task.id), { ...task, show_cancelled: true }),
       });
     } catch (err) {
       console.error('Error hiding cancelled event:', err);
@@ -971,7 +1002,7 @@ export default function App() {
   const handleAddMember = async (name) => {
     try {
       const id = `member_${Date.now()}`;
-      await setDoc(doc(db, 'members', id), { id, name });
+      await setDoc(doc(familyRef, 'members', id), { id, name });
     } catch (err) {
       console.error('Error adding member:', err);
       showToast('הוספת בן המשפחה נכשלה', { tone: 'error' });
@@ -981,7 +1012,7 @@ export default function App() {
   const handleDeleteMember = async (id) => {
     try {
       const memberDoc = members.find((m) => m.id === id) || null;
-      await deleteDoc(doc(db, 'members', id));
+      await deleteDoc(doc(familyRef, 'members', id));
       showToast('בן המשפחה הוסר', {
         actionLabel: 'בטל',
         onAction: () => memberDoc && restoreDocs({ memberDoc }),
@@ -1589,15 +1620,15 @@ export default function App() {
           )
         ) : activeTab === 'todos' ? (
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
-            <TaskTrackerTab members={members} />
+            <TaskTrackerTab members={members} familyRef={familyRef} />
           </Suspense>
         ) : activeTab === 'shopping' ? (
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
-            <ShoppingAndPantryTab />
+            <ShoppingAndPantryTab familyRef={familyRef} />
           </Suspense>
         ) : (
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
-            <PersonalAssetsTab members={members} />
+            <PersonalAssetsTab members={members} familyRef={familyRef} />
           </Suspense>
         )}
       </main>
@@ -1650,6 +1681,7 @@ export default function App() {
         onChange={handleSettingsChange}
         members={members}
         timings={isSettingsOpen ? getTimings() : null}
+        familyRef={familyRef}
       />
 
       <Toast toast={toast} onClose={dismissToast} />

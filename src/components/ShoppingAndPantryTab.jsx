@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase';
 import { ShoppingCart, Home, Plus, Minus, Check, Trash2, AlertTriangle, X, CheckCircle2, Tag, FolderPlus } from 'lucide-react';
 
 const GENERAL_CATEGORY = 'כללי';
@@ -102,7 +101,7 @@ function FilterBanner({ query, onClear, clearClassName }) {
   );
 }
 
-export default function ShoppingAndPantryTab() {
+export default function ShoppingAndPantryTab({ familyRef }) {
   const [subTab, setSubTab] = useState('pantry'); // 'pantry' (ברירת מחדל) | 'shopping'
 
   const [pantryItems, setPantryItems] = useState([]);
@@ -176,11 +175,11 @@ export default function ShoppingAndPantryTab() {
   };
 
   useEffect(() => {
-    const unsubPantry = onSnapshot(collection(db, 'pantry_items'), (snap) => setPantryItems(toSortedItems(snap)));
-    const unsubShopping = onSnapshot(collection(db, 'shopping_items'), (snap) => setShoppingItems(toSortedItems(snap)));
-    const unsubCatalog = onSnapshot(collection(db, 'product_catalog'), (snap) => setCatalog(toSortedItems(snap)));
+    const unsubPantry = onSnapshot(collection(familyRef, 'pantry_items'), (snap) => setPantryItems(toSortedItems(snap)));
+    const unsubShopping = onSnapshot(collection(familyRef, 'shopping_items'), (snap) => setShoppingItems(toSortedItems(snap)));
+    const unsubCatalog = onSnapshot(collection(familyRef, 'product_catalog'), (snap) => setCatalog(toSortedItems(snap)));
 
-    const unsubCategories = onSnapshot(collection(db, 'product_categories'), (snap) => {
+    const unsubCategories = onSnapshot(collection(familyRef, 'product_categories'), (snap) => {
       const names = snap.docs
         .map(d => normalizeCategoryName(d.data()?.name || d.id))
         .filter(Boolean);
@@ -193,7 +192,7 @@ export default function ShoppingAndPantryTab() {
       unsubCatalog();
       unsubCategories();
     };
-  }, []);
+  }, [familyRef]);
 
   const allCategories = useMemo(() => {
     const baseWithoutGeneral = DEFAULT_CATEGORIES.filter(c => c !== GENERAL_CATEGORY);
@@ -230,9 +229,9 @@ export default function ShoppingAndPantryTab() {
 
     if (!existing) {
       const id = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      await setDoc(doc(db, 'product_catalog', id), { id, name: cleanName, category: cleanCategory });
+      await setDoc(doc(familyRef, 'product_catalog', id), { id, name: cleanName, category: cleanCategory });
     } else if (cleanCategory !== GENERAL_CATEGORY || !existing.category) {
-      await updateDoc(doc(db, 'product_catalog', existing.id), { category: cleanCategory });
+      await updateDoc(doc(familyRef, 'product_catalog', existing.id), { category: cleanCategory });
     }
   };
 
@@ -247,7 +246,7 @@ export default function ShoppingAndPantryTab() {
     );
     if (!alreadyInCustom) {
       const docId = `cat_group_${encodeURIComponent(normalizeItemName(cleanCat))}`;
-      await setDoc(doc(db, 'product_categories', docId), {
+      await setDoc(doc(familyRef, 'product_categories', docId), {
         name: cleanCat,
         createdAt: Date.now(),
       }, { merge: true });
@@ -257,7 +256,7 @@ export default function ShoppingAndPantryTab() {
 
   const handleAssignItemCategory = async (targetCollection, item, rawCategory) => {
     const cleanCat = await ensureCategoryExists(rawCategory);
-    await updateDoc(doc(db, targetCollection, item.id), {
+    await updateDoc(doc(familyRef, targetCollection, item.id), {
       category: cleanCat,
     });
     await saveToCatalog(item.name, cleanCat);
@@ -299,13 +298,13 @@ export default function ShoppingAndPantryTab() {
     const isFlag = isFlagByName(name, existing?.category || resolvedCat);
 
     if (existing) {
-      await updateDoc(doc(db, 'shopping_items', existing.id), {
+      await updateDoc(doc(familyRef, 'shopping_items', existing.id), {
         quantity: isFlag ? 1 : (existing.quantity || 1) + qty,
         category: normalizeCategoryName(existing.category || resolvedCat),
       });
     } else {
       const id = `shop_${Date.now()}`;
-      await setDoc(doc(db, 'shopping_items', id), {
+      await setDoc(doc(familyRef, 'shopping_items', id), {
         id,
         name,
         quantity: isFlag ? 1 : qty,
@@ -325,7 +324,7 @@ export default function ShoppingAndPantryTab() {
   };
 
   const handleIncreaseShoppingItemQty = async (item) => {
-    await updateDoc(doc(db, 'shopping_items', item.id), {
+    await updateDoc(doc(familyRef, 'shopping_items', item.id), {
       quantity: (Number(item.quantity) || 1) + 1
     });
   };
@@ -333,7 +332,7 @@ export default function ShoppingAndPantryTab() {
   const handleDecreaseShoppingItemQty = async (item) => {
     const currentQty = Number(item.quantity) || 1;
     if (currentQty <= 1) return;
-    await updateDoc(doc(db, 'shopping_items', item.id), {
+    await updateDoc(doc(familyRef, 'shopping_items', item.id), {
       quantity: currentQty - 1
     });
   };
@@ -356,7 +355,7 @@ export default function ShoppingAndPantryTab() {
 
     const isFlag = normalizeCategoryName(resolvedCat) === PRODUCE_CATEGORY;
     const id = `pantry_${Date.now()}`;
-    await setDoc(doc(db, 'pantry_items', id), {
+    await setDoc(doc(familyRef, 'pantry_items', id), {
       id,
       name,
       quantity: isFlag ? 1 : qty,
@@ -379,7 +378,7 @@ export default function ShoppingAndPantryTab() {
     if (currentQty <= 0) return;
 
     const nextQty = currentQty - 1;
-    await updateDoc(doc(db, 'pantry_items', item.id), {
+    await updateDoc(doc(familyRef, 'pantry_items', item.id), {
       quantity: nextQty
     });
 
@@ -390,14 +389,14 @@ export default function ShoppingAndPantryTab() {
 
   const handleIncreasePantry = async (item) => {
     const nextQty = (Number(item.quantity) || 0) + 1;
-    await updateDoc(doc(db, 'pantry_items', item.id), {
+    await updateDoc(doc(familyRef, 'pantry_items', item.id), {
       quantity: nextQty
     });
   };
 
   // פריט יש / אין: "יש" = 1, "אין" = 0
   const handleSetPantryFlag = async (item, hasItem) => {
-    await updateDoc(doc(db, 'pantry_items', item.id), { quantity: hasItem ? 1 : 0 });
+    await updateDoc(doc(familyRef, 'pantry_items', item.id), { quantity: hasItem ? 1 : 0 });
     if (!hasItem) {
       promptRestock(item);
     }
@@ -406,7 +405,7 @@ export default function ShoppingAndPantryTab() {
   // מעבר בין מעקב בכמות למעקב יש / אין
   const handleSetTrackMode = async (item, mode) => {
     const qty = Math.max(0, Number(item.quantity) || 0);
-    await updateDoc(doc(db, 'pantry_items', item.id), {
+    await updateDoc(doc(familyRef, 'pantry_items', item.id), {
       track_mode: mode,
       quantity: mode === 'flag' ? (qty > 0 ? 1 : 0) : qty,
     });
@@ -418,11 +417,11 @@ export default function ShoppingAndPantryTab() {
   };
 
   const handleDeletePantryItem = async (id) => {
-    await deleteDoc(doc(db, 'pantry_items', id));
+    await deleteDoc(doc(familyRef, 'pantry_items', id));
   };
 
   const handleToggleLowStock = async (item) => {
-    await updateDoc(doc(db, 'pantry_items', item.id), {
+    await updateDoc(doc(familyRef, 'pantry_items', item.id), {
       lowStock: !item.lowStock
     });
   };
@@ -433,7 +432,7 @@ export default function ShoppingAndPantryTab() {
     const existingPantry = findByName(pantryItems, shopItem.name);
 
     if (existingPantry) {
-      await updateDoc(doc(db, 'pantry_items', existingPantry.id), {
+      await updateDoc(doc(familyRef, 'pantry_items', existingPantry.id), {
         // פריט יש / אין: קנייה פשוט הופכת אותו ל"יש"
         quantity: isFlagItem(existingPantry) ? 1 : (Number(existingPantry.quantity) || 0) + boughtQty,
         category: itemCategory !== GENERAL_CATEGORY ? itemCategory : normalizeCategoryName(existingPantry.category),
@@ -442,7 +441,7 @@ export default function ShoppingAndPantryTab() {
     } else {
       const id = `pantry_${Date.now()}`;
       const isFlag = itemCategory === PRODUCE_CATEGORY;
-      await setDoc(doc(db, 'pantry_items', id), {
+      await setDoc(doc(familyRef, 'pantry_items', id), {
         id,
         name: shopItem.name,
         quantity: isFlag ? 1 : boughtQty,
@@ -452,11 +451,11 @@ export default function ShoppingAndPantryTab() {
       });
     }
 
-    await deleteDoc(doc(db, 'shopping_items', shopItem.id));
+    await deleteDoc(doc(familyRef, 'shopping_items', shopItem.id));
   };
 
   const handleToggleShoppingChecked = async (item) => {
-    await updateDoc(doc(db, 'shopping_items', item.id), { checked: !item.checked });
+    await updateDoc(doc(familyRef, 'shopping_items', item.id), { checked: !item.checked });
   };
 
   // מעביר את כל הפריטים המסומנים למלאי ומסיר אותם מרשימת הקניות
@@ -468,7 +467,7 @@ export default function ShoppingAndPantryTab() {
   };
 
   const handleDeleteShoppingItem = async (id) => {
-    await deleteDoc(doc(db, 'shopping_items', id));
+    await deleteDoc(doc(familyRef, 'shopping_items', id));
   };
 
   const pantryFilterQuery = newPantryName.trim().toLowerCase();
