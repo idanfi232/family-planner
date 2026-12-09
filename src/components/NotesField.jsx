@@ -5,6 +5,8 @@ import { StickyNote, X } from 'lucide-react';
 export default function NotesField({ value, onChange, placeholder, title = 'הערות', compact = false }) {
   const [open, setOpen] = useState(false);
   const text = value || '';
+  const placeholderText = placeholder || 'הוסף הערה...';
+  const close = () => setOpen(false);
 
   return (
     <>
@@ -19,12 +21,12 @@ export default function NotesField({ value, onChange, placeholder, title = 'הע
         {text ? (
           <span className={`block break-words text-slate-800 ${compact ? 'line-clamp-1' : 'line-clamp-2'}`}>{text}</span>
         ) : (
-          <span className="block text-slate-400">{placeholder || 'הוסף הערה...'}</span>
+          <span className="block text-slate-400">{placeholderText}</span>
         )}
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={() => setOpen(false)}>
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={close}>
           <div
             className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -33,7 +35,7 @@ export default function NotesField({ value, onChange, placeholder, title = 'הע
               <h4 className="flex items-center gap-1.5 text-base font-bold text-slate-800">
                 <StickyNote className="h-4 w-4 text-amber-600" /> {title}
               </h4>
-              <button type="button" onClick={() => setOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="סגור">
+              <button type="button" onClick={close} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="סגור">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -43,7 +45,7 @@ export default function NotesField({ value, onChange, placeholder, title = 'הע
                 autoFocus
                 value={text}
                 onChange={(e) => onChange(e.target.value)}
-                placeholder={placeholder || 'הוסף הערה...'}
+                placeholder={placeholderText}
                 className="h-[50vh] w-full resize-none rounded-xl border border-slate-300 px-3 py-2.5 text-base leading-relaxed text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
               />
             </div>
@@ -51,7 +53,7 @@ export default function NotesField({ value, onChange, placeholder, title = 'הע
             <div className="flex justify-end border-t px-5 py-3">
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={close}
                 className="rounded-xl bg-blue-600 px-6 py-2 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 סיום

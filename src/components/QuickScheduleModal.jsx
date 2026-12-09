@@ -21,6 +21,14 @@ const adaptForMember = (item, member) => {
   return { ...item, time: derived.time, end_time: derived.end_time, _stageLines: shown };
 };
 
+const compareByTime = (a, b) => (a.time || '').localeCompare(b.time || '');
+
+// "08:00-09:00" (או רק שעת התחלה) לשורת אירוע
+const formatRange = (item) => `${item.time || ''}${item.end_time ? `-${item.end_time}` : ''}`;
+
+// YYYY-MM-DD -> DD/MM
+const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
+
 const StageLines = ({ stages, className = '' }) =>
   stages && stages.length > 0 ? (
     <div className={`mt-1 space-y-0.5 text-[11px] ${className}`}>
@@ -97,7 +105,6 @@ export default function QuickScheduleModal({
   }, [localWeekStart, allEvents]);
 
   const weekEndStr = activeWeekDays[6]?.dateStr || '';
-  const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
 
   const getCategoryName = (catId) => {
     const normalized = normalizeCategory(catId);
@@ -105,19 +112,22 @@ export default function QuickScheduleModal({
   };
 
   const weeklyByDay = useMemo(() => {
+    // שבוע שעדיין לא נטענה אליו השגרה אינו "מבוטל" - מסיקים ביטול רק אם יש בשבוע מופעי שגרה
+    const weekHasRoutineInstances = (allEvents || []).some(
+      (ev) =>
+        ev.template_id &&
+        ev.date >= activeWeekDays[0].dateStr &&
+        ev.date <= activeWeekDays[6].dateStr
+    );
+
     return activeWeekDays.map((day) => {
+      // day.tasks כבר בלי אירועים מבוטלים
       const activeDayTasks = (day.tasks || [])
-        .filter((item) => {
-          if (item.status === 'cancelled') return false;
-          return matchesQuickMember(item, activeMember);
-        })
+        .filter((item) => matchesQuickMember(item, activeMember))
         .map((item) => adaptForMember(item, activeMember));
 
       const explicitCancelled = (allEvents || [])
-        .filter((ev) => {
-          if (ev.date !== day.dateStr || ev.status !== 'cancelled') return false;
-          return matchesQuickMember(ev, activeMember);
-        })
+        .filter((ev) => ev.date === day.dateStr && ev.status === 'cancelled' && matchesQuickMember(ev, activeMember))
         .map((ev) => ({ ...ev, _isCancelled: true }));
 
       const cancelledTemplateIds = new Set(
@@ -126,14 +136,6 @@ export default function QuickScheduleModal({
 
       const activeTemplateIdsOnDay = new Set(
         activeDayTasks.map((ev) => ev.template_id).filter(Boolean)
-      );
-
-      // שבוע שעדיין לא נטענה אליו השגרה אינו "מבוטל" - מסיקים ביטול רק אם יש בשבוע מופעי שגרה
-      const weekHasRoutineInstances = (allEvents || []).some(
-        (ev) =>
-          ev.template_id &&
-          ev.date >= activeWeekDays[0].dateStr &&
-          ev.date <= activeWeekDays[6].dateStr
       );
 
       const implicitCancelledTemplates = (templates || [])
@@ -158,9 +160,7 @@ export default function QuickScheduleModal({
           _isCancelled: true,
         }));
 
-      const cancelledItems = [...explicitCancelled, ...implicitCancelledTemplates].sort((a, b) =>
-        (a.time || '').localeCompare(b.time || '')
-      );
+      const cancelledItems = [...explicitCancelled, ...implicitCancelledTemplates].sort(compareByTime);
 
       const lessons = [];
       activeDayTasks.forEach((item) => {
@@ -179,7 +179,7 @@ export default function QuickScheduleModal({
 
       const classes = activeDayTasks
         .filter((item) => normalizeCategory(item.category) === 'class')
-        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        .sort(compareByTime);
 
       const otherEvents = activeDayTasks
         .filter((item) => {
@@ -187,7 +187,7 @@ export default function QuickScheduleModal({
           // מערכת שעות מוצגת בנפרד (שיעורים), אלא אם יש בה שלבים (הסעה/איסוף) - אז היא מוצגת גם כאירוע
           return (cat !== 'school_schedule' || getStages(item).length > 0) && cat !== 'class';
         })
-        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+        .sort(compareByTime);
 
       return {
         ...day,
@@ -319,7 +319,7 @@ export default function QuickScheduleModal({
                       )}
                     </div>
                     <span className="text-[11px] font-medium text-slate-400">
-                      {day.dateStr ? day.dateStr.split('-').slice(1).reverse().join('/') : ''}
+                      {formatShort(day.dateStr)}
                     </span>
                   </div>
 
@@ -379,8 +379,7 @@ export default function QuickScheduleModal({
                                   <span className="truncate">{cls.title}</span>
                                   {(cls.time || cls.end_time) && (
                                     <span className="text-[11px] font-semibold text-indigo-700 shrink-0">
-                                      {cls.time}
-                                      {cls.end_time ? `-${cls.end_time}` : ''}
+                                      {formatRange(cls)}
                                     </span>
                                   )}
                                 </div>
@@ -410,8 +409,7 @@ export default function QuickScheduleModal({
                                   <span className="truncate">{ev.title}</span>
                                   {(ev.time || ev.end_time) && (
                                     <span className="text-[11px] font-semibold text-slate-600 shrink-0">
-                                      {ev.time}
-                                      {ev.end_time ? `-${ev.end_time}` : ''}
+                                      {formatRange(ev)}
                                     </span>
                                   )}
                                 </div>
@@ -463,10 +461,7 @@ export default function QuickScheduleModal({
                                     {getCategoryName(item.category)}
                                   </span>
                                   {(item.time || item.end_time) && (
-                                    <span className="line-through shrink-0">
-                                      {item.time}
-                                      {item.end_time ? `-${item.end_time}` : ''}
-                                    </span>
+                                    <span className="line-through shrink-0">{formatRange(item)}</span>
                                   )}
                                 </div>
                               </li>

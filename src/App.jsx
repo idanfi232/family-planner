@@ -13,7 +13,10 @@ import MembersSettingsModal from './components/MembersSettingsModal';
 import SettingsModal from './components/SettingsModal';
 import { loadSettings, saveSettings } from './utils/settings';
 import { markTiming, getTimings } from './utils/loadTiming';
-import { getStages, formatStageTime } from './utils/stages';
+import { getStages, formatStageTime, stageAssignees } from './utils/stages';
+import Toast, { OfflineBanner } from './components/Toast';
+import NowNextStrip from './components/NowNextStrip';
+import { getPersonColor } from './utils/personColors';
 
 markTiming('code_ready');
 // לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
@@ -25,9 +28,6 @@ const TaskTrackerTab = lazy(loadTaskTracker);
 const ShoppingAndPantryTab = lazy(loadShopping);
 const PersonalAssetsTab = lazy(loadAssets);
 const QuickScheduleModal = lazy(loadQuickSchedule);
-import Toast, { OfflineBanner } from './components/Toast';
-import NowNextStrip from './components/NowNextStrip';
-import { getPersonColor } from './utils/personColors';
 
 const AUTHORIZED_EMAILS = (import.meta.env.VITE_AUTHORIZED_EMAILS || '')
   .split(',')
@@ -145,7 +145,8 @@ const sendTelegramNotification = async (task, actionType) => {
   const stagesLines = stages.length
     ? `\n${stages
         .map((s) => {
-          const who = Array.isArray(s.assignees) && s.assignees.length ? ` – ${escapeHtml(s.assignees.join(', '))}` : '';
+          const names = stageAssignees(s);
+          const who = names.length ? ` – ${escapeHtml(names.join(', '))}` : '';
           return `▫️ ${formatStageTime(s)} ${escapeHtml(s.label || '')}${who}`.replace(/\s+/g, ' ').trim();
         })
         .join('\n')}`
@@ -706,17 +707,14 @@ export default function App() {
     setIsModalOpen(true);
   };
 
-  const handleOpenDuplicateModal = (task) => {
-    setModalMode('duplicate');
+  // פתיחת חלון האירוע לעריכה או לשכפול (בלי מחיקה, לבחירת תאריך חדש)
+  const openTaskModal = (task, mode) => {
+    setModalMode(mode);
     setEditingTask({ ...task });
     setIsModalOpen(true);
   };
-
-  const handleOpenEditModal = (task) => {
-    setModalMode('edit');
-    setEditingTask({ ...task });
-    setIsModalOpen(true);
-  };
+  const handleOpenDuplicateModal = (task) => openTaskModal(task, 'duplicate');
+  const handleOpenEditModal = (task) => openTaskModal(task, 'edit');
 
   const handleToggleCompleteTask = async (task) => {
     try {

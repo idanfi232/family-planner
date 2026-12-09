@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, X } from 'lucide-react';
+import { timeToMinutes } from '../utils/dates';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const BASE_MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
@@ -14,10 +15,11 @@ const DEFAULT_HOUR = 8;
 const LAST_MINUTE = 23 * 60 + 59;
 
 const pad = (n) => String(n).padStart(2, '0');
-const toMin = (t) => {
-  if (!t) return null;
-  const [h, m] = t.split(':').map(Number);
-  return Number.isNaN(h) || Number.isNaN(m) ? null : h * 60 + m;
+// שעה ודקה מתוך HH:MM; בלי ערך מחזיר את ברירות המחדל
+const splitTime = (value, fallbackHour, fallbackMinute) => {
+  if (!value) return [fallbackHour, fallbackMinute];
+  const [h, m] = value.split(':');
+  return [Number(h), Number(m)];
 };
 const fromMin = (total) => {
   const clamped = Math.min(Math.max(total, 0), LAST_MINUTE);
@@ -27,8 +29,7 @@ const fromMin = (total) => {
 function TimeColumn({ label, value, onHour, onMinute, accentClass, defaultHour = DEFAULT_HOUR }) {
   const hourRef = useRef(null);
   const minuteRef = useRef(null);
-  const hour = value ? Number(value.split(':')[0]) : null;
-  const minute = value ? Number(value.split(':')[1]) : null;
+  const [hour, minute] = splitTime(value, null, null);
   const minutes = minute !== null && !BASE_MINUTES.includes(minute) ? [...BASE_MINUTES, minute].sort((a, b) => a - b) : BASE_MINUTES;
 
   // מביאים את הערך הנבחר למרכז הרשימה
@@ -76,24 +77,24 @@ function PickerPanel({ start, end, onConfirm, onClose }) {
   const [s, setS] = useState(start || '');
   const [e, setE] = useState(end || '');
 
-  const startMin = toMin(s);
-  const endMin = toMin(e);
+  const startMin = timeToMinutes(s);
+  const endMin = timeToMinutes(e);
   const invalid = startMin !== null && endMin !== null && endMin <= startMin;
 
   // שינוי שעת ההתחלה מזיז את הסיום כך שמשך האירוע נשמר
   const changeStart = (hour, minute) => {
-    const curH = s ? Number(s.split(':')[0]) : DEFAULT_HOUR;
-    const curM = s ? Number(s.split(':')[1]) : 0;
+    const [curH, curM] = splitTime(s, DEFAULT_HOUR, 0);
     const next = `${pad(hour ?? curH)}:${pad(minute ?? curM)}`;
     if (startMin !== null && endMin !== null && endMin > startMin) {
-      setE(fromMin(toMin(next) + (endMin - startMin)));
+      setE(fromMin(timeToMinutes(next) + (endMin - startMin)));
     }
     setS(next);
   };
 
   const changeEnd = (hour, minute) => {
-    const curH = e ? Number(e.split(':')[0]) : startMin !== null ? Math.floor(startMin / 60) + 1 : DEFAULT_HOUR + 1;
-    const curM = e ? Number(e.split(':')[1]) : 0;
+    // בלי שעת סיום: שעה אחרי ההתחלה (או אחרי שעת ברירת המחדל)
+    const fallbackHour = (startMin !== null ? Math.floor(startMin / 60) : DEFAULT_HOUR) + 1;
+    const [curH, curM] = splitTime(e, fallbackHour, 0);
     setE(`${pad(Math.min(hour ?? curH, 23))}:${pad(minute ?? curM)}`);
   };
 
@@ -172,7 +173,8 @@ function PickerPanel({ start, end, onConfirm, onClose }) {
 
 export default function TimeRangePicker({ start, end, onChange, compact = false }) {
   const [open, setOpen] = useState(false);
-  const label = start ? (end ? `${start} – ${end}` : start) : '';
+  let label = '';
+  if (start) label = end ? `${start} – ${end}` : start;
 
   return (
     <>

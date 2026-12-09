@@ -56,8 +56,7 @@ export default function TaskTrackerTab({ members }) {
   }, []);
 
   const handleOpenAddModal = () => {
-    const newTodo = createEmptyTodo();
-    setCurrentTodo(newTodo);
+    setCurrentTodo(createEmptyTodo());
     setAssigneeMode('');
     setCustomAssigneeText('');
     setIsModalOpen(true);
@@ -126,6 +125,17 @@ export default function TaskTrackerTab({ members }) {
   const totalDone = todos.length - totalActive;
   const visibleTodos = view === 'active' ? activeTodos : doneTodos;
 
+  // כפתור בתוך שורה: לא פותח את חלון העריכה של השורה
+  const toggleStatusFromRow = (e, todo) => {
+    e.stopPropagation();
+    handleToggleStatus(todo);
+  };
+
+  const getEmptyMessage = () => {
+    if (searchQuery.trim()) return 'לא נמצאו משימות תואמות לחיפוש';
+    return view === 'active' ? 'אין משימות פעילות' : 'אין משימות שהושלמו';
+  };
+
   const tabClass = (isActive) =>
     `inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
       isActive ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200/70'
@@ -184,13 +194,7 @@ export default function TaskTrackerTab({ members }) {
       ) : visibleTodos.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
           <FileText className="h-9 w-9 text-slate-300 mb-2" />
-          <p className="text-sm font-medium text-slate-600">
-            {searchQuery.trim()
-              ? 'לא נמצאו משימות תואמות לחיפוש'
-              : view === 'active'
-                ? 'אין משימות פעילות'
-                : 'אין משימות שהושלמו'}
-          </p>
+          <p className="text-sm font-medium text-slate-600">{getEmptyMessage()}</p>
           {!searchQuery.trim() && view === 'active' && (
             <p className="text-xs text-slate-400 mt-1">הוסף משימה חדשה כדי להתחיל לעקוב</p>
           )}
@@ -204,24 +208,23 @@ export default function TaskTrackerTab({ members }) {
               const isOverdue = daysLeft !== null && daysLeft < 0;
               const isDueSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= DUE_SOON_DAYS;
 
+              let rowStateClass = 'hover:bg-slate-50';
+              if (isCompleted) rowStateClass = 'bg-slate-50/60 opacity-70 hover:bg-slate-100';
+              else if (isDueSoon) rowStateClass = 'bg-yellow-100/80 hover:bg-yellow-100';
+
+              let dueDateClass = 'text-slate-500';
+              if (isOverdue) dueDateClass = 'text-red-600';
+              else if (isDueSoon) dueDateClass = 'text-yellow-800';
+
               return (
                 <div
                   key={todo.id}
                   onClick={() => handleOpenEditModal(todo)}
-                  className={`flex cursor-pointer items-center gap-2 px-2.5 py-1.5 transition-colors ${
-                    isCompleted
-                      ? 'bg-slate-50/60 opacity-70 hover:bg-slate-100'
-                      : isDueSoon
-                        ? 'bg-yellow-100/80 hover:bg-yellow-100'
-                        : 'hover:bg-slate-50'
-                  }`}
+                  className={`flex cursor-pointer items-center gap-2 px-2.5 py-1.5 transition-colors ${rowStateClass}`}
                 >
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleStatus(todo);
-                    }}
+                    onClick={(e) => toggleStatusFromRow(e, todo)}
                     className={`shrink-0 rounded p-0.5 transition-colors ${
                       isCompleted ? 'text-emerald-600' : 'text-slate-300 hover:text-emerald-600'
                     }`}
@@ -255,9 +258,7 @@ export default function TaskTrackerTab({ members }) {
 
                   {todo.end_date && (
                     <span
-                      className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold ${
-                        isOverdue ? 'text-red-600' : isDueSoon ? 'text-yellow-800' : 'text-slate-500'
-                      }`}
+                      className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold ${dueDateClass}`}
                       title={`תאריך סיום: ${todo.end_date}`}
                     >
                       <Calendar className="h-3 w-3" />
@@ -268,10 +269,7 @@ export default function TaskTrackerTab({ members }) {
                   {isCompleted && (
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(todo);
-                      }}
+                      onClick={(e) => toggleStatusFromRow(e, todo)}
                       className="shrink-0 rounded-md border border-emerald-300 bg-white px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
                     >
                       החזר

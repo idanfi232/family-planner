@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, AlertTriangle } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
 
-import { FAMILY_ASSIGNEE } from '../utils/assignees';
+import { FAMILY_ASSIGNEE, getItemAssignees, splitNames } from '../utils/assignees';
 import { findConflictsForCandidate } from '../utils/conflicts';
 import TimeRangePicker from './TimeRangePicker';
 import NotesField from './NotesField';
-import { createEmptyStage, getStages, deriveFromStages } from '../utils/stages';
+import { createEmptyStage, getStages, deriveFromStages, stageAssignees } from '../utils/stages';
 
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
@@ -16,16 +16,11 @@ const getDayOfWeekFromDateStr = (dateStr) => {
   return new Date(year, month - 1, day).getDay();
 };
 
-const extractInitialAssignees = (initialTask, members) => {
-  const rawList = Array.isArray(initialTask?.assignees) && initialTask.assignees.length > 0
-    ? initialTask.assignees
-    : initialTask?.assignee
-    ? String(initialTask.assignee)
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-    : [];
+// YYYY-MM-DD -> DD/MM/YYYY
+const formatDisplayDate = (dateStr) => dateStr.split('-').reverse().join('/');
 
+const extractInitialAssignees = (initialTask, members) => {
+  const rawList = getItemAssignees(initialTask);
   const memberNames = (members || []).map((m) => m.name);
   const knownNames = new Set(memberNames);
   const selected = [];
@@ -117,17 +112,28 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     (task.title || '').trim() === (initialTask?.title || '').trim() &&
     (task.time || '') === (initialTask?.time || '');
 
+  const editScope = updateAllFuture ? 'template' : 'instance';
+
+  const getDateActionForSave = () => {
+    if (isDuplicateMode) return 'duplicate';
+    return hasDateChanged ? dateAction : 'move';
+  };
+
+  let modalTitle = 'הוספת אירוע חדש';
+  if (isDuplicateMode) modalTitle = 'שכפול אירוע';
+  else if (isExistingEvent) modalTitle = 'עריכת אירוע';
+
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
 
   // שלבי האירוע (הסעה / בית ספר / איסוף וכד'): כשיש שלבים, השעה והמשתתפים נקבעים מהם
   const stagesList = Array.isArray(task.stages) ? task.stages : [];
   const hasStages = stagesList.length > 0;
 
+  const assigneeOptions = (members || []).map((m) => m.name);
+  const customNames = includeOtherAssignee ? splitNames(customAssigneeText) : [];
+
   // חפיפה עם אירועים קיימים של אותו בן משפחה באותו תאריך (אזהרה בלבד, לא חוסמת שמירה)
-  const candidatePeople = [
-    ...selectedAssignees,
-    ...(includeOtherAssignee ? customAssigneeText.split(',').map((s) => s.trim()).filter(Boolean) : []),
-  ];
+  const candidatePeople = [...selectedAssignees, ...customNames];
   const overlappingEvents = findConflictsForCandidate(
     {
       id: task.id,
@@ -156,10 +162,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         // השלב הראשון מתחיל מהשעות והמשתתפים שכבר הוגדרו לאירוע
         stage.time = prev.time || '';
         stage.end_time = prev.end_time || '';
-        stage.assignees = [
-          ...selectedAssignees,
-          ...(includeOtherAssignee ? customAssigneeText.split(',').map((x) => x.trim()).filter(Boolean) : []),
-        ];
+        stage.assignees = [...candidatePeople];
       }
       return { ...prev, stages: [...current, stage] };
     });
@@ -177,14 +180,14 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   };
 
   const toggleStageAssignee = (stage, name) => {
-    const current = Array.isArray(stage.assignees) ? stage.assignees : [];
+    const current = stageAssignees(stage);
     updateStage(stage.id, {
       assignees: current.includes(name) ? current.filter((n) => n !== name) : [...current, name],
     });
   };
 
   const toggleStageAll = (stage, allNames) => {
-    const current = Array.isArray(stage.assignees) ? stage.assignees : [];
+    const current = stageAssignees(stage);
     const allOn = allNames.length > 0 && allNames.every((n) => current.includes(n));
     updateStage(stage.id, {
       assignees: allOn ? current.filter((n) => !allNames.includes(n)) : [...current, ...allNames.filter((n) => !current.includes(n))],
@@ -194,8 +197,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   // "מישהו אחר" בשלב: שמות חופשיים (מופרדים בפסיק) שנוספים לאחראים שנבחרו מהרשימה
   const changeStageOther = (stage, text) => {
     setStageOther((prev) => ({ ...prev, [stage.id]: text }));
-    const memberPart = (Array.isArray(stage.assignees) ? stage.assignees : []).filter((n) => assigneeOptions.includes(n));
-    const custom = text.split(',').map((x) => x.trim()).filter(Boolean);
+    const memberPart = stageAssignees(stage).filter((n) => assigneeOptions.includes(n));
+    const custom = splitNames(text);
     updateStage(stage.id, { assignees: [...memberPart, ...custom.filter((n) => !memberPart.includes(n))] });
   };
 
@@ -207,7 +210,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         return next;
       });
       updateStage(stage.id, {
-        assignees: (Array.isArray(stage.assignees) ? stage.assignees : []).filter((n) => assigneeOptions.includes(n)),
+        assignees: stageAssignees(stage).filter((n) => assigneeOptions.includes(n)),
       });
     } else {
       setStageOther((prev) => ({ ...prev, [stage.id]: '' }));
@@ -237,14 +240,16 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     }));
   };
 
-  const handleLessonChange = (lessonId, field, value) => {
+  const updateLesson = (lessonId, patch) => {
     setTask((prev) => ({
       ...prev,
       schedule_lessons: (prev.schedule_lessons || []).map((lesson) =>
-        lesson.id === lessonId ? { ...lesson, [field]: value } : lesson
+        lesson.id === lessonId ? { ...lesson, ...patch } : lesson
       ),
     }));
   };
+
+  const handleLessonChange = (lessonId, field, value) => updateLesson(lessonId, { [field]: value });
 
   const handleRemoveLesson = (lessonId) => {
     setTask((prev) => ({
@@ -256,13 +261,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!task.title?.trim()) return;
-    if (!hasStages && includeOtherAssignee && !customAssigneeText.split(',').some((s) => s.trim())) return;
-    const customNames = includeOtherAssignee
-      ? customAssigneeText
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [];
+    if (!hasStages && includeOtherAssignee && customNames.length === 0) return;
 
     const finalAssigneesList = [...selectedAssignees];
     customNames.forEach((cName) => {
@@ -276,7 +275,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     const derived = cleanStages.length > 0 ? deriveFromStages(cleanStages) : null;
     const savedAssignees = derived ? derived.assignees : finalAssigneesList;
     const finalAssigneeSummary = savedAssignees.join(', ');
-    const editScope = updateAllFuture ? 'template' : 'instance';
     const normalizedCategory = normalizeCategory(task.category);
     const cleanedLessons =
       normalizedCategory === 'school_schedule'
@@ -295,7 +293,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
         end_time: derived ? derived.end_time : task.end_time,
         stages: cleanStages,
         schedule_lessons: cleanedLessons,
-        _dateAction: isDuplicateMode ? 'duplicate' : hasDateChanged ? dateAction : 'move',
+        _dateAction: getDateActionForSave(),
         _previousDate: originalDate,
       },
       editScope
@@ -303,7 +301,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     onClose();
   };
 
-  const assigneeOptions = (members || []).map((m) => m.name);
   const allMembersSelected = assigneeOptions.length > 0 && assigneeOptions.every((n) => selectedAssignees.includes(n));
   const toggleAllMembers = () => {
     setSelectedAssignees((prev) =>
@@ -317,9 +314,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl transition-all">
         <div className="flex items-center justify-between border-b px-6 py-4">
-          <h3 className="text-xl font-bold text-slate-800">
-            {isDuplicateMode ? 'שכפול אירוע' : isExistingEvent ? 'עריכת אירוע' : 'הוספת אירוע חדש'}
-          </h3>
+          <h3 className="text-xl font-bold text-slate-800">{modalTitle}</h3>
           <button
             type="button"
             onClick={onClose}
@@ -417,7 +412,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           {isDuplicateMode && (
             <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/80 p-3 text-xs font-bold text-indigo-900">
               <div>
-                האירוע המקורי ב-{originalDate.split('-').reverse().join('/')} יישאר כמו שהוא. אפשר לבחור תאריך אחר או להשאיר את אותו תאריך (ולשנות שעה/משתתפים).
+                האירוע המקורי ב-{formatDisplayDate(originalDate)} יישאר כמו שהוא. אפשר לבחור תאריך אחר או להשאיר את אותו תאריך (ולשנות שעה/משתתפים).
               </div>
               <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg bg-white/70 p-2 text-indigo-900">
                 <span className="flex items-center gap-1.5">
@@ -443,7 +438,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           {hasDateChanged && !isDuplicateMode && (
             <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-3 space-y-2">
               <div className="text-xs font-bold text-blue-950">
-                שינית את התאריך מ-{originalDate.split('-').reverse().join('/')} ל-{task.date.split('-').reverse().join('/')}. מה תרצה לעשות?
+                שינית את התאריך מ-{formatDisplayDate(originalDate)} ל-{formatDisplayDate(task.date)}. מה תרצה לעשות?
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <button
@@ -602,11 +597,11 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               <>
                 <p className="text-[11px] text-slate-500">השעה והמשתתפים של האירוע נקבעים לפי השלבים.</p>
                 {stagesList.map((stage) => {
-                  const stageNames = Array.isArray(stage.assignees) ? stage.assignees : [];
+                  const stageNames = stageAssignees(stage);
                   const allOn = assigneeOptions.length > 1 && assigneeOptions.every((n) => stageNames.includes(n));
-                  const customNames = stageNames.filter((n) => !assigneeOptions.includes(n));
-                  const isOtherOpen = stageOther[stage.id] !== undefined || customNames.length > 0;
-                  const otherText = stageOther[stage.id] ?? customNames.join(', ');
+                  const stageCustomNames = stageNames.filter((n) => !assigneeOptions.includes(n));
+                  const isOtherOpen = stageOther[stage.id] !== undefined || stageCustomNames.length > 0;
+                  const otherText = stageOther[stage.id] ?? stageCustomNames.join(', ');
                   return (
                     <div key={stage.id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
                       <div className="flex items-center gap-2">
@@ -770,14 +765,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                             compact
                             start={lesson.start_time || ''}
                             end={lesson.end_time || ''}
-                            onChange={(start_time, end_time) =>
-                              setTask((prev) => ({
-                                ...prev,
-                                schedule_lessons: (prev.schedule_lessons || []).map((l) =>
-                                  l.id === lesson.id ? { ...l, start_time, end_time } : l
-                                ),
-                              }))
-                            }
+                            onChange={(start_time, end_time) => updateLesson(lesson.id, { start_time, end_time })}
                           />
                         </div>
                       </div>
@@ -844,7 +832,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               <button
                 type="button"
                 onClick={() => {
-                  const editScope = updateAllFuture ? 'template' : 'instance';
                   onDelete(task, editScope);
                   onClose();
                 }}

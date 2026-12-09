@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Copy, Ban, RotateCcw, EyeOff } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
-import { getItemAssignees } from '../utils/assignees';
+import { FAMILY_ASSIGNEE, getItemAssignees } from '../utils/assignees';
 import { getPersonColor } from '../utils/personColors';
+import { timeToMinutes } from '../utils/dates';
 import NoteViewer from './NoteViewer';
 import { getStages, stageAssignees, formatStageTime } from '../utils/stages';
-import { FAMILY_ASSIGNEE } from '../utils/assignees';
 
 const ALL_LABEL = 'כולם';
 
@@ -25,14 +25,49 @@ const BORDER_BY_COLOR = {
   slate: 'border-r-4 border-r-slate-500',
 };
 
+// עיצוב מסגרת הכרטיס לפי מצב האירוע (בוצע / פעיל עכשיו / הבא), בתצוגה המלאה ובתצוגת השבוע הקומפקטית
+const CARD_STATE_CLASS = {
+  completed: 'border-emerald-200 bg-emerald-50/60 opacity-75',
+  active: 'border-emerald-400 bg-emerald-50/40 ring-2 ring-emerald-500/20 shadow-xs',
+  next: 'border-blue-400 bg-blue-50/30 ring-2 ring-blue-500/20 shadow-xs',
+};
+const COMPACT_CARD_STATE_CLASS = {
+  completed: 'border-emerald-200 bg-emerald-50/60 opacity-75',
+  active: 'border-emerald-400 bg-emerald-50/40 ring-1 ring-emerald-500/30',
+  next: 'border-blue-400 bg-blue-50/30 ring-1 ring-blue-500/30',
+};
+
 // משך ברירת מחדל לאירוע בלי שעת סיום, עד שנחשב כאילו הסתיים
 const DEFAULT_DURATION_MINUTES = 60;
 
-const timeToMinutes = (timeStr) => {
-  if (!timeStr) return null;
-  const [h, m] = timeStr.split(':').map(Number);
-  if (isNaN(h) || isNaN(m)) return null;
-  return h * 60 + m;
+const getNowMinutes = () => {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+};
+
+// האם טווח שעות (עם התחלה וסיום אחריה) מתקיים כרגע
+const isRunningAt = (startMin, endMin, nowMin) =>
+  startMin !== null && endMin !== null && endMin > startMin && startMin <= nowMin && nowMin < endMin;
+
+// אירוע נחשב "הסתיים" רק אחרי שעת הסיום שלו. בלי שעת סיום: שעה מההתחלה. אירוע שחוצה חצות נשאר עד סוף היום
+const getEffectiveEndMinutes = (task) => {
+  const startMin = timeToMinutes(task.time);
+  const endMin = timeToMinutes(task.end_time);
+  if (endMin !== null && startMin !== null) return endMin > startMin ? endMin : 24 * 60;
+  if (endMin !== null) return endMin;
+  if (startMin !== null) return startMin + DEFAULT_DURATION_MINUTES;
+  return null;
+};
+
+const formatTimeRange = (item, separator) =>
+  item.end_time ? `${item.time}${separator}${item.end_time}` : item.time;
+
+const hasNoteText = (task) => Boolean(task.notes && task.notes.trim().length > 0);
+
+const formatDateShort = (str) => {
+  if (!str) return '';
+  const [, m, d] = str.split('-');
+  return `${d}/${m}`;
 };
 
 export default function DayColumn({
@@ -55,19 +90,13 @@ export default function DayColumn({
 }) {
   const [showPastEvents, setShowPastEvents] = useState(false);
   const [viewedNote, setViewedNote] = useState(null);
-  const [nowMinutes, setNowMinutes] = useState(() => {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes();
-  });
+  const [nowMinutes, setNowMinutes] = useState(getNowMinutes);
 
   useEffect(() => {
     if (!isToday) return;
-    const interval = setInterval(() => {
-      const now = new Date();
-      setNowMinutes(now.getHours() * 60 + now.getMinutes());
-    }, 60000);
+    const interval = setInterval(() => setNowMinutes(getNowMinutes()), 60000);
     return () => clearInterval(interval);
-  }, [isToday, setNowMinutes]);
+  }, [isToday]);
 
   const conflicts = findConflicts(tasks);
 
@@ -81,6 +110,14 @@ export default function DayColumn({
   const getDisplayAssignees = (task) => compressAssignees(getItemAssignees(task));
   const getAssigneeColor = (name) => getPersonColor(name === ALL_LABEL ? FAMILY_ASSIGNEE : name, members);
 
+  // שם משתתף עם נקודת הצבע שלו
+  const renderAssigneeLabel = (name, className, dotSizeClass) => (
+    <span key={name} className={className}>
+      <span className={`${dotSizeClass} shrink-0 rounded-full ${getAssigneeColor(name).dot}`} />
+      {name}
+    </span>
+  );
+
   const sortedTasks = [...tasks].sort((a, b) => {
     if (!a.time && !b.time) return 0;
     if (!a.time) return 1;
@@ -88,32 +125,13 @@ export default function DayColumn({
     return a.time.localeCompare(b.time);
   });
 
-  const formatDateShort = (str) => {
-    if (!str) return '';
-    const [, m, d] = str.split('-');
-    return `${d}/${m}`;
-  };
-
-  let pastTasks = [];
+  const pastTasks = [];
   let upcomingTasks = sortedTasks;
 
   if (isToday) {
-    pastTasks = [];
     upcomingTasks = [];
-
     sortedTasks.forEach((task) => {
-      const startMin = timeToMinutes(task.time);
-      const endMin = timeToMinutes(task.end_time);
-      // אירוע נחשב "הסתיים" רק אחרי שעת הסיום שלו. בלי שעת סיום: שעה מההתחלה. אירוע שחוצה חצות נשאר עד סוף היום
-      let effectiveEndMin = null;
-      if (endMin !== null && startMin !== null) {
-        effectiveEndMin = endMin > startMin ? endMin : 24 * 60;
-      } else if (endMin !== null) {
-        effectiveEndMin = endMin;
-      } else if (startMin !== null) {
-        effectiveEndMin = startMin + DEFAULT_DURATION_MINUTES;
-      }
-
+      const effectiveEndMin = getEffectiveEndMinutes(task);
       if (effectiveEndMin !== null && effectiveEndMin <= nowMinutes) {
         pastTasks.push(task);
       } else {
@@ -122,18 +140,6 @@ export default function DayColumn({
     });
   }
 
-  // סטטוס "עכשיו" לכל אירוע של היום: כל האירועים שמתקיימים כרגע מסומנים כפעילים (יכולים להיות כמה),
-  // והאירוע/ים הקרובים ביותר שעוד לא התחילו מסומנים כ"הבא"
-  const getLiveStatus = (task) => {
-    if (!isToday || task.is_completed || task.status === 'cancelled') return null;
-    const start = timeToMinutes(task.time);
-    if (start === null) return null;
-    const end = timeToMinutes(task.end_time);
-    if (end !== null && end > start && start <= nowMinutes && nowMinutes < end) return 'active';
-    if (start > nowMinutes && start === nextStartMinutes) return 'next';
-    return null;
-  };
-
   const nextStartMinutes = isToday
     ? upcomingTasks
         .filter((t) => !t.is_completed && t.status !== 'cancelled')
@@ -141,6 +147,38 @@ export default function DayColumn({
         .filter((m) => m !== null && m > nowMinutes)
         .sort((a, b) => a - b)[0]
     : undefined;
+
+  // סטטוס "עכשיו" לכל אירוע של היום: כל האירועים שמתקיימים כרגע מסומנים כפעילים (יכולים להיות כמה),
+  // והאירוע/ים הקרובים ביותר שעוד לא התחילו מסומנים כ"הבא"
+  const getLiveStatus = (task) => {
+    if (!isToday || task.is_completed || task.status === 'cancelled') return null;
+    const start = timeToMinutes(task.time);
+    if (start === null) return null;
+    if (isRunningAt(start, timeToMinutes(task.end_time), nowMinutes)) return 'active';
+    if (start > nowMinutes && start === nextStartMinutes) return 'next';
+    return null;
+  };
+
+  const getCardStateClass = (stateClasses, task, liveStatus, borderClass) => {
+    if (task.is_completed) return stateClasses.completed;
+    if (liveStatus) return stateClasses[liveStatus];
+    return `border-slate-200 bg-white ${borderClass}`;
+  };
+
+  const renderNoteButton = (task, className) => (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        setViewedNote({ title: task.title, notes: task.notes });
+      }}
+      title="הצג הערה"
+      aria-label="הצג הערה"
+      className={className}
+    >
+      <StickyNote className="h-3.5 w-3.5" />
+    </button>
+  );
 
   // אירוע שבוטל: נשאר מוצג עם סימון "בוטל", אפשר לשחזר או להסיר מהתצוגה
   const renderCancelledCard = (task) => (
@@ -157,7 +195,7 @@ export default function DayColumn({
           {task.time && (
             <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-1.5 py-0.5 font-medium line-through">
               <Clock className="h-3 w-3" />
-              {task.end_time ? `${task.time} - ${task.end_time}` : task.time}
+              {formatTimeRange(task, ' - ')}
             </span>
           )}
           {getItemAssignees(task).map((name) => (
@@ -213,18 +251,18 @@ export default function DayColumn({
     return (
       <div className={`space-y-0.5 ${containerClass}`}>
         {stages.map((stage) => {
-          const start = timeToMinutes(stage.time);
-          const end = timeToMinutes(stage.end_time);
           const activeNow =
-            isToday && !task.is_completed && start !== null && end !== null && end > start && start <= nowMinutes && nowMinutes < end;
-          const names = compressAssignees(stageAssignees(stage));
-          const isMine = highlightMember !== 'all' && stageAssignees(stage).includes(highlightMember);
+            isToday && !task.is_completed && isRunningAt(timeToMinutes(stage.time), timeToMinutes(stage.end_time), nowMinutes);
+          const stageNames = stageAssignees(stage);
+          const names = compressAssignees(stageNames);
+          const isMine = highlightMember !== 'all' && stageNames.includes(highlightMember);
+          let highlightClass = '';
+          if (activeNow) highlightClass = 'bg-emerald-100/80';
+          else if (isMine) highlightClass = 'bg-blue-100/70';
           return (
             <div
               key={stage.id}
-              className={`flex items-center gap-1.5 rounded-md px-1 py-0.5 ${textClass} ${
-                activeNow ? 'bg-emerald-100/80' : isMine ? 'bg-blue-100/70' : ''
-              }`}
+              className={`flex items-center gap-1.5 rounded-md px-1 py-0.5 ${textClass} ${highlightClass}`}
             >
               {showTimes && stage.time && (
                 <span dir="ltr" className="shrink-0 font-bold text-slate-600">{formatStageTime(stage)}</span>
@@ -232,12 +270,7 @@ export default function DayColumn({
               <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">{stage.label}</span>
               {showAssignees && names.length > 0 && (
                 <span className="flex shrink-0 items-center gap-1.5 font-semibold text-slate-600">
-                  {names.map((name) => (
-                    <span key={name} className="inline-flex items-center gap-1">
-                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${getAssigneeColor(name).dot}`} />
-                      {name}
-                    </span>
-                  ))}
+                  {names.map((name) => renderAssigneeLabel(name, 'inline-flex items-center gap-1', 'h-1.5 w-1.5'))}
                 </span>
               )}
             </div>
@@ -251,22 +284,18 @@ export default function DayColumn({
   const compact = !hideHeader;
 
   const renderCompactCard = (task, liveStatus, borderClass, taskConflicts) => {
-    const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
     // באירוע עם שלבים המשתתפים מוצגים בכל שלב, לא ברצועה העליונה
     const assignees = showAssignees && getStages(task).length === 0 ? getDisplayAssignees(task) : [];
     return (
       <div
         key={task.id}
         onClick={() => onEditTask(task)}
-        className={`cursor-pointer overflow-hidden rounded-lg border transition-all hover:shadow-md ${
-          task.is_completed
-            ? 'border-emerald-200 bg-emerald-50/60 opacity-75'
-            : liveStatus === 'active'
-            ? 'border-emerald-400 bg-emerald-50/40 ring-1 ring-emerald-500/30'
-            : liveStatus === 'next'
-            ? 'border-blue-400 bg-blue-50/30 ring-1 ring-blue-500/30'
-            : `border-slate-200 bg-white ${borderClass}`
-        }`}
+        className={`cursor-pointer overflow-hidden rounded-lg border transition-all hover:shadow-md ${getCardStateClass(
+          COMPACT_CARD_STATE_CLASS,
+          task,
+          liveStatus,
+          borderClass
+        )}`}
       >
         {/* שורה 1: שעה, סטטוס, אחראי, ואייקונים (הערה/חפיפה/שכפול) */}
         <div
@@ -274,7 +303,7 @@ export default function DayColumn({
         >
           {showTimes && task.time && (
             <span className="shrink-0 text-[13px] font-bold text-slate-700" dir="ltr">
-              {task.end_time ? `${task.time}-${task.end_time}` : task.time}
+              {formatTimeRange(task, '-')}
             </span>
           )}
           {liveStatus && showStatusLabels && (
@@ -282,15 +311,9 @@ export default function DayColumn({
               {liveStatus === 'active' ? 'פעיל' : 'הבא'}
             </span>
           )}
-          {assignees.map((name) => {
-            const color = getAssigneeColor(name);
-            return (
-              <span key={name} className="inline-flex items-center gap-1 text-[13px] font-semibold text-slate-600">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${color.dot}`} />
-                {name}
-              </span>
-            );
-          })}
+          {assignees.map((name) =>
+            renderAssigneeLabel(name, 'inline-flex items-center gap-1 text-[13px] font-semibold text-slate-600', 'h-2 w-2')
+          )}
           <span className="ms-auto flex shrink-0 items-center gap-0.5">
             {taskConflicts.length > 0 && (
               <AlertTriangle
@@ -298,20 +321,7 @@ export default function DayColumn({
                 title={taskConflicts.map((c) => c.title).join(', ')}
               />
             )}
-            {hasNotes && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setViewedNote({ title: task.title, notes: task.notes });
-                }}
-                title="הצג הערה"
-                aria-label="הצג הערה"
-                className="rounded-md p-1 text-amber-600 hover:bg-amber-50"
-              >
-                <StickyNote className="h-3.5 w-3.5" />
-              </button>
-            )}
+            {hasNoteText(task) && renderNoteButton(task, 'rounded-md p-1 text-amber-600 hover:bg-amber-50')}
             {renderDuplicateButton(task, 'h-3.5 w-3.5')}
           </span>
         </div>
@@ -334,7 +344,6 @@ export default function DayColumn({
     const liveStatus = getLiveStatus(task);
     const cat = EVENT_CATEGORIES.find(c => c.id === (task.category || 'event')) || EVENT_CATEGORIES[0];
     const borderClass = BORDER_BY_COLOR[getColorNameFromClass(cat.color)] || BORDER_BY_COLOR.sky;
-    const hasNotes = Boolean(task.notes && task.notes.trim().length > 0);
     const isCompleted = Boolean(task.is_completed);
     const taskConflicts = isCompleted ? [] : conflicts.get(task.id) || [];
     if (compact) return renderCompactCard(task, liveStatus, borderClass, taskConflicts);
@@ -343,15 +352,12 @@ export default function DayColumn({
       <div
         key={task.id}
         onClick={() => onEditTask(task)}
-        className={`group relative cursor-pointer rounded-xl border p-2.5 transition-all hover:shadow-md ${
-          isCompleted
-            ? 'border-emerald-200 bg-emerald-50/60 opacity-75'
-            : liveStatus === 'active'
-            ? 'border-emerald-400 bg-emerald-50/40 ring-2 ring-emerald-500/20 shadow-xs'
-            : liveStatus === 'next'
-            ? 'border-blue-400 bg-blue-50/30 ring-2 ring-blue-500/20 shadow-xs'
-            : `border-slate-200 bg-white ${borderClass}`
-        }`}
+        className={`group relative cursor-pointer rounded-xl border p-2.5 transition-all hover:shadow-md ${getCardStateClass(
+          CARD_STATE_CLASS,
+          task,
+          liveStatus,
+          borderClass
+        )}`}
       >
         {liveStatus && showStatusLabels && (
           <div
@@ -389,20 +395,11 @@ export default function DayColumn({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            {hasNotes && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setViewedNote({ title: task.title, notes: task.notes });
-                }}
-                title="הצג הערה"
-                aria-label="הצג הערה"
-                className="inline-flex items-center justify-center rounded-md bg-amber-100 p-1 text-amber-700 hover:bg-amber-200"
-              >
-                <StickyNote className="h-3.5 w-3.5" />
-              </button>
-            )}
+            {hasNoteText(task) &&
+              renderNoteButton(
+                task,
+                'inline-flex items-center justify-center rounded-md bg-amber-100 p-1 text-amber-700 hover:bg-amber-200'
+              )}
             <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${cat.color}`}>
               {cat.name}
             </span>
@@ -413,22 +410,17 @@ export default function DayColumn({
           {task.time && (
             <span className="inline-flex items-center gap-1 font-medium text-slate-700 bg-slate-100/80 px-1.5 py-0.5 rounded-md">
               <Clock className="h-3 w-3 text-slate-500" />
-              {task.end_time ? `${task.time} - ${task.end_time}` : task.time}
+              {formatTimeRange(task, ' - ')}
             </span>
           )}
 
-          {(getStages(task).length > 0 ? [] : getDisplayAssignees(task)).map((name) => {
-            const color = getAssigneeColor(name);
-            return (
-              <span
-                key={name}
-                className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${color.chip}`}
-              >
-                <span className={`h-2 w-2 shrink-0 rounded-full ${color.dot}`} />
-                {name}
-              </span>
-            );
-          })}
+          {(getStages(task).length > 0 ? [] : getDisplayAssignees(task)).map((name) =>
+            renderAssigneeLabel(
+              name,
+              `inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ${getAssigneeColor(name).chip}`,
+              'h-2 w-2'
+            )
+          )}
 
           {task.affected_members && task.affected_members.length > 0 && (
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
@@ -499,16 +491,16 @@ export default function DayColumn({
           </div>
         )}
 
-        {upcomingTasks.length === 0 && pastTasks.length === 0 ? (
+        {upcomingTasks.map((task) => renderTaskCard(task))}
+        {upcomingTasks.length === 0 && pastTasks.length === 0 && (
           <div className="flex h-28 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 text-center p-3">
             <span className="text-xs text-slate-400">אין אירועים מתוכננים</span>
           </div>
-        ) : upcomingTasks.length === 0 ? (
+        )}
+        {upcomingTasks.length === 0 && pastTasks.length > 0 && (
           <div className="flex h-20 flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 text-center p-3">
             <span className="text-xs text-slate-400">כל אירועי היום הסתיימו</span>
           </div>
-        ) : (
-          upcomingTasks.map((task) => renderTaskCard(task))
         )}
       </div>
 

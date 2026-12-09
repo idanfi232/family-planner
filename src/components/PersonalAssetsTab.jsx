@@ -93,6 +93,20 @@ const getPensionType = (item) => {
   return 'other';
 };
 
+const getCategoryMeta = (categoryId) => ASSET_CATEGORIES.find((c) => c.id === categoryId) || OTHER_CATEGORY;
+
+// שדה מספרי בטופס: ריק נשאר ריק, אחרת נשמר כמספר
+const numberOrEmpty = (value) => (value === '' ? '' : Number(value));
+
+const formatShekel = (value) => `₪${Number(value).toLocaleString('he-IL')}`;
+
+// סכום הערכים החיוביים בשדה מספרי (מתעלם מריקים ומערכים לא תקינים)
+const sumPositive = (items, field) =>
+  items.reduce((sum, item) => {
+    const val = Number(item[field]);
+    return Number.isFinite(val) && val > 0 ? sum + val : sum;
+  }, 0);
+
 const isPension = (item) => item.category === 'pension_savings';
 const isActiveItem = (item) => item.is_active !== false;
 
@@ -209,6 +223,8 @@ export default function PersonalAssetsTab({ members = [] }) {
     return () => unsub();
   }, []);
 
+  const updateEditing = (patch) => setEditingAsset({ ...editingAsset, ...patch });
+
   const handleOpenAdd = () => {
     if (activeTab === 'pension') {
       setEditingAsset({
@@ -253,13 +269,10 @@ export default function PersonalAssetsTab({ members = [] }) {
       policy_or_account_number: showPolicy
         ? (editingAsset.policy_or_account_number || '').trim()
         : '',
-      monthly_cost:
-        isPension(editingAsset) || editingAsset.monthly_cost === '' ? '' : Number(editingAsset.monthly_cost),
-      deposit_fee_pct: editingAsset.deposit_fee_pct === '' ? '' : Number(editingAsset.deposit_fee_pct),
-      accumulation_fee_pct:
-        editingAsset.accumulation_fee_pct === '' ? '' : Number(editingAsset.accumulation_fee_pct),
-      current_balance:
-        editingAsset.current_balance === '' ? '' : Number(editingAsset.current_balance),
+      monthly_cost: isPension(editingAsset) ? '' : numberOrEmpty(editingAsset.monthly_cost),
+      deposit_fee_pct: numberOrEmpty(editingAsset.deposit_fee_pct),
+      accumulation_fee_pct: numberOrEmpty(editingAsset.accumulation_fee_pct),
+      current_balance: numberOrEmpty(editingAsset.current_balance),
       investment_track: (editingAsset.investment_track || '').trim(),
       pension_type: isPension(editingAsset) ? getPensionType(editingAsset) : '',
       deposit_amount:
@@ -313,34 +326,21 @@ export default function PersonalAssetsTab({ members = [] }) {
   const categoryChart = useMemo(() => {
     const rows = MONTHLY_CATEGORIES.map((cat) => ({
       cat,
-      total: monthlyBase
-        .filter((i) => i.category === cat.id)
-        .reduce((sum, i) => {
-          const val = Number(i.monthly_cost);
-          return Number.isFinite(val) && val > 0 ? sum + val : sum;
-        }, 0),
+      total: sumPositive(
+        monthlyBase.filter((i) => i.category === cat.id),
+        'monthly_cost'
+      ),
     })).filter((r) => r.total > 0);
     rows.sort((a, b) => b.total - a.total);
     return { rows, total: rows.reduce((sum, r) => sum + r.total, 0) };
   }, [monthlyBase]);
 
   const summary = useMemo(() => {
-    const totalMonthly =
-      activeTab === 'monthly'
-        ? filteredAssets.reduce((sum, item) => {
-            const val = Number(item.monthly_cost);
-            return Number.isFinite(val) && val > 0 ? sum + val : sum;
-          }, 0)
-        : 0;
+    const totalMonthly = activeTab === 'monthly' ? sumPositive(filteredAssets, 'monthly_cost') : 0;
 
     // סה"כ הפקדות: רק קופות שמסומן בהן שיש הפקדות
     const totalDeposits =
-      activeTab === 'pension'
-        ? filteredAssets.reduce((sum, item) => {
-            const val = Number(item.deposit_amount);
-            return isActiveItem(item) && Number.isFinite(val) && val > 0 ? sum + val : sum;
-          }, 0)
-        : 0;
+      activeTab === 'pension' ? sumPositive(filteredAssets.filter(isActiveItem), 'deposit_amount') : 0;
 
     return {
       totalMonthly,
@@ -353,9 +353,7 @@ export default function PersonalAssetsTab({ members = [] }) {
   const activeCategoryMeta =
     ASSET_CATEGORIES.find((c) => c.id === editingAsset.category) || ASSET_CATEGORIES[0];
 
-  const viewingCatMeta = viewingAsset
-    ? ASSET_CATEGORIES.find((c) => c.id === viewingAsset.category) || OTHER_CATEGORY
-    : null;
+  const viewingCatMeta = viewingAsset ? getCategoryMeta(viewingAsset.category) : null;
   const ViewingIcon = viewingCatMeta?.icon;
   const viewingDaysLeft = viewingAsset ? getDaysUntil(viewingAsset.end_date) : null;
 
@@ -589,7 +587,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                   {/* שם: מקום לכ-22 אותיות, אחראי: 5, חברה: 7-8, והשאר למסלול ההשקעה. היתרה מוצגת בשורה רק במסך רחב */}
                   <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
                   <span className="hidden truncate text-start text-xs font-extrabold text-slate-900 sm:block">
-                    {hasBalance ? `₪${Number(item.current_balance).toLocaleString('he-IL')}` : ''}
+                    {hasBalance ? formatShekel(item.current_balance) : ''}
                   </span>
                   <span className="truncate text-start text-[11px] text-slate-500" title="אחראי">
                     {item.owner || UNASSIGNED_LABEL}
@@ -604,10 +602,10 @@ export default function PersonalAssetsTab({ members = [] }) {
               );
             }
 
-            const catMeta = ASSET_CATEGORIES.find((c) => c.id === item.category) || OTHER_CATEGORY;
+            const catMeta = getCategoryMeta(item.category);
             const CatIcon = catMeta.icon;
             const daysLeft = hasEndDateField(item.category) ? getDaysUntil(item.end_date) : null;
-            const isAlertDate = daysLeft !== null && daysLeft <= 45;
+            const isAlertDate = daysLeft !== null && daysLeft <= EXPIRING_SOON_DAYS;
             const hasMonthly =
               item.monthly_cost !== '' &&
               item.monthly_cost !== undefined &&
@@ -634,7 +632,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                 </span>
                 <span className="truncate text-left text-[11px] text-slate-500">{item.owner || UNASSIGNED_LABEL}</span>
                 <span className="truncate text-left text-sm font-extrabold text-slate-900">
-                  {hasMonthly ? `₪${Number(item.monthly_cost).toLocaleString('he-IL')}` : ''}
+                  {hasMonthly ? formatShekel(item.monthly_cost) : ''}
                 </span>
               </button>
             );
@@ -700,9 +698,7 @@ export default function PersonalAssetsTab({ members = [] }) {
               {!isPension(viewingAsset) && viewingAsset.monthly_cost !== '' && viewingAsset.monthly_cost !== undefined && (
                 <div className="flex items-center justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">עלות חודשית</span>
-                  <span className="font-extrabold text-slate-900">
-                    ₪{Number(viewingAsset.monthly_cost).toLocaleString('he-IL')}
-                  </span>
+                  <span className="font-extrabold text-slate-900">{formatShekel(viewingAsset.monthly_cost)}</span>
                 </div>
               )}
 
@@ -738,7 +734,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
                         <div className="text-[11px] font-semibold text-slate-500">סכום הפקדה</div>
                         <div className="text-sm font-extrabold text-slate-900">
-                          ₪{Number(viewingAsset.deposit_amount).toLocaleString('he-IL')}
+                          {formatShekel(viewingAsset.deposit_amount)}
                         </div>
                       </div>
                     )}
@@ -781,7 +777,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
                         <div className="text-[11px] font-semibold text-slate-500">יתרה / צבירה</div>
                         <div className="text-sm font-extrabold text-slate-900">
-                          ₪{Number(viewingAsset.current_balance).toLocaleString('he-IL')}
+                          {formatShekel(viewingAsset.current_balance)}
                         </div>
                       </div>
                     )}
@@ -812,7 +808,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         פג תוקף
                       </span>
                     )}
-                    {viewingDaysLeft !== null && viewingDaysLeft >= 0 && viewingDaysLeft <= 45 && (
+                    {viewingDaysLeft !== null && viewingDaysLeft >= 0 && viewingDaysLeft <= EXPIRING_SOON_DAYS && (
                       <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
                         בעוד {viewingDaysLeft} ימים
                       </span>
@@ -881,7 +877,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         <button
                           key={type.id}
                           type="button"
-                          onClick={() => setEditingAsset({ ...editingAsset, pension_type: type.id })}
+                          onClick={() => updateEditing({ pension_type: type.id })}
                           className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
                             isSelected
                               ? 'border-emerald-600 bg-emerald-600 text-white shadow-2xs'
@@ -905,7 +901,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         <button
                           key={cat.id}
                           type="button"
-                          onClick={() => setEditingAsset({ ...editingAsset, category: cat.id })}
+                          onClick={() => updateEditing({ category: cat.id })}
                           className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
                             isSelected
                               ? 'border-violet-600 bg-violet-600 text-white shadow-2xs'
@@ -929,7 +925,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                     required
                     placeholder={activeCategoryMeta.examples}
                     value={editingAsset.title}
-                    onChange={(e) => setEditingAsset({ ...editingAsset, title: e.target.value })}
+                    onChange={(e) => updateEditing({ title: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                   />
                 </div>
@@ -938,7 +934,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                   <label className="block text-xs font-bold text-slate-700">אחראי / משויך</label>
                   <select
                     value={editingAsset.owner}
-                    onChange={(e) => setEditingAsset({ ...editingAsset, owner: e.target.value })}
+                    onChange={(e) => updateEditing({ owner: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                   >
                     <option value="">{UNASSIGNED_LABEL}</option>
@@ -959,7 +955,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                     type="text"
                     placeholder="למשל: הראל, מגדל, נטפליקס, מועדון שחייה..."
                     value={editingAsset.provider}
-                    onChange={(e) => setEditingAsset({ ...editingAsset, provider: e.target.value })}
+                    onChange={(e) => updateEditing({ provider: e.target.value })}
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                   />
                 </div>
@@ -971,12 +967,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                       type="text"
                       placeholder="מספר זיהוי מול הספק..."
                       value={editingAsset.policy_or_account_number}
-                      onChange={(e) =>
-                        setEditingAsset({
-                          ...editingAsset,
-                          policy_or_account_number: e.target.value,
-                        })
-                      }
+                      onChange={(e) => updateEditing({ policy_or_account_number: e.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                     />
                   </div>
@@ -997,9 +988,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         min="0"
                         placeholder="למשל: 0.15"
                         value={editingAsset.accumulation_fee_pct}
-                        onChange={(e) =>
-                          setEditingAsset({ ...editingAsset, accumulation_fee_pct: e.target.value })
-                        }
+                        onChange={(e) => updateEditing({ accumulation_fee_pct: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
@@ -1014,9 +1003,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         min="0"
                         placeholder="למשל: 1.0"
                         value={editingAsset.deposit_fee_pct}
-                        onChange={(e) =>
-                          setEditingAsset({ ...editingAsset, deposit_fee_pct: e.target.value })
-                        }
+                        onChange={(e) => updateEditing({ deposit_fee_pct: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
@@ -1031,9 +1018,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         min="0"
                         placeholder="אופציונלי"
                         value={editingAsset.current_balance}
-                        onChange={(e) =>
-                          setEditingAsset({ ...editingAsset, current_balance: e.target.value })
-                        }
+                        onChange={(e) => updateEditing({ current_balance: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
@@ -1046,9 +1031,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         type="text"
                         placeholder="למשל: S&P 500, כללי..."
                         value={editingAsset.investment_track}
-                        onChange={(e) =>
-                          setEditingAsset({ ...editingAsset, investment_track: e.target.value })
-                        }
+                        onChange={(e) => updateEditing({ investment_track: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
@@ -1062,7 +1045,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                       min="0"
                       placeholder="אופציונלי"
                       value={editingAsset.deposit_amount ?? ''}
-                      onChange={(e) => setEditingAsset({ ...editingAsset, deposit_amount: e.target.value })}
+                      onChange={(e) => updateEditing({ deposit_amount: e.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
@@ -1079,7 +1062,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                           <button
                             key={opt.label}
                             type="button"
-                            onClick={() => setEditingAsset({ ...editingAsset, is_active: opt.value })}
+                            onClick={() => updateEditing({ is_active: opt.value })}
                             className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
                               isSelected
                                 ? opt.value
@@ -1105,7 +1088,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                         <button
                           key={opt.label}
                           type="button"
-                          onClick={() => setEditingAsset({ ...editingAsset, is_liquid: opt.value })}
+                          onClick={() => updateEditing({ is_liquid: opt.value })}
                           className={`rounded-xl border px-3 py-2 text-xs font-bold transition-all ${
                             editingAsset.is_liquid === opt.value
                               ? 'border-sky-600 bg-sky-600 text-white'
@@ -1128,7 +1111,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                       min="0"
                       placeholder="למשל: 119"
                       value={editingAsset.monthly_cost}
-                      onChange={(e) => setEditingAsset({ ...editingAsset, monthly_cost: e.target.value })}
+                      onChange={(e) => updateEditing({ monthly_cost: e.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                     />
                   </div>
@@ -1143,7 +1126,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                       <input
                         type="date"
                         value={editingAsset.end_date}
-                        onChange={(e) => setEditingAsset({ ...editingAsset, end_date: e.target.value })}
+                        onChange={(e) => updateEditing({ end_date: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                       />
                     </div>
@@ -1159,7 +1142,7 @@ export default function PersonalAssetsTab({ members = [] }) {
                   rows="2"
                   placeholder="פרטים נוספים, ימים/שעות, תנאי ביטול..."
                   value={editingAsset.notes}
-                  onChange={(e) => setEditingAsset({ ...editingAsset, notes: e.target.value })}
+                  onChange={(e) => updateEditing({ notes: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                 />
               </div>

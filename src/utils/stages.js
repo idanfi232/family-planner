@@ -1,10 +1,6 @@
 // שלבים באירוע אחד: למשל הסעה לבית ספר / בית ספר / איסוף, כל שלב עם שעות ומשתתפים משלו.
+import { timeToMinutes } from './dates';
 
-const toMinutes = (t) => {
-  if (!t) return null;
-  const [h, m] = t.split(':').map(Number);
-  return Number.isNaN(h) || Number.isNaN(m) ? null : h * 60 + m;
-};
 const toTime = (total) => `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 
 export const createEmptyStage = () => ({
@@ -27,8 +23,8 @@ export const getStages = (item) => {
     .filter(isMeaningful)
     .map((stage, index) => ({ stage, index }))
     .sort((a, b) => {
-      const am = toMinutes(a.stage.time);
-      const bm = toMinutes(b.stage.time);
+      const am = timeToMinutes(a.stage.time);
+      const bm = timeToMinutes(b.stage.time);
       if (am === null && bm === null) return a.index - b.index;
       if (am === null) return 1;
       if (bm === null) return -1;
@@ -39,9 +35,9 @@ export const getStages = (item) => {
 
 // שעות ומשתתפים של האירוע כולו, לפי השלבים: ההתחלה המוקדמת, הסיום המאוחר, וכל המשתתפים
 export const deriveFromStages = (stages) => {
-  const starts = stages.map((s) => toMinutes(s.time)).filter((m) => m !== null);
+  const starts = stages.map((s) => timeToMinutes(s.time)).filter((m) => m !== null);
   const ends = stages
-    .map((s) => toMinutes(s.end_time) ?? toMinutes(s.time))
+    .map((s) => timeToMinutes(s.end_time) ?? timeToMinutes(s.time))
     .filter((m) => m !== null);
   const startMin = starts.length ? Math.min(...starts) : null;
   const endMin = ends.length ? Math.max(...ends) : null;

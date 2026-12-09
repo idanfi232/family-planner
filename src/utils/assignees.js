@@ -1,14 +1,18 @@
 export const FAMILY_ASSIGNEE = 'משפחה';
 
+// שמות מופרדים בפסיק (למשל "מישהו אחר" או השדה הישן assignee) לרשימה נקייה
+export const splitNames = (text) =>
+  String(text)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 export const getItemAssignees = (item) => {
   if (Array.isArray(item?.assignees) && item.assignees.length > 0) {
     return item.assignees;
   }
   if (!item?.assignee) return [];
-  return String(item.assignee)
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return splitNames(item.assignee);
 };
 
 // האם הפריט רלוונטי לבן משפחה: משויך אליו ישירות, או משויך ל"משפחה" (כולם)

@@ -34,6 +34,74 @@ const normalizeCategoryName = (cat = '') => {
 const isFlagItem = (item) =>
   item.track_mode ? item.track_mode === 'flag' : normalizeCategoryName(item.category) === PRODUCE_CATEGORY;
 
+// פריט ברשימה לפי שם (בלי תלות ברווחים ובאותיות גדולות/קטנות)
+const findByName = (list, name) => list.find((item) => normalizeItemName(item.name) === normalizeItemName(name));
+
+// מסמכי המוצרים מ-Firestore עם קטגוריה מנורמלת, ממוינים לפי שם
+const toSortedItems = (snap) => {
+  const list = snap.docs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      ...data,
+      category: normalizeCategoryName(data.category),
+    };
+  });
+  list.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  return list;
+};
+
+// בזמן חיפוש מציגים רק את ההתאמות הראשונות, כדי שהתוצאות ייכנסו במסך שנשאר מעל המקלדת
+const PANTRY_SEARCH_LIMIT = 6;
+
+// מצב המלאי של פריט קובע את צבעי השורה, השם והכמות
+const STOCK_STYLES = {
+  out: { row: 'border-rose-200 bg-rose-50/70', name: 'text-rose-900', qty: 'text-rose-700' },
+  low: { row: 'border-amber-300 bg-amber-50/70', name: 'text-amber-950', qty: 'text-amber-800' },
+  ok: { row: 'border-slate-200/80 bg-white', name: 'text-slate-800', qty: 'text-slate-900' },
+};
+
+// בורר כמות קטן לשדה ההוספה (מינימום 1)
+function NewItemQtyStepper({ qty, setQty }) {
+  return (
+    <div className="flex items-center rounded-xl border border-slate-300 bg-slate-50 p-0.5 shrink-0">
+      <button
+        type="button"
+        onClick={() => setQty(q => Math.max(1, (Number(q) || 1) - 1))}
+        title="הפחת כמות להוספה"
+        className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
+      >
+        <Minus className="h-3 w-3" />
+      </button>
+      <span className="min-w-[1.4rem] text-center text-xs sm:text-sm font-bold text-slate-900">
+        {Math.max(1, Number(qty) || 1)}
+      </span>
+      <button
+        type="button"
+        onClick={() => setQty(q => Math.max(1, Number(q) || 1) + 1)}
+        title="הוסף כמות להוספה"
+        className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
+// שורת "מסנן לפי" מתחת לשדה החיפוש, עם כפתור לניקוי הסינון
+function FilterBanner({ query, onClear, clearClassName }) {
+  return (
+    <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600 border border-slate-200/80">
+      <span>
+        מסנן לפי: <strong className="text-slate-800">&ldquo;{query}&rdquo;</strong>
+      </span>
+      <button type="button" onClick={onClear} className={clearClassName}>
+        הצג הכל
+      </button>
+    </div>
+  );
+}
+
 export default function ShoppingAndPantryTab() {
   const [subTab, setSubTab] = useState('pantry'); // 'pantry' (ברירת מחדל) | 'shopping'
 
@@ -108,44 +176,9 @@ export default function ShoppingAndPantryTab() {
   };
 
   useEffect(() => {
-    const unsubPantry = onSnapshot(collection(db, 'pantry_items'), (snap) => {
-      const list = snap.docs.map(d => {
-        const data = d.data();
-        return {
-          id: d.id,
-          ...data,
-          category: normalizeCategoryName(data.category),
-        };
-      });
-      list.sort((a, b) => a.name.localeCompare(b.name, 'he'));
-      setPantryItems(list);
-    });
-
-    const unsubShopping = onSnapshot(collection(db, 'shopping_items'), (snap) => {
-      const list = snap.docs.map(d => {
-        const data = d.data();
-        return {
-          id: d.id,
-          ...data,
-          category: normalizeCategoryName(data.category),
-        };
-      });
-      list.sort((a, b) => a.name.localeCompare(b.name, 'he'));
-      setShoppingItems(list);
-    });
-
-    const unsubCatalog = onSnapshot(collection(db, 'product_catalog'), (snap) => {
-      const list = snap.docs.map(d => {
-        const data = d.data();
-        return {
-          id: d.id,
-          ...data,
-          category: normalizeCategoryName(data.category),
-        };
-      });
-      list.sort((a, b) => a.name.localeCompare(b.name, 'he'));
-      setCatalog(list);
-    });
+    const unsubPantry = onSnapshot(collection(db, 'pantry_items'), (snap) => setPantryItems(toSortedItems(snap)));
+    const unsubShopping = onSnapshot(collection(db, 'shopping_items'), (snap) => setShoppingItems(toSortedItems(snap)));
+    const unsubCatalog = onSnapshot(collection(db, 'product_catalog'), (snap) => setCatalog(toSortedItems(snap)));
 
     const unsubCategories = onSnapshot(collection(db, 'product_categories'), (snap) => {
       const names = snap.docs
@@ -182,16 +215,10 @@ export default function ShoppingAndPantryTab() {
     if (explicitCategory) {
       return normalizeCategoryName(explicitCategory);
     }
-    const norm = normalizeItemName(rawName);
-    const fromPantry = pantryItems.find(p => normalizeItemName(p.name) === norm);
-    if (fromPantry?.category) return normalizeCategoryName(fromPantry.category);
-
-    const fromShopping = shoppingItems.find(s => normalizeItemName(s.name) === norm);
-    if (fromShopping?.category) return normalizeCategoryName(fromShopping.category);
-
-    const fromCatalog = catalog.find(c => normalizeItemName(c.name) === norm);
-    if (fromCatalog?.category) return normalizeCategoryName(fromCatalog.category);
-
+    for (const list of [pantryItems, shoppingItems, catalog]) {
+      const match = findByName(list, rawName);
+      if (match?.category) return normalizeCategoryName(match.category);
+    }
     return GENERAL_CATEGORY;
   };
 
@@ -199,7 +226,7 @@ export default function ShoppingAndPantryTab() {
     const cleanName = rawName.trim();
     if (!cleanName) return;
     const cleanCategory = normalizeCategoryName(category);
-    const existing = catalog.find(c => normalizeItemName(c.name) === normalizeItemName(cleanName));
+    const existing = findByName(catalog, cleanName);
 
     if (!existing) {
       const id = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -254,7 +281,7 @@ export default function ShoppingAndPantryTab() {
 
   // האם הפריט מנוהל כ"יש / אין": לפי הפריט במלאי אם קיים, אחרת לפי הקטגוריה. פריט כזה נקנה בלי כמות
   const isFlagByName = (name, category) => {
-    const pantry = pantryItems.find((p) => normalizeItemName(p.name) === normalizeItemName(name));
+    const pantry = findByName(pantryItems, name);
     if (pantry) return isFlagItem(pantry);
     return normalizeCategoryName(category) === PRODUCE_CATEGORY;
   };
@@ -265,7 +292,7 @@ export default function ShoppingAndPantryTab() {
     const qty = Math.max(1, Number(overrideName !== null ? overrideQty : newShoppingQty) || 1);
     if (!name) return;
 
-    const existing = shoppingItems.find(item => normalizeItemName(item.name) === normalizeItemName(name));
+    const existing = findByName(shoppingItems, name);
     const resolvedCat = resolveCategoryForName(name, overrideCategory || existing?.category);
 
     await saveToCatalog(name, resolvedCat);
@@ -318,7 +345,7 @@ export default function ShoppingAndPantryTab() {
     const qty = Math.max(1, Number(newPantryQty) || 1);
     if (!name) return;
 
-    const existing = pantryItems.find(item => normalizeItemName(item.name) === normalizeItemName(name));
+    const existing = findByName(pantryItems, name);
     if (existing) {
       setPantryError(`הפריט "${existing.name}" כבר קיים במלאי — לא ניתן להוסיף כפילות.`);
       return;
@@ -342,6 +369,11 @@ export default function ShoppingAndPantryTab() {
     setNewPantryQty(1);
   };
 
+  // פריט שנגמר במלאי: מציעים להוסיף אותו לרשימת הקניות
+  const promptRestock = (item) => {
+    setRestockPrompt({ name: item.name, category: item.category, isOutOfStock: true });
+  };
+
   const handleDecreasePantry = async (item) => {
     const currentQty = Math.max(0, Number(item.quantity) || 0);
     if (currentQty <= 0) return;
@@ -352,7 +384,7 @@ export default function ShoppingAndPantryTab() {
     });
 
     if (nextQty === 0) {
-      setRestockPrompt({ name: item.name, category: item.category, isOutOfStock: true });
+      promptRestock(item);
     }
   };
 
@@ -367,7 +399,7 @@ export default function ShoppingAndPantryTab() {
   const handleSetPantryFlag = async (item, hasItem) => {
     await updateDoc(doc(db, 'pantry_items', item.id), { quantity: hasItem ? 1 : 0 });
     if (!hasItem) {
-      setRestockPrompt({ name: item.name, category: item.category, isOutOfStock: true });
+      promptRestock(item);
     }
   };
 
@@ -380,22 +412,25 @@ export default function ShoppingAndPantryTab() {
     });
   };
 
+  const clearPantrySearch = () => {
+    setNewPantryName('');
+    if (pantryError) setPantryError('');
+  };
+
   const handleDeletePantryItem = async (id) => {
     await deleteDoc(doc(db, 'pantry_items', id));
   };
 
   const handleToggleLowStock = async (item) => {
     await updateDoc(doc(db, 'pantry_items', item.id), {
-      lowStock: !Boolean(item.lowStock)
+      lowStock: !item.lowStock
     });
   };
 
   const handleCompleteShoppingItem = async (shopItem) => {
     const boughtQty = Number(shopItem.quantity) || 1;
     const itemCategory = normalizeCategoryName(shopItem.category);
-    const existingPantry = pantryItems.find(
-      p => normalizeItemName(p.name) === normalizeItemName(shopItem.name)
-    );
+    const existingPantry = findByName(pantryItems, shopItem.name);
 
     if (existingPantry) {
       await updateDoc(doc(db, 'pantry_items', existingPantry.id), {
@@ -442,8 +477,6 @@ export default function ShoppingAndPantryTab() {
     return pantryItems.filter(item => item.name.toLowerCase().includes(pantryFilterQuery));
   }, [pantryItems, pantryFilterQuery]);
 
-  // בזמן חיפוש מציגים רק את ההתאמות הראשונות, כדי שהתוצאות ייכנסו במסך שנשאר מעל המקלדת
-  const PANTRY_SEARCH_LIMIT = 6;
   const limitedPantryItems =
     pantryFilterQuery && !showAllPantry ? filteredPantryItems.slice(0, PANTRY_SEARCH_LIMIT) : filteredPantryItems;
   const hiddenPantryCount = filteredPantryItems.length - limitedPantryItems.length;
@@ -710,10 +743,7 @@ export default function ShoppingAndPantryTab() {
                 {newPantryName && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setNewPantryName('');
-                      if (pantryError) setPantryError('');
-                    }}
+                    onClick={clearPantrySearch}
                     title="נקה חיפוש"
                     className="absolute left-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
                   >
@@ -722,29 +752,7 @@ export default function ShoppingAndPantryTab() {
                 )}
               </div>
 
-              {!newPantryIsFlag && (
-              <div className="flex items-center rounded-xl border border-slate-300 bg-slate-50 p-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setNewPantryQty(q => Math.max(1, (Number(q) || 1) - 1))}
-                  title="הפחת כמות להוספה"
-                  className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
-                >
-                  <Minus className="h-3 w-3" />
-                </button>
-                <span className="min-w-[1.4rem] text-center text-xs sm:text-sm font-bold text-slate-900">
-                  {Math.max(1, Number(newPantryQty) || 1)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setNewPantryQty(q => Math.max(1, Number(q) || 1) + 1)}
-                  title="הוסף כמות להוספה"
-                  className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
-                >
-                  <Plus className="h-3 w-3" />
-                </button>
-              </div>
-              )}
+              {!newPantryIsFlag && <NewItemQtyStepper qty={newPantryQty} setQty={setNewPantryQty} />}
 
               <button
                 type="submit"
@@ -766,21 +774,11 @@ export default function ShoppingAndPantryTab() {
             )}
 
             {pantryFilterQuery && (
-              <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600 border border-slate-200/80">
-                <span>
-                  מסנן לפי: <strong className="text-slate-800">&ldquo;{newPantryName.trim()}&rdquo;</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewPantryName('');
-                    if (pantryError) setPantryError('');
-                  }}
-                  className="font-semibold text-emerald-700 hover:underline"
-                >
-                  הצג הכל
-                </button>
-              </div>
+              <FilterBanner
+                query={newPantryName.trim()}
+                onClear={clearPantrySearch}
+                clearClassName="font-semibold text-emerald-700 hover:underline"
+              />
             )}
           </div>
         ) : (
@@ -828,29 +826,7 @@ export default function ShoppingAndPantryTab() {
                 )}
               </div>
 
-              {!newShoppingIsFlag && (
-              <div className="flex items-center rounded-xl border border-slate-300 bg-slate-50 p-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setNewShoppingQty(q => Math.max(1, (Number(q) || 1) - 1))}
-                  title="הפחת כמות להוספה"
-                  className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
-                >
-                  <Minus className="h-3 w-3" />
-                </button>
-                <span className="min-w-[1.4rem] text-center text-xs sm:text-sm font-bold text-slate-900">
-                  {Math.max(1, Number(newShoppingQty) || 1)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setNewShoppingQty(q => Math.max(1, Number(q) || 1) + 1)}
-                  title="הוסף כמות להוספה"
-                  className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
-                >
-                  <Plus className="h-3 w-3" />
-                </button>
-              </div>
-              )}
+              {!newShoppingIsFlag && <NewItemQtyStepper qty={newShoppingQty} setQty={setNewShoppingQty} />}
 
               <button
                 type="submit"
@@ -862,18 +838,11 @@ export default function ShoppingAndPantryTab() {
             </form>
 
             {shoppingFilterQuery && (
-              <div className="mt-2.5 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600 border border-slate-200/80">
-                <span>
-                  מסנן לפי: <strong className="text-slate-800">&ldquo;{newShoppingName.trim()}&rdquo;</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setNewShoppingName('')}
-                  className="font-semibold text-blue-700 hover:underline"
-                >
-                  הצג הכל
-                </button>
-              </div>
+              <FilterBanner
+                query={newShoppingName.trim()}
+                onClear={() => setNewShoppingName('')}
+                clearClassName="font-semibold text-blue-700 hover:underline"
+              />
             )}
           </div>
         )}
@@ -900,16 +869,14 @@ export default function ShoppingAndPantryTab() {
                 const itemKey = `pantry_${item.id}`;
                 const isExpanded = expandedItemKey === itemKey;
 
-                const rowStyle = isOutOfStock
-                  ? 'border-rose-200 bg-rose-50/70'
-                  : isLowStock
-                  ? 'border-amber-300 bg-amber-50/70'
-                  : 'border-slate-200/80 bg-white';
+                let stockStyle = STOCK_STYLES.ok;
+                if (isOutOfStock) stockStyle = STOCK_STYLES.out;
+                else if (isLowStock) stockStyle = STOCK_STYLES.low;
 
                 return (
                   <li
                     key={item.id}
-                    className={`rounded-xl border px-3 py-2.5 transition-colors ${rowStyle}`}
+                    className={`rounded-xl border px-3 py-2.5 transition-colors ${stockStyle.row}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       {/* שם הפריט (לחיצה מציגה שם מלא ופותחת קטגוריה) */}
@@ -920,13 +887,7 @@ export default function ShoppingAndPantryTab() {
                           title="לחץ להצגת שם מלא וניהול קטגוריה"
                           className={`text-right text-sm font-semibold ${
                             isExpanded ? 'whitespace-normal break-words' : 'truncate'
-                          } ${
-                            isOutOfStock
-                              ? 'text-rose-900'
-                              : isLowStock
-                              ? 'text-amber-950'
-                              : 'text-slate-800'
-                          }`}
+                          } ${stockStyle.name}`}
                         >
                           {item.name}
                         </button>
@@ -999,15 +960,7 @@ export default function ShoppingAndPantryTab() {
                             <Minus className="h-3.5 w-3.5" />
                           </button>
 
-                          <span
-                            className={`min-w-[1.5rem] text-center text-sm font-bold ${
-                              isOutOfStock
-                                ? 'text-rose-700'
-                                : isLowStock
-                                ? 'text-amber-800'
-                                : 'text-slate-900'
-                            }`}
-                          >
+                          <span className={`min-w-[1.5rem] text-center text-sm font-bold ${stockStyle.qty}`}>
                             {qty}
                           </span>
 

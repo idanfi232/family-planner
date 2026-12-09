@@ -1,4 +1,6 @@
 // הגדרות אישיות של המכשיר (נשמרות ב-localStorage, לא ב-Firestore)
+import { FAMILY_ASSIGNEE } from './assignees';
+
 const STORAGE_KEY = 'family-planner-settings';
 
 export const DEFAULT_SETTINGS = {
@@ -21,7 +23,7 @@ export function loadSettings() {
     const merged = { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
     if (!VALID_TABS.includes(merged.defaultTab)) merged.defaultTab = DEFAULT_SETTINGS.defaultTab;
     if (!VALID_VIEWS.includes(merged.defaultView)) merged.defaultView = DEFAULT_SETTINGS.defaultView;
-    if (typeof merged.defaultMember !== 'string' || merged.defaultMember === 'משפחה') merged.defaultMember = 'all';
+    if (typeof merged.defaultMember !== 'string' || merged.defaultMember === FAMILY_ASSIGNEE) merged.defaultMember = 'all';
     return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };

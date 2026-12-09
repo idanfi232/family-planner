@@ -15,6 +15,14 @@ export const parseLocalDateStr = (dateStr) => {
 
 export const getTodayStr = () => formatLocalDateStr(new Date());
 
+// שעה בפורמט HH:MM לדקות מתחילת היום; null אם אין שעה או שהיא לא תקינה
+export const timeToMinutes = (timeStr) => {
+  if (!timeStr) return null;
+  const [h, m] = timeStr.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+};
+
 // יום ראשון של השבוע שבו נמצא התאריך (מחרוזת או אובייקט Date)
 export const getSundayOfWeek = (date) => {
   const d = typeof date === 'string' ? parseLocalDateStr(date) : new Date(date);

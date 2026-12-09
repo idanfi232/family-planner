@@ -1,13 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Clock, PlayCircle, ArrowLeftCircle } from 'lucide-react';
 import { getStages, stageAssignees } from '../utils/stages';
-
-const toMinutes = (timeStr) => {
-  if (!timeStr) return null;
-  const [h, m] = timeStr.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  return h * 60 + m;
-};
+import { timeToMinutes } from '../utils/dates';
 
 const getNowMinutes = () => {
   const now = new Date();
@@ -43,7 +37,7 @@ export default function NowNextStrip({ tasks = [] }) {
         (t.category !== 'school_schedule' || getStages(t).length > 0)
     )
     .flatMap((t) => {
-      const stages = getStages(t).filter((s) => toMinutes(s.time) !== null);
+      const stages = getStages(t).filter((s) => timeToMinutes(s.time) !== null);
       const sources =
         stages.length > 0
           ? stages.map((s) => ({
@@ -54,10 +48,10 @@ export default function NowNextStrip({ tasks = [] }) {
             }))
           : [{ title: t.title, time: t.time, end_time: t.end_time, people: t.assignee || '' }];
       return sources
-        .filter((src) => toMinutes(src.time) !== null)
+        .filter((src) => timeToMinutes(src.time) !== null)
         .map((src) => {
-          const start = toMinutes(src.time);
-          const end = toMinutes(src.end_time);
+          const start = timeToMinutes(src.time);
+          const end = timeToMinutes(src.end_time);
           return { task: src, start, end: end !== null && end > start ? end : null };
         });
     });

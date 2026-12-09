@@ -30,6 +30,16 @@ function Row({ label, hint, children }) {
   );
 }
 
+function OptionSelect({ value, options, onChange }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={selectClass}>
+      {options.map((o) => (
+        <option key={o.id} value={o.id}>{o.name}</option>
+      ))}
+    </select>
+  );
+}
+
 function Toggle({ checked, onChange, label }) {
   return (
     <button
@@ -71,27 +81,11 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
 
           <div className="divide-y divide-slate-100">
             <Row label="לשונית פתיחה" hint="איזו לשונית תיפתח ראשונה">
-              <select
-                value={settings.defaultTab}
-                onChange={(e) => set('defaultTab', e.target.value)}
-                className={selectClass}
-              >
-                {TAB_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
+              <OptionSelect value={settings.defaultTab} options={TAB_OPTIONS} onChange={(v) => set('defaultTab', v)} />
             </Row>
 
             <Row label="תצוגת לו&quot;ז" hint="יום, שבוע או חודש">
-              <select
-                value={settings.defaultView}
-                onChange={(e) => set('defaultView', e.target.value)}
-                className={selectClass}
-              >
-                {VIEW_OPTIONS.map((o) => (
-                  <option key={o.id} value={o.id}>{o.name}</option>
-                ))}
-              </select>
+              <OptionSelect value={settings.defaultView} options={VIEW_OPTIONS} onChange={(v) => set('defaultView', v)} />
             </Row>
 
             <Row label="סינון משתתף" hint="הלו&quot;ז ייפתח מסונן לפי משתתף">

@@ -1,18 +1,12 @@
 import { FAMILY_ASSIGNEE, getItemAssignees } from './assignees';
 import { getStages, stageAssignees } from './stages';
-
-const toMinutes = (timeStr) => {
-  if (!timeStr) return null;
-  const [h, m] = timeStr.split(':').map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  return h * 60 + m;
-};
+import { timeToMinutes } from './dates';
 
 // אירוע בלי שעת סיום (או עם סיום לפני ההתחלה) נחשב כדקה אחת, כך ששני אירועים באותה שעה נחשבים חופפים
 const buildInterval = (time, endTime) => {
-  const start = toMinutes(time);
+  const start = timeToMinutes(time);
   if (start === null) return null;
-  const rawEnd = toMinutes(endTime);
+  const rawEnd = timeToMinutes(endTime);
   return { start, end: rawEnd !== null && rawEnd > start ? rawEnd : start + 1 };
 };
 
@@ -46,6 +40,15 @@ const toItems = (entity) => {
   ];
 };
 
+// פריטים עם שעה ועם לפחות בן משפחה אחד, יחד עם טווח הזמן שלהם (start / end בדקות)
+const toTimedItems = (entity) =>
+  toItems(entity)
+    .map((item) => {
+      const range = buildInterval(item.time, item.end_time);
+      return range && item.people.length > 0 ? { ...item, ...range } : null;
+    })
+    .filter(Boolean);
+
 /**
  * מוצאת חפיפות בלו"ז של יום אחד: שני אירועים חופפים בזמן שמשויכים לאותו בן משפחה.
  * אירועים משויכים ל"משפחה" (כולם), מבוטלים ומערכת שעות לא נבדקים, כדי לא ליצור רעש.
@@ -55,13 +58,7 @@ const toItems = (entity) => {
 export const findConflicts = (tasks = []) => {
   const items = tasks
     .filter(isCheckable)
-    .flatMap((task) =>
-      toItems(task).map((item) => {
-        const range = buildInterval(item.time, item.end_time);
-        return range && item.people.length > 0 ? { task, ...item, ...range } : null;
-      })
-    )
-    .filter(Boolean);
+    .flatMap((task) => toTimedItems(task).map((item) => ({ task, ...item })));
 
   const result = new Map();
   const addConflict = (item, other, people) => {
@@ -94,12 +91,7 @@ export const findConflicts = (tasks = []) => {
 export const findConflictsForCandidate = (candidate, events = []) => {
   if (!candidate?.date || !isCheckable(candidate)) return [];
 
-  const mine = toItems(candidate)
-    .map((item) => {
-      const range = buildInterval(item.time, item.end_time);
-      return range && item.people.length > 0 ? { ...item, ...range } : null;
-    })
-    .filter(Boolean);
+  const mine = toTimedItems(candidate);
   if (mine.length === 0) return [];
 
   const found = [];
