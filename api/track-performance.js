@@ -115,7 +115,8 @@ export async function getTrackPerformance(code) {
           FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION,
           SPECIALIZATION: fund.SPECIALIZATION,
         }),
-        fields: 'FUND_ID,FUND_NAME,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD',
+        fields:
+          'FUND_ID,FUND_NAME,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD,YIELD_TRAILING_3_YRS,YIELD_TRAILING_5_YRS',
         limit: '20000',
       })
     )
@@ -124,11 +125,13 @@ export async function getTrackPerformance(code) {
   const funds = new Map(); // FUND_ID -> { name, monthly: Map(period -> %), ytd }
   for (const row of batches.flat()) {
     const id = String(row.FUND_ID);
-    if (!funds.has(id)) funds.set(id, { id, name: '', monthly: new Map(), ytd: null });
+    if (!funds.has(id)) funds.set(id, { id, name: '', monthly: new Map(), ytd: null, y3: null, y5: null });
     const entry = funds.get(id);
     entry.monthly.set(row.REPORT_PERIOD, parsePercent(row.MONTHLY_YIELD));
     if (row.REPORT_PERIOD === fund.REPORT_PERIOD) {
       entry.ytd = parsePercent(row.YEAR_TO_DATE_YIELD);
+      entry.y3 = parsePercent(row.YIELD_TRAILING_3_YRS);
+      entry.y5 = parsePercent(row.YIELD_TRAILING_5_YRS);
       entry.name = (row.FUND_NAME || '').trim();
     }
   }
@@ -136,7 +139,7 @@ export async function getTrackPerformance(code) {
   // רק מסלולים שדיווחו בתקופה האחרונה
   const peers = [...funds.values()]
     .filter((p) => p.monthly.has(fund.REPORT_PERIOD))
-    .map((p) => ({ id: p.id, name: p.name, ytd: p.ytd, value12m: compound12m(p.monthly, periods) }));
+    .map((p) => ({ id: p.id, name: p.name, ytd: p.ytd, value12m: compound12m(p.monthly, periods), y3: p.y3, y5: p.y5 }));
 
   const ownId = String(code);
   const ownYtd = parsePercent(fund.YEAR_TO_DATE_YIELD);
@@ -146,7 +149,30 @@ export async function getTrackPerformance(code) {
   const rank12 = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.value12m })), ownId, own12m);
   const category = [fund.FUND_CLASSIFICATION, fund.SPECIALIZATION].filter(Boolean).join(' / ');
 
+  // ארבע תקופות: לכל אחת תשואה, מקום בקטגוריה והפרש ממקום 1
+  const buildPeriod = (id, label, key, ownValue) => {
+    const r = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p[key] })), ownId, ownValue);
+    return {
+      id,
+      label,
+      value: ownValue ?? null,
+      rank: r.rank,
+      total: r.total,
+      leaderName: r.leader ? r.leader.name : '',
+      leaderValue: r.leader ? r.leader.value : null,
+      spread: ownValue !== null && ownValue !== undefined && r.leader ? round2(ownValue - r.leader.value) : null,
+    };
+  };
+  const ownRow = peers.find((p) => p.id === ownId);
+  const periodsSummary = [
+    buildPeriod('ytd', 'מתחילת שנה', 'ytd', ownYtd),
+    buildPeriod('y1', '12 חודשים', 'value12m', own12m),
+    buildPeriod('y3', '3 שנים', 'y3', ownRow ? ownRow.y3 : null),
+    buildPeriod('y5', '5 שנים', 'y5', ownRow ? ownRow.y5 : null),
+  ];
+
   return {
+    periods: periodsSummary,
     trackCode: ownId,
     trackName: (fund.FUND_NAME || '').trim(),
     managingBody: fund.MANAGING_CORPORATION || '',
@@ -167,6 +193,7 @@ export async function getTrackPerformance(code) {
     leaderReturn: ytdRank.leader ? ytdRank.leader.value : null,
     spreadFromLeader: ownYtd !== null && ytdRank.leader ? round2(ownYtd - ytdRank.leader.value) : null,
     avgAnnual3y: parsePercent(fund.AVG_ANNUAL_YIELD_TRAILING_3YRS),
+    avgAnnual5y: parsePercent(fund.AVG_ANNUAL_YIELD_TRAILING_5YRS),
     managementFee: parsePercent(fund.AVG_ANNUAL_MANAGEMENT_FEE),
     reportPeriod: formatPeriod(fund.REPORT_PERIOD),
     source: 'data.gov.il',

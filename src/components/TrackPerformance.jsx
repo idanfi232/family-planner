@@ -154,51 +154,42 @@ export default function TrackPerformance({ code, pensionType }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">תשואה ל-12 חודשים</div>
-              <div className={`text-base font-extrabold ${returnColor(data.return12m)}`} dir="ltr">
-                {formatPct(data.return12m, true)}
-              </div>
-            </div>
-            <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">מיקום (12 חודשים)</div>
-              <div className="text-base font-extrabold text-slate-900">
-                {data.rank12m ? `${data.rank12m} מתוך ${data.totalInCategory12m}` : '—'}
-              </div>
-            </div>
-            <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">תשואה מתחילת שנה</div>
-              <div className={`text-base font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
-                {formatPct(data.ytdReturn, true)}
-              </div>
-            </div>
-            <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">מיקום (מתחילת שנה)</div>
-              <div className="text-base font-extrabold text-slate-900">
-                {data.rank ? `${data.rank} מתוך ${data.totalInCategory}` : '—'}
-              </div>
-            </div>
-            <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">הפרש ממקום 1 (12 חודשים)</div>
-              {data.rank12m === 1 ? (
-                <div className="inline-flex items-center gap-1 text-sm font-extrabold text-emerald-700">
-                  <Trophy className="h-3.5 w-3.5" /> מקום 1
+          {(data.periods || []).map((p) => (
+            <div key={p.id} className="space-y-1">
+              <div className="text-[11px] font-bold text-slate-600">{p.label}</div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <div className="rounded-lg bg-white p-2">
+                  <div className="text-[10px] font-semibold text-slate-500">תשואה</div>
+                  <div className={`text-sm font-extrabold ${returnColor(p.value)}`} dir="ltr">
+                    {formatPct(p.value, true)}
+                  </div>
                 </div>
-              ) : (
-                <div className={`text-base font-extrabold ${returnColor(data.spreadFromLeader12m)}`} dir="ltr">
-                  {formatPct(data.spreadFromLeader12m, true)}
+                <div className="rounded-lg bg-white p-2">
+                  <div className="text-[10px] font-semibold text-slate-500">מיקום</div>
+                  <div className="text-sm font-extrabold text-slate-900">
+                    {p.rank ? `${p.rank} מתוך ${p.total}` : '—'}
+                  </div>
                 </div>
-              )}
-            </div>
-            <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">ממוצע שנתי ל-3 שנים</div>
-              <div className={`text-base font-extrabold ${returnColor(data.avgAnnual3y)}`} dir="ltr">
-                {formatPct(data.avgAnnual3y, true)}
+                <div className="rounded-lg bg-white p-2">
+                  <div className="text-[10px] font-semibold text-slate-500">הפרש ממקום 1</div>
+                  {p.rank === 1 ? (
+                    <div className="inline-flex items-center gap-1 text-sm font-extrabold text-emerald-700">
+                      <Trophy className="h-3.5 w-3.5" /> מקום 1
+                    </div>
+                  ) : (
+                    <div className={`text-sm font-extrabold ${returnColor(p.spread)}`} dir="ltr">
+                      {formatPct(p.spread, true)}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          ))}
 
+          <div className="text-[11px] text-slate-500">
+            ממוצע שנתי: 3 שנים <span dir="ltr">{formatPct(data.avgAnnual3y, true)}</span> · 5 שנים{' '}
+            <span dir="ltr">{formatPct(data.avgAnnual5y, true)}</span>
+          </div>
           {data.rank12m !== 1 && data.leaderName12m && (
             <div className="text-[11px] text-slate-500">
               מקום 1 ב-12 חודשים: {data.leaderName12m} ({formatPct(data.leaderReturn12m, true)})
