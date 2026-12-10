@@ -63,27 +63,37 @@ export function TrackPerformanceLine({ code, pensionType, className = '' }) {
 
   let content;
   if (status === 'ready' && data) {
+    // 12 חודשים אחרונים הם הנתון הראשי (כמו באתרי השוואת גמל); אם אין 12 חודשי נתונים מציגים מתחילת שנה
+    const has12m = data.return12m !== null && data.return12m !== undefined;
+    const main = has12m
+      ? { label: '12 חודשים', value: data.return12m, rank: data.rank12m, total: data.totalInCategory12m, spread: data.spreadFromLeader12m }
+      : { label: 'מתחילת שנה', value: data.ytdReturn, rank: data.rank, total: data.totalInCategory, spread: data.spreadFromLeader };
     content = (
       <>
-        <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
-          {formatPct(data.ytdReturn, true)}
+        <span className={`font-extrabold ${returnColor(main.value)}`} dir="ltr">
+          {formatPct(main.value, true)}
         </span>
-        <span>מתחילת שנה</span>
-        {data.rank && (
+        <span>{main.label}</span>
+        {main.rank && (
           <span className="font-semibold text-slate-700">
-            מקום {data.rank} מתוך {data.totalInCategory}
+            מקום {main.rank} מתוך {main.total}
           </span>
         )}
-        {data.rank === 1 ? (
+        {main.rank === 1 ? (
           <span className="inline-flex items-center gap-0.5 font-bold text-emerald-700">
             <Trophy className="h-3 w-3" /> מקום 1
           </span>
         ) : (
-          data.spreadFromLeader !== null && (
-            <span dir="ltr" className={returnColor(data.spreadFromLeader)}>
-              {formatPct(data.spreadFromLeader, true)} מהראשון
+          main.spread !== null && (
+            <span dir="ltr" className={returnColor(main.spread)}>
+              {formatPct(main.spread, true)} מהראשון
             </span>
           )
+        )}
+        {has12m && (
+          <span className="text-slate-500">
+            מתחילת שנה <span dir="ltr" className={returnColor(data.ytdReturn)}>{formatPct(data.ytdReturn, true)}</span>
+          </span>
         )}
       </>
     );
@@ -156,26 +166,38 @@ export default function TrackPerformance({ code, pensionType }) {
 
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-lg bg-white p-2">
+              <div className="text-[10px] font-semibold text-slate-500">תשואה ל-12 חודשים</div>
+              <div className={`text-base font-extrabold ${returnColor(data.return12m)}`} dir="ltr">
+                {formatPct(data.return12m, true)}
+              </div>
+            </div>
+            <div className="rounded-lg bg-white p-2">
+              <div className="text-[10px] font-semibold text-slate-500">מיקום (12 חודשים)</div>
+              <div className="text-base font-extrabold text-slate-900">
+                {data.rank12m ? `${data.rank12m} מתוך ${data.totalInCategory12m}` : '—'}
+              </div>
+            </div>
+            <div className="rounded-lg bg-white p-2">
               <div className="text-[10px] font-semibold text-slate-500">תשואה מתחילת שנה</div>
               <div className={`text-base font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
                 {formatPct(data.ytdReturn, true)}
               </div>
             </div>
             <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">מיקום בקטגוריה</div>
+              <div className="text-[10px] font-semibold text-slate-500">מיקום (מתחילת שנה)</div>
               <div className="text-base font-extrabold text-slate-900">
                 {data.rank ? `${data.rank} מתוך ${data.totalInCategory}` : '—'}
               </div>
             </div>
             <div className="rounded-lg bg-white p-2">
-              <div className="text-[10px] font-semibold text-slate-500">הפרש ממקום 1</div>
-              {data.rank === 1 ? (
+              <div className="text-[10px] font-semibold text-slate-500">הפרש ממקום 1 (12 חודשים)</div>
+              {data.rank12m === 1 ? (
                 <div className="inline-flex items-center gap-1 text-sm font-extrabold text-emerald-700">
                   <Trophy className="h-3.5 w-3.5" /> מקום 1
                 </div>
               ) : (
-                <div className={`text-base font-extrabold ${returnColor(data.spreadFromLeader)}`} dir="ltr">
-                  {formatPct(data.spreadFromLeader, true)}
+                <div className={`text-base font-extrabold ${returnColor(data.spreadFromLeader12m)}`} dir="ltr">
+                  {formatPct(data.spreadFromLeader12m, true)}
                 </div>
               )}
             </div>
@@ -187,9 +209,9 @@ export default function TrackPerformance({ code, pensionType }) {
             </div>
           </div>
 
-          {data.rank !== 1 && data.leaderName && (
+          {data.rank12m !== 1 && data.leaderName12m && (
             <div className="text-[11px] text-slate-500">
-              מקום 1: {data.leaderName} ({formatPct(data.leaderReturn, true)})
+              מקום 1 ב-12 חודשים: {data.leaderName12m} ({formatPct(data.leaderReturn12m, true)})
             </div>
           )}
           <div className="text-[10px] text-slate-400">נכון ל: {data.reportPeriod} · מקור: רשות שוק ההון (גמל-נט)</div>

@@ -5,7 +5,7 @@ const PACKAGE_ID = 'gemelnet';
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (family-planner)' };
 const RESOURCE_TTL_MS = 6 * 60 * 60 * 1000;
 
-let resourceCache = { id: null, at: 0 };
+let resourceCache = { ids: null, at: 0 };
 
 async function ckan(action, params) {
   const url = `${CKAN}/${action}?${new URLSearchParams(params)}`;
@@ -17,8 +17,8 @@ async function ckan(action, params) {
 }
 
 // מוצא את המשאב העדכני ביותר (קובץ השנים האחרונות), כדי שלא נישבר כשנוסף משאב חדש בתחילת שנה
-async function resolveResourceId() {
-  if (resourceCache.id && Date.now() - resourceCache.at < RESOURCE_TTL_MS) return resourceCache.id;
+async function resolveResourceIds() {
+  if (resourceCache.ids && Date.now() - resourceCache.at < RESOURCE_TTL_MS) return resourceCache.ids;
   const pkg = await ckan('package_show', { id: PACKAGE_ID });
   const candidates = (pkg.resources || [])
     .filter((r) => r.datastore_active && /נתוני הגמל נט/.test(r.name || ''))
@@ -29,8 +29,9 @@ async function resolveResourceId() {
     })
     .sort((a, b) => b.rank - a.rank);
   if (!candidates.length) throw new Error('No gemelnet data resource found');
-  resourceCache = { id: candidates[0].id, at: Date.now() };
-  return resourceCache.id;
+  // שני המשאבים האחרונים: חלון של 12 חודשים יכול לחצות את גבול השנה
+  resourceCache = { ids: candidates.slice(0, 2).map((c) => c.id), at: Date.now() };
+  return resourceCache.ids;
 }
 
 // ערך אחוז: מספר, "11.4", "11.4%" או "1,234.5". לא תקין -> null
@@ -53,49 +54,120 @@ async function search(resourceId, params) {
   return result.records || [];
 }
 
+// 12 החודשים שמסתיימים בתקופה הנתונה (YYYYMM), מהישן לחדש
+export function trailingPeriods(period, months = 12) {
+  let year = Math.floor(period / 100);
+  let month = period % 100;
+  const list = [];
+  for (let i = 0; i < months; i++) {
+    list.unshift(year * 100 + month);
+    month -= 1;
+    if (month === 0) {
+      month = 12;
+      year -= 1;
+    }
+  }
+  return list;
+}
+
+// תשואה מצטברת ל-12 חודשים מתוך התשואות החודשיות (ריבית דריבית). חסר חודש -> null
+export function compound12m(monthlyByPeriod, periods) {
+  let factor = 1;
+  for (const p of periods) {
+    const m = monthlyByPeriod.get(p);
+    if (m === null || m === undefined) return null;
+    factor *= 1 + m / 100;
+  }
+  return round2((factor - 1) * 100);
+}
+
+// דירוג (1 = התשואה הגבוהה ביותר) ושם/תשואת המוביל מתוך רשימת {id, name, value}
+function rankIn(list, ownId, ownValue) {
+  const valid = list.filter((p) => p.value !== null);
+  if (ownValue === null || ownValue === undefined) return { rank: null, total: valid.length, leader: null };
+  const leader = valid.reduce((best, p) => (!best || p.value > best.value ? p : best), null);
+  return { rank: 1 + valid.filter((p) => p.value > ownValue).length, total: valid.length, leader };
+}
+
 export async function getTrackPerformance(code) {
-  const resourceId = await resolveResourceId();
+  const resourceIds = await resolveResourceIds();
 
-  const own = await search(resourceId, {
-    filters: JSON.stringify({ FUND_ID: Number(code) }),
-    sort: 'REPORT_PERIOD desc',
-    limit: '1',
-  });
-  if (!own.length) return null;
-  const fund = own[0];
+  // השורה האחרונה של המסלול (מהמשאב העדכני ביותר שיש בו אותו)
+  let fund = null;
+  for (const id of resourceIds) {
+    const own = await search(id, {
+      filters: JSON.stringify({ FUND_ID: Number(code) }),
+      sort: 'REPORT_PERIOD desc',
+      limit: '1',
+    });
+    if (own.length && (!fund || own[0].REPORT_PERIOD > fund.REPORT_PERIOD)) fund = own[0];
+  }
+  if (!fund) return null;
 
-  const peerRows = await search(resourceId, {
-    filters: JSON.stringify({
-      REPORT_PERIOD: fund.REPORT_PERIOD,
-      FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION,
-      SPECIALIZATION: fund.SPECIALIZATION,
-    }),
-    limit: '1000',
-  });
+  const periods = trailingPeriods(fund.REPORT_PERIOD);
 
-  const peers = peerRows
-    .map((r) => ({ id: String(r.FUND_ID), name: (r.FUND_NAME || '').trim(), ytd: parsePercent(r.YEAR_TO_DATE_YIELD) }))
-    .filter((p) => p.ytd !== null);
+  // כל המסלולים באותה קטגוריה ב-12 החודשים האחרונים (שאילתה אחת לכל משאב)
+  const batches = await Promise.all(
+    resourceIds.map((id) =>
+      search(id, {
+        filters: JSON.stringify({
+          REPORT_PERIOD: periods,
+          FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION,
+          SPECIALIZATION: fund.SPECIALIZATION,
+        }),
+        fields: 'FUND_ID,FUND_NAME,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD',
+        limit: '20000',
+      })
+    )
+  );
 
+  const funds = new Map(); // FUND_ID -> { name, monthly: Map(period -> %), ytd }
+  for (const row of batches.flat()) {
+    const id = String(row.FUND_ID);
+    if (!funds.has(id)) funds.set(id, { id, name: '', monthly: new Map(), ytd: null });
+    const entry = funds.get(id);
+    entry.monthly.set(row.REPORT_PERIOD, parsePercent(row.MONTHLY_YIELD));
+    if (row.REPORT_PERIOD === fund.REPORT_PERIOD) {
+      entry.ytd = parsePercent(row.YEAR_TO_DATE_YIELD);
+      entry.name = (row.FUND_NAME || '').trim();
+    }
+  }
+
+  // רק מסלולים שדיווחו בתקופה האחרונה
+  const peers = [...funds.values()]
+    .filter((p) => p.monthly.has(fund.REPORT_PERIOD))
+    .map((p) => ({ id: p.id, name: p.name, ytd: p.ytd, value12m: compound12m(p.monthly, periods) }));
+
+  const ownId = String(code);
   const ownYtd = parsePercent(fund.YEAR_TO_DATE_YIELD);
-  const leader = peers.reduce((best, p) => (!best || p.ytd > best.ytd ? p : best), null);
-  const rank = ownYtd !== null ? 1 + peers.filter((p) => p.ytd > ownYtd).length : null;
+  const own12m = peers.find((p) => p.id === ownId)?.value12m ?? null;
+
+  const ytdRank = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.ytd })), ownId, ownYtd);
+  const rank12 = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.value12m })), ownId, own12m);
   const category = [fund.FUND_CLASSIFICATION, fund.SPECIALIZATION].filter(Boolean).join(' / ');
 
   return {
-    trackCode: String(code),
+    trackCode: ownId,
     trackName: (fund.FUND_NAME || '').trim(),
     managingBody: fund.MANAGING_CORPORATION || '',
     classification: fund.FUND_CLASSIFICATION || '',
     category,
+    // 12 חודשים אחרונים (כמו באתרי השוואת גמל)
+    return12m: own12m,
+    rank12m: rank12.rank,
+    totalInCategory12m: rank12.total,
+    leaderName12m: rank12.leader ? rank12.leader.name : '',
+    leaderReturn12m: rank12.leader ? rank12.leader.value : null,
+    spreadFromLeader12m: own12m !== null && rank12.leader ? round2(own12m - rank12.leader.value) : null,
+    // מתחילת השנה
     ytdReturn: ownYtd,
+    rank: ytdRank.rank,
+    totalInCategory: ytdRank.total,
+    leaderName: ytdRank.leader ? ytdRank.leader.name : '',
+    leaderReturn: ytdRank.leader ? ytdRank.leader.value : null,
+    spreadFromLeader: ownYtd !== null && ytdRank.leader ? round2(ownYtd - ytdRank.leader.value) : null,
     avgAnnual3y: parsePercent(fund.AVG_ANNUAL_YIELD_TRAILING_3YRS),
     managementFee: parsePercent(fund.AVG_ANNUAL_MANAGEMENT_FEE),
-    rank,
-    totalInCategory: peers.length,
-    leaderName: leader ? leader.name : '',
-    leaderReturn: leader ? leader.ytd : null,
-    spreadFromLeader: ownYtd !== null && leader ? round2(ownYtd - leader.ytd) : null,
     reportPeriod: formatPeriod(fund.REPORT_PERIOD),
     source: 'data.gov.il',
   };
