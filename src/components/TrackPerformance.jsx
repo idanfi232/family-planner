@@ -153,26 +153,117 @@ export const LIST_PERIODS = [
   { id: 'y5', label: '5 שנים', short: '5 שנים' },
 ];
 
-// כותרת מעל הרשימה: הסבר לעמודות
-export function FundListLegend({ period }) {
-  const label = (LIST_PERIODS.find((p) => p.id === period) || LIST_PERIODS[0]).short;
+// בחירת התקופה לכל הרשימה
+export function PeriodChips({ period, onChange }) {
   return (
-    <div className={`${ROW_GRID} bg-slate-50 px-3 py-1 text-[9px] font-bold leading-tight text-slate-500`}>
-      <span>שם המסלול</span>
-      <span>אחראי</span>
-      <span className="text-center">
-        תשואה
-        <br />
-        {label}
-      </span>
-      <span className="text-center">מקום</span>
-      <span className="text-center">
-        הפרש
-        <br />
-        מהראשון
-      </span>
+    <div className="flex flex-wrap items-center gap-1">
+      <span className="text-[11px] font-semibold text-slate-500">תקופה:</span>
+      {LIST_PERIODS.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          onClick={() => onChange(p.id)}
+          className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+            p.id === period ? 'bg-violet-600 text-white' : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          {p.label}
+        </button>
+      ))}
     </div>
   );
+}
+
+// כיוון מיון ראשוני לכל עמודה: שם ואחראי א-ב, תשואה מהגבוה, מקום מהטוב (1), הפרש מהקרוב ביותר לראשון
+export const DEFAULT_SORT_DIR = { name: 'asc', owner: 'asc', return: 'desc', rank: 'asc', gap: 'desc' };
+
+// כותרת מעל הרשימה: הסבר לעמודות, ולחיצה על עמודה ממיינת לפיה
+export function FundListLegend({ period, sort, onSort }) {
+  const label = (LIST_PERIODS.find((p) => p.id === period) || LIST_PERIODS[0]).short;
+  const head = (key, children, center = false) => (
+    <button
+      type="button"
+      onClick={() => onSort(key)}
+      className={`flex items-center gap-0.5 leading-tight hover:text-violet-700 ${center ? 'justify-center text-center' : 'text-start'} ${
+        sort.key === key ? 'text-violet-700' : ''
+      }`}
+    >
+      <span>{children}</span>
+      {sort.key === key && <span className="text-[8px]">{sort.dir === 'asc' ? '▲' : '▼'}</span>}
+    </button>
+  );
+  return (
+    <div className={`${ROW_GRID} bg-slate-50 px-3 py-1 text-[9px] font-bold text-slate-500`}>
+      {head('name', 'שם המסלול')}
+      {head('owner', 'אחראי')}
+      {head(
+        'return',
+        <>
+          תשואה
+          <br />
+          {label}
+        </>,
+        true
+      )}
+      {head('rank', 'מקום', true)}
+      {head(
+        'gap',
+        <>
+          הפרש
+          <br />
+          מהראשון
+        </>,
+        true
+      )}
+    </div>
+  );
+}
+
+// נתוני מיון לכל קופה (מהמטמון של הנתונים שכבר נטענו): שם מוצג, ולכל תקופה תשואה, מקום והפרש.
+// בקופה עם כמה מסלולים: תשואה משוקללת, והמקום וההפרש של המסלול עם האחוז הגבוה ביותר
+export function useFundMetrics(funds) {
+  const key = JSON.stringify(
+    funds.map((f) => [f.id, f.pensionType, f.title, f.tracks.filter((t) => t.code).map((t) => [t.code, t.percent, t.name, !!t.use_custom_name])])
+  );
+  const [metrics, setMetrics] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      JSON.parse(key).map(async ([id, pensionType, title, tracks]) => {
+        const type = pensionType === 'pension' ? 'pension' : 'gemel';
+        const results = await Promise.all(tracks.map(([code]) => fetchPerformance(code, type, false).catch(() => null)));
+        const byPeriod = {};
+        for (const pid of LIST_PERIODS.map((p) => p.id)) {
+          const ps = results.map((r) => r?.periods?.find((p) => p.id === pid) || null);
+          if (!ps.length) continue;
+          if (ps.length === 1) {
+            byPeriod[pid] = ps[0] ? { value: ps[0].value, rank: ps[0].rank, spread: ps[0].spread } : null;
+            continue;
+          }
+          const percents = tracks.map(([, percent]) => Number(percent));
+          const total = percents.reduce((sum, p) => sum + p, 0);
+          const main = ps[percents.indexOf(Math.max(...percents))];
+          const complete = ps.every((p) => p && Number.isFinite(p.value)) && percents.every((p) => p > 0);
+          byPeriod[pid] = {
+            value: complete ? ps.reduce((sum, p, i) => sum + (p.value * percents[i]) / total, 0) : null,
+            rank: main?.rank ?? null,
+            spread: main?.spread ?? null,
+          };
+        }
+        const name =
+          tracks.length === 1
+            ? trackDisplayName({ name: tracks[0][2], use_custom_name: tracks[0][3] }, results[0]) || title
+            : title;
+        return [id, { name, byPeriod }];
+      })
+    ).then((list) => !cancelled && setMetrics(Object.fromEntries(list)));
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  return metrics;
 }
 
 const ownerCell = (owner) => (
@@ -414,15 +505,7 @@ function RankingTable({ board }) {
   );
 }
 
-export default function TrackPerformance({
-  code,
-  percent,
-  pensionType,
-  track,
-  onDisplayChange,
-  period,
-  onPeriodChange,
-}) {
+export default function TrackPerformance({ code, percent, pensionType, track }) {
   const { state, refresh } = useTrackPerformance(code, pensionType);
 
   const { status, data } = state;
@@ -470,51 +553,6 @@ export default function TrackPerformance({
               </>
             ) : (
               <div className="text-sm font-bold text-slate-900">{data.trackName}</div>
-            )}
-            {onPeriodChange && (
-              <div className="mt-1.5 space-y-1">
-                <div className="text-[10px] font-semibold text-slate-500">התקופה המוצגת ברשימה</div>
-                <div className="flex flex-wrap gap-1">
-                  {LIST_PERIODS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => onPeriodChange(p.id)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                        p.id === period ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {track && onDisplayChange && (
-              <div className="mt-1.5 space-y-1">
-                <div className="text-[10px] font-semibold text-slate-500">השם שמוצג ברשימה</div>
-                <div className="flex flex-wrap gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onDisplayChange(false)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                      !track.use_custom_name ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
-                    }`}
-                  >
-                    שם אוטומטי
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!track.name}
-                    onClick={() => onDisplayChange(true)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold disabled:opacity-40 ${
-                      track.use_custom_name ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
-                    }`}
-                  >
-                    {track.name ? `${data.company ? data.company + ' - ' : ''}${track.name}` : 'השם שלי (לא הוזן)'}
-                  </button>
-                </div>
-              </div>
             )}
             <div className="text-[11px] text-slate-500">
               {data.managingBody}

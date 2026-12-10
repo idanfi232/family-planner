@@ -21,7 +21,16 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
-import TrackPerformance, { AutoTrackName, BlendedReturn, FundListLegend, FundRow, canBlend } from './TrackPerformance';
+import TrackPerformance, {
+  AutoTrackName,
+  BlendedReturn,
+  DEFAULT_SORT_DIR,
+  FundListLegend,
+  FundRow,
+  PeriodChips,
+  canBlend,
+  useFundMetrics,
+} from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const ASSET_CATEGORIES = [
@@ -255,8 +264,13 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const [selectedPayMethod, setSelectedPayMethod] = useState('all'); // 'all' | 'credit' | 'bank' | 'none'
   const [selectedPaySource, setSelectedPaySource] = useState('all');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  // התקופה שמוצגת בשורות הפנסיה/גמל (נשמרת במכשיר, נבחרת מהכרטיס)
+  // התקופה שמוצגת בשורות הפנסיה/גמל (נשמרת במכשיר)
   const [trackPeriod, setTrackPeriod] = useState(() => localStorage.getItem('family-planner-track-period') || 'ytd');
+  const [pensionSort, setPensionSort] = useState({ key: 'name', dir: 'asc' });
+  const changePensionSort = (key) =>
+    setPensionSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: DEFAULT_SORT_DIR[key] }
+    );
   const changeTrackPeriod = (id) => {
     setTrackPeriod(id);
     localStorage.setItem('family-planner-track-period', id);
@@ -277,12 +291,6 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
 
   const updateEditing = (patch) => setEditingAsset({ ...editingAsset, ...patch });
   const formTracks = getFormTracks(editingAsset);
-  // בחירה מהכרטיס אם להציג ברשימה את השם האוטומטי או את השם של המשתמש (נשמר מיד)
-  const setTrackDisplay = async (asset, code, useCustom) => {
-    const tracks = getFormTracks(asset).map((t) => (t.code === code ? { ...t, use_custom_name: useCustom } : t));
-    setViewingAsset({ ...asset, tracks });
-    await setDoc(doc(familyRef, 'personal_assets', asset.id), { tracks }, { merge: true });
-  };
   const updateTracks = (tracks) => updateEditing({ tracks });
   const updateTrack = (index, patch) =>
     updateTracks(formTracks.map((t, i) => (i === index ? { ...t, ...patch } : t)));
@@ -381,6 +389,9 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
 
   const monthlyAssets = useMemo(() => assets.filter((a) => !isPension(a)), [assets]);
   const pensionAssets = useMemo(() => assets.filter(isPension), [assets]);
+  const fundMetrics = useFundMetrics(
+    pensionAssets.map((a) => ({ id: a.id, title: a.title, tracks: getTracks(a), pensionType: getPensionType(a) }))
+  );
 
   // פריטי ההוצאות אחרי סינון אחראי/חיפוש/חידושים (בלי סינון קטגוריה), כדי שהגרף ימשיך להציג את כל הקטגוריות
   const monthlyOwnerBase = useMemo(
@@ -445,15 +456,41 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
 
   const filteredAssets = useMemo(() => {
     if (activeTab === 'pension') {
-      return pensionAssets.filter(
+      const visible = pensionAssets.filter(
         (item) =>
           (selectedPensionType === 'all' || getPensionType(item) === selectedPensionType) &&
           matchesOwnerAndSearch(item, selectedOwner, searchQuery, true)
       );
+      // מיון לפי עמודה; פריטים בלי נתון (למשל בלי מספר מסלול) תמיד בסוף
+      const sign = pensionSort.dir === 'asc' ? 1 : -1;
+      const metric = (item) => fundMetrics[item.id]?.byPeriod?.[trackPeriod] || null;
+      const numeric = { return: 'value', rank: 'rank', gap: 'spread' }[pensionSort.key];
+      return [...visible].sort((a, b) => {
+        if (pensionSort.key === 'name') return sign * compareNames(fundMetrics[a.id]?.name || a.title, fundMetrics[b.id]?.name || b.title);
+        if (pensionSort.key === 'owner') return sign * compareNames(a.owner || '', b.owner || '');
+        const av = metric(a)?.[numeric];
+        const bv = metric(b)?.[numeric];
+        const aMissing = av === null || av === undefined;
+        const bMissing = bv === null || bv === undefined;
+        if (aMissing || bMissing) return aMissing === bMissing ? 0 : aMissing ? 1 : -1;
+        return sign * (av - bv);
+      });
     }
     const list = monthlyBase.filter((item) => selectedCategory === 'all' || item.category === selectedCategory);
     return sortMode === 'renewal' ? [...list].sort(compareByRenewal) : list;
-  }, [activeTab, pensionAssets, monthlyBase, selectedCategory, selectedPensionType, selectedOwner, searchQuery, sortMode]);
+  }, [
+    activeTab,
+    pensionAssets,
+    monthlyBase,
+    selectedCategory,
+    selectedPensionType,
+    selectedOwner,
+    searchQuery,
+    sortMode,
+    pensionSort,
+    trackPeriod,
+    fundMetrics,
+  ]);
 
   // גרף עלות חודשית לפי קטגוריה
   const categoryChart = useMemo(() => {
@@ -708,8 +745,16 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
           </p>
         </div>
       ) : (
+        <>
+        {activeTab === 'pension' && (
+          <div className="mb-2">
+            <PeriodChips period={trackPeriod} onChange={changeTrackPeriod} />
+          </div>
+        )}
         <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-          {activeTab === 'pension' && <FundListLegend period={trackPeriod} />}
+          {activeTab === 'pension' && (
+            <FundListLegend period={trackPeriod} sort={pensionSort} onSort={changePensionSort} />
+          )}
           {filteredAssets.map((item) => {
             if (isPension(item)) {
               const hasBalance =
@@ -769,6 +814,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
             );
           })}
         </div>
+        </>
       )}
 
       {/* חלונית תצוגה מורחבת בלחיצה על פריט */}
@@ -1101,9 +1147,6 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     code={t.code}
                     percent={t.percent}
                     track={t}
-                    onDisplayChange={(useCustom) => setTrackDisplay(viewingAsset, t.code, useCustom)}
-                    period={trackPeriod}
-                    onPeriodChange={changeTrackPeriod}
                     pensionType={getPensionType(viewingAsset)}
                   />
                 ))}
@@ -1427,6 +1470,29 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                             </div>
                           </div>
                           <AutoTrackName code={t.code || ''} pensionType={getPensionType(editingAsset)} />
+                          {t.code && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="text-[11px] font-semibold text-slate-500">השם שמוצג ברשימה:</span>
+                              {[
+                                { custom: false, label: 'שם אוטומטי' },
+                                { custom: true, label: 'השם שלי' },
+                              ].map((opt) => (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  disabled={opt.custom && !(t.name || '').trim()}
+                                  onClick={() => updateTrack(index, { use_custom_name: opt.custom })}
+                                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold disabled:opacity-40 ${
+                                    Boolean(t.use_custom_name) === opt.custom
+                                      ? 'bg-violet-600 text-white'
+                                      : 'bg-white text-slate-600'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
