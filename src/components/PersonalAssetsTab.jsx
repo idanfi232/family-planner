@@ -22,6 +22,7 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
+import TrackPerformance from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const ASSET_CATEGORIES = [
@@ -143,6 +144,7 @@ const createEmptyAsset = () => ({
   accumulation_fee_pct: '',
   current_balance: '',
   investment_track: '',
+  track_code: '',
   pension_type: '',
   is_active: true,
   is_liquid: null,
@@ -298,6 +300,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       accumulation_fee_pct: numberOrEmpty(editingAsset.accumulation_fee_pct),
       current_balance: numberOrEmpty(editingAsset.current_balance),
       investment_track: (editingAsset.investment_track || '').trim(),
+      track_code: isPension(editingAsset) ? String(editingAsset.track_code || '').replace(/\D/g, '') : '',
       pension_type: isPension(editingAsset) ? getPensionType(editingAsset) : '',
       deposit_amount:
         !isPension(editingAsset) || editingAsset.deposit_amount === '' || editingAsset.deposit_amount == null
@@ -1038,6 +1041,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                 </div>
               )}
 
+              {isPension(viewingAsset) && viewingAsset.track_code && (
+                <TrackPerformance key={viewingAsset.track_code} code={viewingAsset.track_code} pensionType={getPensionType(viewingAsset)} />
+              )}
+
               {hasEndDateField(viewingAsset.category) && viewingAsset.end_date && (
                 <div className="flex items-center justify-between py-1 border-b border-slate-100">
                   <span className="inline-flex items-center gap-1.5 text-slate-500">
@@ -1324,6 +1331,23 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="flex items-center gap-1 text-xs font-bold text-slate-700">
+                      <Hash className="h-3.5 w-3.5 text-slate-400" /> מספר מסלול / קופה
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="למשל: 103"
+                      value={editingAsset.track_code || ''}
+                      onChange={(e) => updateEditing({ track_code: e.target.value.replace(/\D/g, '') })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      מופיע בדוח השנתי כ"מספר קופה" או "מספר מסלול". מציג תשואה ודירוג מול שאר המסלולים בקטגוריה (גמל והשתלמות).
+                    </p>
                   </div>
 
                   <div>

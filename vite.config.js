@@ -4,6 +4,12 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // הפונקציות תחת /api רצות רק ב-Vercel: בפיתוח מקומי מפנים אותן לאתר הפרוסס
+    proxy: {
+      '/api': { target: 'https://family-planner-xi-sage.vercel.app', changeOrigin: true },
+    },
+  },
   build: {
     rollupOptions: {
       output: {
