@@ -238,7 +238,7 @@ export default function TrackPerformance({ code, percent, pensionType }) {
           {(data.periods || []).map((p) => (
             <div key={p.id} className="space-y-1">
               <div className="text-[11px] font-bold text-slate-600">{p.label}</div>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-4 gap-1.5">
                 <div className="rounded-lg bg-white p-2">
                   <div className="text-[10px] font-semibold text-slate-500">תשואה</div>
                   <div className={`text-sm font-extrabold ${returnColor(p.value)}`} dir="ltr">
@@ -263,12 +263,13 @@ export default function TrackPerformance({ code, percent, pensionType }) {
                     </div>
                   )}
                 </div>
-              </div>
-              {p.rank !== 1 && p.leaderName && (
-                <div className="text-[11px] text-slate-500">
-                  מקום 1: {p.leaderName} (<span dir="ltr">{formatPct(p.leaderValue, true)}</span>)
+                <div className="min-w-0 rounded-lg bg-white p-2">
+                  <div className="text-[10px] font-semibold text-slate-500">מקום 1</div>
+                  <div className="line-clamp-3 break-words text-[11px] font-bold leading-tight text-slate-900">
+                    {p.leaderName || '—'}
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
           ))}
 
