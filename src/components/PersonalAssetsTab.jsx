@@ -1355,7 +1355,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                     />
                     <p className="mt-1 text-[11px] text-slate-500">
-                      מופיע בדוח השנתי כ"מספר קופה" או "מספר מסלול". מציג תשואה ודירוג מול שאר המסלולים בקטגוריה (גמל והשתלמות).
+                      מופיע בדוח השנתי כ"מספר קופה" או "מספר מסלול". מציג תשואה ודירוג מול שאר המסלולים בקטגוריה (גמל, השתלמות ופנסיה).
                     </p>
                   </div>
 

@@ -1,11 +1,45 @@
-// פונקציית שרת (Vercel): תשואה ודירוג של מסלול גמל / השתלמות מתוך "גמל-נט" של רשות שוק ההון (data.gov.il).
+// פונקציית שרת (Vercel): תשואה ודירוג של מסלול גמל / השתלמות ("גמל-נט") או קרן פנסיה ("פנסיה-נט") של רשות שוק ההון (data.gov.il).
 // הדפדפן לא יכול לפנות ישירות (אין CORS), לכן הפנייה עוברת דרך כאן. המידע ציבורי ואינו כולל פרטים אישיים.
 const CKAN = 'https://data.gov.il/api/3/action';
-const PACKAGE_ID = 'gemelnet';
 const HEADERS = { 'User-Agent': 'Mozilla/5.0 (family-planner)' };
 const RESOURCE_TTL_MS = 6 * 60 * 60 * 1000;
 
-let resourceCache = { ids: null, at: 0 };
+const resourceCache = new Map(); // packageId -> { ids, at }
+
+// שני המאגרים הציבוריים. בפנסיה אין שדה התמחות, לכן קבוצת ההשוואה נגזרת משם המסלול (ראו pensionTrackType)
+const DATASETS = {
+  gemel: {
+    packageId: 'gemelnet',
+    namePattern: /נתוני הגמל נט/,
+    peerFilters: (fund) => ({ FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION, SPECIALIZATION: fund.SPECIALIZATION }),
+    groupLabel: (fund) => [fund.FUND_CLASSIFICATION, fund.SPECIALIZATION].filter(Boolean).join(' / '),
+    inGroup: () => true,
+  },
+  pension: {
+    packageId: 'pensia-net',
+    namePattern: /נתוני הפנסיה נט/,
+    peerFilters: (fund) => ({ FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION }),
+    groupLabel: (fund) => `${fund.FUND_CLASSIFICATION} / ${pensionTrackType(fund.FUND_NAME)}`,
+    inGroup: (name, fund) => pensionTrackType(name) === pensionTrackType(fund.FUND_NAME),
+  },
+};
+
+// סוג המסלול בקרן פנסיה לפי שם המסלול (הכללים לפי הסדר: הראשון שמתאים קובע)
+export function pensionTrackType(name) {
+  const n = String(name || '');
+  if (/קצבה/.test(n)) return 'מקבלי קצבה';
+  if (/הלכה|שריעה/.test(n)) return 'הלכה';
+  if (/משולב\s*סחיר/.test(n)) return 'משולב סחיר';
+  if (/קיימות/.test(n)) return 'קיימות';
+  if (/50\D{1,8}60/.test(n)) return 'לבני 50-60';
+  if (/60\s*ומעלה|מעל\s*60/.test(n)) return 'לבני 60 ומעלה';
+  if (/50\s*ומטה|עד\s*50/.test(n)) return 'לבני 50 ומטה';
+  if (/עוקב|פאסיבי/.test(n)) return 'עוקב מדדים';
+  if (/כספי/.test(n)) return 'כספי';
+  if (/אשראי|אג.{0,2}ח/.test(n)) return 'אג"ח';
+  if (/מניות/.test(n)) return 'מניות';
+  return 'כללי';
+}
 
 async function ckan(action, params) {
   const url = `${CKAN}/${action}?${new URLSearchParams(params)}`;
@@ -17,21 +51,23 @@ async function ckan(action, params) {
 }
 
 // מוצא את המשאב העדכני ביותר (קובץ השנים האחרונות), כדי שלא נישבר כשנוסף משאב חדש בתחילת שנה
-async function resolveResourceIds() {
-  if (resourceCache.ids && Date.now() - resourceCache.at < RESOURCE_TTL_MS) return resourceCache.ids;
-  const pkg = await ckan('package_show', { id: PACKAGE_ID });
+async function resolveResourceIds(dataset) {
+  const cached = resourceCache.get(dataset.packageId);
+  if (cached && Date.now() - cached.at < RESOURCE_TTL_MS) return cached.ids;
+  const pkg = await ckan('package_show', { id: dataset.packageId });
   const candidates = (pkg.resources || [])
-    .filter((r) => r.datastore_active && /נתוני הגמל נט/.test(r.name || ''))
+    .filter((r) => r.datastore_active && dataset.namePattern.test(r.name || ''))
     .map((r) => {
       const years = (r.name.match(/\d{4}/g) || []).map(Number);
       const rank = /היום/.test(r.name) ? 9999 : Math.max(0, ...years);
       return { id: r.id, rank };
     })
     .sort((a, b) => b.rank - a.rank);
-  if (!candidates.length) throw new Error('No gemelnet data resource found');
+  if (!candidates.length) throw new Error(`No data resource found for ${dataset.packageId}`);
   // שני המשאבים האחרונים: חלון של 12 חודשים יכול לחצות את גבול השנה
-  resourceCache = { ids: candidates.slice(0, 2).map((c) => c.id), at: Date.now() };
-  return resourceCache.ids;
+  const ids = candidates.slice(0, 2).map((c) => c.id);
+  resourceCache.set(dataset.packageId, { ids, at: Date.now() });
+  return ids;
 }
 
 // ערך אחוז: מספר, "11.4", "11.4%" או "1,234.5". לא תקין -> null
@@ -89,8 +125,9 @@ function rankIn(list, ownId, ownValue) {
   return { rank: 1 + valid.filter((p) => p.value > ownValue).length, total: valid.length, leader };
 }
 
-export async function getTrackPerformance(code) {
-  const resourceIds = await resolveResourceIds();
+export async function getTrackPerformance(code, datasetKey = 'gemel') {
+  const dataset = DATASETS[datasetKey];
+  const resourceIds = await resolveResourceIds(dataset);
 
   // השורה האחרונה של המסלול (מהמשאב העדכני ביותר שיש בו אותו)
   let fund = null;
@@ -112,8 +149,7 @@ export async function getTrackPerformance(code) {
       search(id, {
         filters: JSON.stringify({
           REPORT_PERIOD: periods,
-          FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION,
-          SPECIALIZATION: fund.SPECIALIZATION,
+          ...dataset.peerFilters(fund),
         }),
         fields:
           'FUND_ID,FUND_NAME,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD,YIELD_TRAILING_3_YRS,YIELD_TRAILING_5_YRS',
@@ -138,7 +174,7 @@ export async function getTrackPerformance(code) {
 
   // רק מסלולים שדיווחו בתקופה האחרונה
   const peers = [...funds.values()]
-    .filter((p) => p.monthly.has(fund.REPORT_PERIOD))
+    .filter((p) => p.monthly.has(fund.REPORT_PERIOD) && dataset.inGroup(p.name, fund))
     .map((p) => ({ id: p.id, name: p.name, ytd: p.ytd, value12m: compound12m(p.monthly, periods), y3: p.y3, y5: p.y5 }));
 
   const ownId = String(code);
@@ -147,7 +183,7 @@ export async function getTrackPerformance(code) {
 
   const ytdRank = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.ytd })), ownId, ownYtd);
   const rank12 = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.value12m })), ownId, own12m);
-  const category = [fund.FUND_CLASSIFICATION, fund.SPECIALIZATION].filter(Boolean).join(' / ');
+  const category = dataset.groupLabel(fund);
 
   // ארבע תקופות: לכל אחת תשואה, מקום בקטגוריה והפרש ממקום 1
   const buildPeriod = (id, label, key, ownValue) => {
@@ -196,18 +232,26 @@ export async function getTrackPerformance(code) {
     avgAnnual5y: parsePercent(fund.AVG_ANNUAL_YIELD_TRAILING_5YRS),
     managementFee: parsePercent(fund.AVG_ANNUAL_MANAGEMENT_FEE),
     reportPeriod: formatPeriod(fund.REPORT_PERIOD),
+    productType: datasetKey,
     source: 'data.gov.il',
   };
 }
 
 export default async function handler(req, res) {
   const code = String(req.query?.code ?? '').trim();
-  if (!/^\d{1,7}$/.test(code)) {
+  const type = String(req.query?.type ?? '').trim();
+  if (!/^\d{1,7}$/.test(code) || (type && !['gemel', 'pension'].includes(type))) {
     res.status(400).json({ error: 'invalid_code' });
     return;
   }
   try {
-    const data = await getTrackPerformance(code);
+    // בלי type: קודם גמל/השתלמות ואז פנסיה
+    const order = type ? [type] : ['gemel', 'pension'];
+    let data = null;
+    for (const key of order) {
+      data = await getTrackPerformance(code, key);
+      if (data) break;
+    }
     if (!data) {
       res.status(404).json({ error: 'not_found' });
       return;

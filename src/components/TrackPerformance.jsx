@@ -5,19 +5,20 @@ import { RefreshCw, Trophy, TrendingUp } from 'lucide-react';
 const cache = new Map();
 const inflight = new Map();
 
-function fetchPerformance(code, force) {
-  if (!force && cache.has(code)) return Promise.resolve(cache.get(code));
-  if (inflight.has(code)) return inflight.get(code);
-  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}`)
+function fetchPerformance(code, type, force) {
+  const key = `${type}:${code}`;
+  if (!force && cache.has(key)) return Promise.resolve(cache.get(key));
+  if (inflight.has(key)) return inflight.get(key);
+  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}`)
     .then(async (res) => {
       if (res.status === 404) throw new Error('not_found');
       if (!res.ok) throw new Error('failed');
       const data = await res.json();
-      cache.set(code, data);
+      cache.set(key, data);
       return data;
     })
-    .finally(() => inflight.delete(code));
-  inflight.set(code, request);
+    .finally(() => inflight.delete(key));
+  inflight.set(key, request);
   return request;
 }
 
@@ -30,35 +31,34 @@ const formatPct = (value, withSign = false) => {
 const returnColor = (value) =>
   value === null || value === undefined ? 'text-slate-900' : value >= 0 ? 'text-emerald-700' : 'text-rose-700';
 
-// טוען (עם מטמון) את ביצועי המסלול; קרנות פנסיה עדיין לא נתמכות
+// טוען (עם מטמון) את ביצועי המסלול: קרן פנסיה מפנסיה-נט, גמל והשתלמות מגמל-נט
 function useTrackPerformance(code, pensionType) {
-  const supported = pensionType !== 'pension';
+  const type = pensionType === 'pension' ? 'pension' : 'gemel';
   const [state, setState] = useState({ status: 'loading', data: null });
 
   const run = useCallback(
     (force) =>
-      fetchPerformance(code, force)
+      fetchPerformance(code, type, force)
         .then((data) => setState({ status: 'ready', data }))
         .catch((err) => setState({ status: err.message === 'not_found' ? 'not_found' : 'error', data: null })),
-    [code]
+    [code, type]
   );
 
   useEffect(() => {
-    if (supported) run(false);
-  }, [supported, run]);
+    run(false);
+  }, [run]);
 
   const refresh = () => {
     setState((prev) => ({ ...prev, status: 'loading' }));
     run(true);
   };
 
-  return { supported, state, refresh };
+  return { state, refresh };
 }
 
 // שורה קומפקטית לרשימה: תשואה מתחילת שנה, מקום והפרש ממקום 1 (12 חודשים מוצגים רק בכרטיס)
 export function TrackPerformanceLine({ code, pensionType, className = '' }) {
-  const { supported, state } = useTrackPerformance(code, pensionType);
-  if (!supported) return null;
+  const { state } = useTrackPerformance(code, pensionType);
   const { status, data } = state;
 
   let content;
@@ -103,15 +103,7 @@ export function TrackPerformanceLine({ code, pensionType, className = '' }) {
 }
 
 export default function TrackPerformance({ code, pensionType }) {
-  const { supported, state, refresh } = useTrackPerformance(code, pensionType);
-
-  if (!supported) {
-    return (
-      <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-2.5 text-[11px] text-slate-500">
-        השוואת מסלולים זמינה כרגע לקופות גמל וקרנות השתלמות. קרנות פנסיה יתווספו בהמשך.
-      </div>
-    );
-  }
+  const { state, refresh } = useTrackPerformance(code, pensionType);
 
   const { status, data } = state;
 
@@ -185,6 +177,12 @@ export default function TrackPerformance({ code, pensionType }) {
               </div>
             </div>
           ))}
+
+          {data.productType === 'pension' && (
+            <div className="text-[10px] text-slate-400">
+              קרנות פנסיה מושוות לפי סוג המסלול, שנקבע משם המסלול (למשל מניות, אג"ח, לבני 50-60). הקביעה אינה רשמית.
+            </div>
+          )}
 
           <div className="text-[11px] text-slate-500">
             ממוצע שנתי: 3 שנים <span dir="ltr">{formatPct(data.avgAnnual3y, true)}</span> · 5 שנים{' '}
