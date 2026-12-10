@@ -7,22 +7,29 @@ const RESOURCE_TTL_MS = 6 * 60 * 60 * 1000;
 const resourceCache = new Map(); // packageId -> { ids, at }
 
 // שני המאגרים הציבוריים. בפנסיה אין שדה התמחות, לכן קבוצת ההשוואה נגזרת משם המסלול (ראו pensionTrackType)
+const BASE_FIELDS = 'FUND_ID,FUND_NAME,FUND_CLASSIFICATION,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD,YIELD_TRAILING_3_YRS,YIELD_TRAILING_5_YRS';
+
+// groupKey: מפתח קבוצת ההשוואה של שורה; serverFilters: צמצום שאילתה בשרת (רק שדות עם ערך); label: שם הקבוצה להצגה
 const DATASETS = {
+  // גמל / השתלמות: אותו סיווג, התמחות (למשל "מדרגות"), תת-התמחות (טווח גילאים) ואוכלוסיית יעד.
+  // בלי זה מושווים יחד מסלולים לגילאים שונים וקופות של עובדי גוף מסוים שאינן פתוחות לציבור.
   gemel: {
     packageId: 'gemelnet',
     namePattern: /נתוני הגמל נט/,
-    peerFilters: (fund) => ({ FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION, SPECIALIZATION: fund.SPECIALIZATION }),
-    groupLabel: (fund) => [fund.FUND_CLASSIFICATION, fund.SPECIALIZATION].filter(Boolean).join(' / '),
-    inGroup: () => true,
+    fields: `${BASE_FIELDS},SPECIALIZATION,SUB_SPECIALIZATION,TARGET_POPULATION`,
+    groupParts: (row) => [row.FUND_CLASSIFICATION, row.SPECIALIZATION, row.SUB_SPECIALIZATION, row.TARGET_POPULATION],
   },
+  // פנסיה: אין שדה התמחות, לכן הסוג נגזר משם המסלול (ראו pensionTrackType)
   pension: {
     packageId: 'pensia-net',
     namePattern: /נתוני הפנסיה נט/,
-    peerFilters: (fund) => ({ FUND_CLASSIFICATION: fund.FUND_CLASSIFICATION }),
-    groupLabel: (fund) => `${fund.FUND_CLASSIFICATION} / ${pensionTrackType(fund.FUND_NAME)}`,
-    inGroup: (name, fund) => pensionTrackType(name) === pensionTrackType(fund.FUND_NAME),
+    fields: BASE_FIELDS,
+    groupParts: (row) => [row.FUND_CLASSIFICATION, pensionTrackType(row.FUND_NAME)],
   },
 };
+
+const groupKey = (dataset, row) => dataset.groupParts(row).map((v) => (v === null || v === undefined ? '' : String(v).trim())).join('|');
+const groupLabel = (dataset, row) => dataset.groupParts(row).filter((v) => v !== null && v !== undefined && String(v).trim()).map((v) => String(v).trim()).join(' / ');
 
 // סוג המסלול בקרן פנסיה לפי שם המסלול (הכללים לפי הסדר: הראשון שמתאים קובע)
 export function pensionTrackType(name) {
@@ -34,9 +41,17 @@ export function pensionTrackType(name) {
   if (/50\D{1,8}60/.test(n)) return 'לבני 50-60';
   if (/60\s*ומעלה|מעל\s*60/.test(n)) return 'לבני 60 ומעלה';
   if (/50\s*ומטה|עד\s*50/.test(n)) return 'לבני 50 ומטה';
-  if (/עוקב|פאסיבי/.test(n)) return 'עוקב מדדים';
+  if (/עוקב|פאסיבי/.test(n)) {
+    if (/S.{0,3}P|500/i.test(n)) return 'עוקב S&P 500';
+    if (/אג.{0,2}ח/.test(n)) return 'עוקב מדדי אג"ח';
+    if (/גמיש/.test(n)) return 'עוקב מדדים גמיש';
+    return 'עוקב מדדי מניות';
+  }
   if (/כספי/.test(n)) return 'כספי';
-  if (/אשראי|אג.{0,2}ח/.test(n)) return 'אג"ח';
+  if (/אג.{0,2}ח\s*סחיר/.test(n)) return 'אג"ח סחיר';
+  if (/ממשלות/.test(n)) return 'אג"ח ממשלות';
+  if (/אשראי|אג.{0,2}ח/.test(n)) return 'אשראי ואג"ח';
+  if (/מניות\s*סחיר/.test(n)) return 'מניות סחיר';
   if (/מניות/.test(n)) return 'מניות';
   return 'כללי';
 }
@@ -125,6 +140,18 @@ function rankIn(list, ownId, ownValue) {
   return { rank: 1 + valid.filter((p) => p.value > ownValue).length, total: valid.length, leader };
 }
 
+// סינון בשרת לפי שדות הקבוצה שיש להם ערך (הסינון המדויק נעשה אחר כך לפי groupKey)
+function serverFilters(dataset, fund) {
+  const names = datasetFilterFields(dataset);
+  return Object.fromEntries(names.filter((n) => fund[n] !== null && fund[n] !== undefined && fund[n] !== '').map((n) => [n, fund[n]]));
+}
+
+function datasetFilterFields(dataset) {
+  return dataset === DATASETS.gemel
+    ? ['FUND_CLASSIFICATION', 'SPECIALIZATION', 'SUB_SPECIALIZATION', 'TARGET_POPULATION']
+    : ['FUND_CLASSIFICATION'];
+}
+
 export async function getTrackPerformance(code, datasetKey = 'gemel') {
   const dataset = DATASETS[datasetKey];
   const resourceIds = await resolveResourceIds(dataset);
@@ -149,19 +176,19 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
       search(id, {
         filters: JSON.stringify({
           REPORT_PERIOD: periods,
-          ...dataset.peerFilters(fund),
+          ...serverFilters(dataset, fund),
         }),
-        fields:
-          'FUND_ID,FUND_NAME,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD,YIELD_TRAILING_3_YRS,YIELD_TRAILING_5_YRS',
+        fields: dataset.fields,
         limit: '20000',
       })
     )
   );
 
-  const funds = new Map(); // FUND_ID -> { name, monthly: Map(period -> %), ytd }
+  const ownGroup = groupKey(dataset, fund);
+  const funds = new Map(); // FUND_ID -> { name, group, monthly: Map(period -> %), ytd, y3, y5 }
   for (const row of batches.flat()) {
     const id = String(row.FUND_ID);
-    if (!funds.has(id)) funds.set(id, { id, name: '', monthly: new Map(), ytd: null, y3: null, y5: null });
+    if (!funds.has(id)) funds.set(id, { id, name: '', group: null, monthly: new Map(), ytd: null, y3: null, y5: null });
     const entry = funds.get(id);
     entry.monthly.set(row.REPORT_PERIOD, parsePercent(row.MONTHLY_YIELD));
     if (row.REPORT_PERIOD === fund.REPORT_PERIOD) {
@@ -169,12 +196,13 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
       entry.y3 = parsePercent(row.YIELD_TRAILING_3_YRS);
       entry.y5 = parsePercent(row.YIELD_TRAILING_5_YRS);
       entry.name = (row.FUND_NAME || '').trim();
+      entry.group = groupKey(dataset, row);
     }
   }
 
   // רק מסלולים שדיווחו בתקופה האחרונה
   const peers = [...funds.values()]
-    .filter((p) => p.monthly.has(fund.REPORT_PERIOD) && dataset.inGroup(p.name, fund))
+    .filter((p) => p.monthly.has(fund.REPORT_PERIOD) && p.group === ownGroup)
     .map((p) => ({ id: p.id, name: p.name, ytd: p.ytd, value12m: compound12m(p.monthly, periods), y3: p.y3, y5: p.y5 }));
 
   const ownId = String(code);
@@ -183,7 +211,7 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
 
   const ytdRank = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.ytd })), ownId, ownYtd);
   const rank12 = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p.value12m })), ownId, own12m);
-  const category = dataset.groupLabel(fund);
+  const category = groupLabel(dataset, fund);
 
   // ארבע תקופות: לכל אחת תשואה, מקום בקטגוריה והפרש ממקום 1
   const buildPeriod = (id, label, key, ownValue) => {
