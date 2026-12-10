@@ -30,8 +30,9 @@ const formatPct = (value, withSign = false) => {
 const returnColor = (value) =>
   value === null || value === undefined ? 'text-slate-900' : value >= 0 ? 'text-emerald-700' : 'text-rose-700';
 
-export default function TrackPerformance({ code, pensionType }) {
-  const supported = pensionType !== 'pension'; // קרנות פנסיה מגיעות בשלב הבא (מאגר אחר)
+// טוען (עם מטמון) את ביצועי המסלול; קרנות פנסיה עדיין לא נתמכות
+function useTrackPerformance(code, pensionType) {
+  const supported = pensionType !== 'pension';
   const [state, setState] = useState({ status: 'loading', data: null });
 
   const run = useCallback(
@@ -50,6 +51,59 @@ export default function TrackPerformance({ code, pensionType }) {
     setState((prev) => ({ ...prev, status: 'loading' }));
     run(true);
   };
+
+  return { supported, state, refresh };
+}
+
+// שורה קומפקטית לרשימה: תשואה, מקום והפרש ממקום 1
+export function TrackPerformanceLine({ code, pensionType, className = '' }) {
+  const { supported, state } = useTrackPerformance(code, pensionType);
+  if (!supported) return null;
+  const { status, data } = state;
+
+  let content;
+  if (status === 'ready' && data) {
+    content = (
+      <>
+        <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
+          {formatPct(data.ytdReturn, true)}
+        </span>
+        <span>מתחילת שנה</span>
+        {data.rank && (
+          <span className="font-semibold text-slate-700">
+            מקום {data.rank} מתוך {data.totalInCategory}
+          </span>
+        )}
+        {data.rank === 1 ? (
+          <span className="inline-flex items-center gap-0.5 font-bold text-emerald-700">
+            <Trophy className="h-3 w-3" /> מקום 1
+          </span>
+        ) : (
+          data.spreadFromLeader !== null && (
+            <span dir="ltr" className={returnColor(data.spreadFromLeader)}>
+              {formatPct(data.spreadFromLeader, true)} מהראשון
+            </span>
+          )
+        )}
+      </>
+    );
+  } else if (status === 'loading') {
+    content = <span className="text-slate-400">טוען ביצועי מסלול...</span>;
+  } else if (status === 'not_found') {
+    content = <span className="text-slate-400">מסלול {code} לא נמצא בגמל-נט</span>;
+  } else {
+    content = <span className="text-slate-400">ביצועי מסלול לא זמינים כרגע</span>;
+  }
+
+  return (
+    <span className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-violet-50/70 px-2 py-1 text-[11px] text-slate-500 ${className}`}>
+      {content}
+    </span>
+  );
+}
+
+export default function TrackPerformance({ code, pensionType }) {
+  const { supported, state, refresh } = useTrackPerformance(code, pensionType);
 
   if (!supported) {
     return (

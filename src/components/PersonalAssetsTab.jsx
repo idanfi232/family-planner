@@ -22,7 +22,7 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
-import TrackPerformance from './TrackPerformance';
+import TrackPerformance, { TrackPerformanceLine } from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const ASSET_CATEGORIES = [
@@ -684,6 +684,14 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                   <span className="truncate text-start text-[11px] text-slate-500" title={item.investment_track || ''}>
                     {item.investment_track}
                   </span>
+                  {item.track_code && (
+                    <TrackPerformanceLine
+                      key={item.track_code}
+                      code={item.track_code}
+                      pensionType={getPensionType(item)}
+                      className="col-span-full"
+                    />
+                  )}
                 </button>
               );
             }
@@ -882,10 +890,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
           onClick={() => setViewingAsset(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden"
+            className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b px-5 py-4">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${viewingCatMeta.badgeClass}`}
@@ -903,13 +911,14 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
               <button
                 type="button"
                 onClick={() => setViewingAsset(null)}
+                aria-label="סגור"
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="p-5 space-y-3 text-xs sm:text-sm">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-5 text-xs sm:text-sm">
               {viewingAsset.owner && (
                 <div className="flex items-center justify-between py-1 border-b border-slate-100">
                   <span className="inline-flex items-center gap-1.5 text-slate-500">
@@ -1076,7 +1085,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t bg-slate-50 px-5 py-3.5">
+            <div className="flex shrink-0 items-center justify-between border-t bg-slate-50 px-5 py-3.5">
               <button
                 type="button"
                 onClick={() => handleDeleteAsset(viewingAsset)}
