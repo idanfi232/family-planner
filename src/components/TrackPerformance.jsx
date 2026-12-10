@@ -56,6 +56,89 @@ function useTrackPerformance(code, pensionType) {
   return { state, refresh };
 }
 
+// תשואה משוקללת לקופה שמפוצלת בין כמה מסלולים: סכום (אחוז × תשואת המסלול) לכל תקופה,
+// כשהאחוזים מנורמלים לסכום שלהם. תקופה שחסר בה נתון באחד המסלולים לא מחושבת.
+function useBlendedReturn(tracks, pensionType) {
+  const type = pensionType === 'pension' ? 'pension' : 'gemel';
+  const codesKey = tracks.map((t) => t.code).join(',');
+  const [state, setState] = useState({ status: 'loading', periods: [] });
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(tracks.map((t) => fetchPerformance(t.code, type, false)))
+      .then((results) => {
+        if (cancelled) return;
+        const total = tracks.reduce((sum, t) => sum + Number(t.percent), 0);
+        const periods = (results[0].periods || []).map((base) => {
+          const values = results.map((r) => (r.periods || []).find((p) => p.id === base.id)?.value);
+          const value = values.some((v) => v === null || v === undefined || !Number.isFinite(v))
+            ? null
+            : values.reduce((sum, v, i) => sum + (v * Number(tracks[i].percent)) / total, 0);
+          return { id: base.id, label: base.label, value };
+        });
+        setState({ status: 'ready', periods });
+      })
+      .catch(() => !cancelled && setState({ status: 'error', periods: [] }));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codesKey, type, tracks.map((t) => t.percent).join(',')]);
+
+  return state;
+}
+
+// רק קופה עם 2+ מסלולים שלכולם יש מספר ואחוז חיובי
+export const canBlend = (tracks) =>
+  tracks.length > 1 && tracks.every((t) => t.code && Number(t.percent) > 0);
+
+export function BlendedReturn({ tracks, pensionType, compact = false }) {
+  const { status, periods } = useBlendedReturn(tracks, pensionType);
+  if (status === 'error') return null;
+
+  if (compact) {
+    const ytd = periods.find((p) => p.id === 'ytd') || periods[0];
+    return (
+      <span className="flex flex-wrap items-center gap-x-2 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] text-slate-500">
+        <span className="font-bold text-emerald-800">תשואה משוקללת לקופה</span>
+        {status === 'loading' ? (
+          <span className="text-slate-400">טוען...</span>
+        ) : (
+          <>
+            <span className={`font-extrabold ${returnColor(ytd?.value)}`} dir="ltr">
+              {formatPct(ytd?.value, true)}
+            </span>
+            <span>{ytd?.label}</span>
+          </>
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-2.5">
+      <div className="text-[11px] font-bold text-emerald-800">תשואה משוקללת לכל הקופה</div>
+      {status === 'loading' ? (
+        <div className="text-[11px] text-slate-500">מחשב...</div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1.5">
+          {periods.map((p) => (
+            <div key={p.id} className="rounded-lg bg-white p-2">
+              <div className="text-[10px] font-semibold text-slate-500">{p.label}</div>
+              <div className={`text-sm font-extrabold ${returnColor(p.value)}`} dir="ltr">
+                {formatPct(p.value, true)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="text-[10px] text-slate-400">
+        חישוב משוקלל לפי האחוזים שהוזנו, בהנחה שהחלוקה בין המסלולים קבועה לאורך התקופה. הערכה, לא תשואה רשמית של הקופה.
+      </div>
+    </div>
+  );
+}
+
 // שורה קומפקטית לרשימה: תשואה מתחילת שנה, מקום והפרש ממקום 1 (12 חודשים מוצגים רק בכרטיס)
 export function TrackPerformanceLine({ code, percent, pensionType, className = '' }) {
   const { state } = useTrackPerformance(code, pensionType);

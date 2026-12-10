@@ -21,7 +21,7 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
-import TrackPerformance, { TrackPerformanceLine } from './TrackPerformance';
+import TrackPerformance, { BlendedReturn, TrackPerformanceLine, canBlend } from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const ASSET_CATEGORIES = [
@@ -721,6 +721,14 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                   <span className="truncate text-start text-[11px] text-slate-500" title={item.investment_track || ''}>
                     {item.investment_track}
                   </span>
+                  {canBlend(getTracks(item)) && (
+                    <BlendedReturn
+                      key={getTracks(item).map((t) => `${t.code}:${t.percent}`).join('|')}
+                      tracks={getTracks(item)}
+                      pensionType={getPensionType(item)}
+                      compact
+                    />
+                  )}
                   {getTracks(item).filter((t) => t.code).map((t) => (
                     <TrackPerformanceLine
                       key={t.code}
@@ -1088,6 +1096,13 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                 </div>
               )}
 
+              {isPension(viewingAsset) && canBlend(getTracks(viewingAsset)) && (
+                <BlendedReturn
+                  key={getTracks(viewingAsset).map((t) => `${t.code}:${t.percent}`).join('|')}
+                  tracks={getTracks(viewingAsset)}
+                  pensionType={getPensionType(viewingAsset)}
+                />
+              )}
               {isPension(viewingAsset) &&
                 getTracks(viewingAsset).filter((t) => t.code).map((t) => (
                   <TrackPerformance
