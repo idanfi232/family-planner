@@ -55,7 +55,7 @@ function useTrackPerformance(code, pensionType) {
   return { supported, state, refresh };
 }
 
-// שורה קומפקטית לרשימה: תשואה, מקום והפרש ממקום 1
+// שורה קומפקטית לרשימה: תשואה מתחילת שנה, מקום והפרש ממקום 1 (12 חודשים מוצגים רק בכרטיס)
 export function TrackPerformanceLine({ code, pensionType, className = '' }) {
   const { supported, state } = useTrackPerformance(code, pensionType);
   if (!supported) return null;
@@ -63,37 +63,27 @@ export function TrackPerformanceLine({ code, pensionType, className = '' }) {
 
   let content;
   if (status === 'ready' && data) {
-    // 12 חודשים אחרונים הם הנתון הראשי (כמו באתרי השוואת גמל); אם אין 12 חודשי נתונים מציגים מתחילת שנה
-    const has12m = data.return12m !== null && data.return12m !== undefined;
-    const main = has12m
-      ? { label: '12 חודשים', value: data.return12m, rank: data.rank12m, total: data.totalInCategory12m, spread: data.spreadFromLeader12m }
-      : { label: 'מתחילת שנה', value: data.ytdReturn, rank: data.rank, total: data.totalInCategory, spread: data.spreadFromLeader };
     content = (
       <>
-        <span className={`font-extrabold ${returnColor(main.value)}`} dir="ltr">
-          {formatPct(main.value, true)}
+        <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
+          {formatPct(data.ytdReturn, true)}
         </span>
-        <span>{main.label}</span>
-        {main.rank && (
+        <span>מתחילת שנה</span>
+        {data.rank && (
           <span className="font-semibold text-slate-700">
-            מקום {main.rank} מתוך {main.total}
+            מקום {data.rank} מתוך {data.totalInCategory}
           </span>
         )}
-        {main.rank === 1 ? (
+        {data.rank === 1 ? (
           <span className="inline-flex items-center gap-0.5 font-bold text-emerald-700">
             <Trophy className="h-3 w-3" /> מקום 1
           </span>
         ) : (
-          main.spread !== null && (
-            <span dir="ltr" className={returnColor(main.spread)}>
-              {formatPct(main.spread, true)} מהראשון
+          data.spreadFromLeader !== null && (
+            <span dir="ltr" className={returnColor(data.spreadFromLeader)}>
+              {formatPct(data.spreadFromLeader, true)} מהראשון
             </span>
           )
-        )}
-        {has12m && (
-          <span className="text-slate-500">
-            מתחילת שנה <span dir="ltr" className={returnColor(data.ytdReturn)}>{formatPct(data.ytdReturn, true)}</span>
-          </span>
         )}
       </>
     );
