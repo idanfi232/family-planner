@@ -257,8 +257,20 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const updateTracks = (tracks) => updateEditing({ tracks });
   const updateTrack = (index, patch) =>
     updateTracks(getTracks(editingAsset).map((t, i) => (i === index ? { ...t, ...patch } : t)));
-  const addTrack = () => updateTracks([...getTracks(editingAsset), { code: '', percent: '' }]);
-  const removeTrack = (index) => updateTracks(getTracks(editingAsset).filter((_, i) => i !== index));
+  // במעבר למסלולים מרובים שם המסלול הקיים עובר לשורה הראשונה, ובחזרה למסלול בודד הוא חוזר לשדה הרגיל
+  const addTrack = () => {
+    const current = getTracks(editingAsset);
+    if (current.length === 1) {
+      updateTracks([{ ...current[0], name: current[0].name || editingAsset.investment_track || '' }, { code: '', percent: '', name: '' }]);
+    } else {
+      updateTracks([...current, { code: '', percent: '', name: '' }]);
+    }
+  };
+  const removeTrack = (index) => {
+    const next = getTracks(editingAsset).filter((_, i) => i !== index);
+    if (next.length === 1 && next[0].name) setEditingAsset({ ...editingAsset, tracks: next, investment_track: next[0].name });
+    else updateTracks(next);
+  };
   const tracksPercentTotal = editingAsset
     ? Math.round(getTracks(editingAsset).reduce((sum, t) => sum + (Number(t.percent) || 0), 0) * 100) / 100
     : 0;
@@ -299,7 +311,11 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
     const showEndDate = hasEndDateField(editingAsset.category);
 
     const cleanedTracks = getTracks(editingAsset)
-      .map((t) => ({ code: String(t.code || '').replace(/\D/g, ''), percent: numberOrEmpty(t.percent) }))
+      .map((t) => ({
+        code: String(t.code || '').replace(/\D/g, ''),
+        percent: numberOrEmpty(t.percent),
+        name: (t.name || '').trim(),
+      }))
       .filter((t) => t.code);
 
     const payload = {
@@ -318,7 +334,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       deposit_fee_pct: numberOrEmpty(editingAsset.deposit_fee_pct),
       accumulation_fee_pct: numberOrEmpty(editingAsset.accumulation_fee_pct),
       current_balance: numberOrEmpty(editingAsset.current_balance),
-      investment_track: (editingAsset.investment_track || '').trim(),
+      investment_track:
+        isPension(editingAsset) && cleanedTracks.length > 1
+          ? cleanedTracks.map((t) => t.name).filter(Boolean).join(', ')
+          : (editingAsset.investment_track || '').trim(),
       tracks: isPension(editingAsset) ? cleanedTracks : [],
       track_code: isPension(editingAsset) ? cleanedTracks[0]?.code || '' : '',
       pension_type: isPension(editingAsset) ? getPensionType(editingAsset) : '',
@@ -386,16 +405,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       groups.forEach((items, key) =>
         sourceRows.push({ id: key, name: key || NO_SOURCE_LABEL, total: sumPositive(items, 'monthly_cost') })
       );
-      sourceRows.sort((a, b) => b.total - a.total);
+      sourceRows.sort((a, b) => a.name.localeCompare(b.name, 'he'));
     }
     return { methodRows, sourceRows };
   }, [monthlyOwnerBase, selectedPayMethod]);
-
-  // שמות בנק/אשראי שכבר הוזנו (להצעה בטופס)
-  const knownPaySources = useMemo(
-    () => [...new Set(monthlyAssets.map((a) => (a.payment_source || '').trim()).filter(Boolean))],
-    [monthlyAssets]
-  );
 
   const activeFilterCount =
     (selectedOwner !== 'all' ? 1 : 0) +
@@ -1264,17 +1277,11 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                       </label>
                       <input
                         type="text"
-                        list="known-pay-sources"
                         placeholder={editingAsset.payment_method === 'credit' ? 'למשל: ויזה כאל 1234' : 'למשל: בנק הפועלים'}
                         value={editingAsset.payment_source}
                         onChange={(e) => updateEditing({ payment_source: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                       />
-                      <datalist id="known-pay-sources">
-                        {knownPaySources.map((name) => (
-                          <option key={name} value={name} />
-                        ))}
-                      </datalist>
                     </div>
                   )}
                 </div>
@@ -1355,6 +1362,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                       />
                     </div>
 
+                    {getTracks(editingAsset).length <= 1 && (
                     <div>
                       <label className="flex items-center gap-1 text-xs font-bold text-slate-700">
                         <Wallet className="h-3.5 w-3.5 text-slate-400" /> מסלול השקעה
@@ -1367,6 +1375,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
+                    )}
                   </div>
 
                   <div>
@@ -1375,39 +1384,54 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     </label>
                     <div className="mt-1 space-y-2">
                       {getTracks(editingAsset).map((t, index, all) => (
-                        <div key={index} className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            placeholder="מספר מסלול"
-                            aria-label="מספר מסלול"
-                            value={t.code || ''}
-                            onChange={(e) => updateTrack(index, { code: e.target.value.replace(/\D/g, '') })}
-                            className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-                          />
+                        <div
+                          key={index}
+                          className={all.length > 1 ? 'space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-2' : ''}
+                        >
                           {all.length > 1 && (
-                            <div className="relative w-24 shrink-0">
-                              <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                placeholder="אחוז"
-                                aria-label="אחוז מהקופה"
-                                value={t.percent ?? ''}
-                                onChange={(e) => updateTrack(index, { percent: e.target.value })}
-                                className="w-full rounded-xl border border-slate-300 py-2 pe-6 ps-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-                              />
-                              <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
-                            </div>
+                            <input
+                              type="text"
+                              placeholder="מסלול השקעה (למשל: מניות, S&P 500)"
+                              aria-label="מסלול השקעה"
+                              value={t.name || ''}
+                              onChange={(e) => updateTrack(index, { name: e.target.value })}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                            />
                           )}
-                          <button
-                            type="button"
-                            onClick={() => removeTrack(index)}
-                            aria-label="הסר מסלול"
-                            className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              placeholder="מספר מסלול"
+                              aria-label="מספר מסלול"
+                              value={t.code || ''}
+                              onChange={(e) => updateTrack(index, { code: e.target.value.replace(/\D/g, '') })}
+                              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                            />
+                            {all.length > 1 && (
+                              <div className="relative w-28 shrink-0">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="100"
+                                  placeholder="% בתיק"
+                                  aria-label="אחוז בתיק הכולל"
+                                  value={t.percent ?? ''}
+                                  onChange={(e) => updateTrack(index, { percent: e.target.value })}
+                                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pe-6 ps-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                                />
+                                <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeTrack(index)}
+                              aria-label="הסר מסלול"
+                              className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
                       ))}
                     </div>
