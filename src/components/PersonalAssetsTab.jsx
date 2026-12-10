@@ -20,6 +20,7 @@ import {
   FileText,
   Home,
   ArrowUpDown,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
@@ -109,6 +110,21 @@ const sumPositive = (items, field) =>
 const isPension = (item) => item.category === 'pension_savings';
 const isActiveItem = (item) => item.is_active !== false;
 
+// אמצעי תשלום להוצאות חודשיות
+const PAY_METHODS = [
+  { id: 'credit', name: 'אשראי' },
+  { id: 'bank', name: 'בנק' },
+];
+const PAY_NONE = 'none';
+const NO_SOURCE_LABEL = 'ללא שם';
+
+const matchesPayment = (item, method, source) => {
+  if (method === 'all') return true;
+  if (method === PAY_NONE) return !item.payment_method;
+  if (item.payment_method !== method) return false;
+  return source === 'all' || (item.payment_source || '') === source;
+};
+
 const OWNER_FAMILY = 'משפחה';
 const OWNER_NONE = '__none__';
 const UNASSIGNED_LABEL = 'לא משויך';
@@ -119,6 +135,8 @@ const createEmptyAsset = () => ({
   title: '',
   provider: '',
   owner: '',
+  payment_method: '',
+  payment_source: '',
   policy_or_account_number: '',
   monthly_cost: '',
   deposit_fee_pct: '',
@@ -178,6 +196,7 @@ const matchesOwnerAndSearch = (item, selectedOwner, query, inPensionTab) => {
     item.title,
     item.provider,
     item.owner,
+    item.payment_source,
     item.policy_or_account_number,
     item.investment_track,
     inPensionTab ? PENSION_TYPES.find((t) => t.id === getPensionType(item))?.name : '',
@@ -208,6 +227,9 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const [selectedOwner, setSelectedOwner] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showExpiringOnly, setShowExpiringOnly] = useState(false);
+  const [selectedPayMethod, setSelectedPayMethod] = useState('all'); // 'all' | 'credit' | 'bank' | 'none'
+  const [selectedPaySource, setSelectedPaySource] = useState('all');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
 
   const [viewingAsset, setViewingAsset] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -265,6 +287,9 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       title,
       provider: (editingAsset.provider || '').trim(),
       owner: (editingAsset.owner || '').trim(),
+      payment_method: isPension(editingAsset) ? '' : editingAsset.payment_method || '',
+      payment_source:
+        isPension(editingAsset) || !editingAsset.payment_method ? '' : (editingAsset.payment_source || '').trim(),
       policy_or_account_number: showPolicy
         ? (editingAsset.policy_or_account_number || '').trim()
         : '',
@@ -299,7 +324,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const pensionAssets = useMemo(() => assets.filter(isPension), [assets]);
 
   // פריטי ההוצאות אחרי סינון אחראי/חיפוש/חידושים (בלי סינון קטגוריה), כדי שהגרף ימשיך להציג את כל הקטגוריות
-  const monthlyBase = useMemo(
+  const monthlyOwnerBase = useMemo(
     () =>
       monthlyAssets.filter(
         (item) =>
@@ -308,6 +333,62 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       ),
     [monthlyAssets, selectedOwner, searchQuery, showExpiringOnly]
   );
+
+  const monthlyBase = useMemo(
+    () => monthlyOwnerBase.filter((item) => matchesPayment(item, selectedPayMethod, selectedPaySource)),
+    [monthlyOwnerBase, selectedPayMethod, selectedPaySource]
+  );
+
+  // סכומים חודשיים לפי אמצעי תשלום / שם בנק או אשראי (לפני סינון התשלום, כדי שהפירוט יישאר גלוי)
+  const payBreakdown = useMemo(() => {
+    const methodRows = [...PAY_METHODS, { id: PAY_NONE, name: 'ללא אמצעי תשלום' }]
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        total: sumPositive(
+          monthlyOwnerBase.filter((i) => (m.id === PAY_NONE ? !i.payment_method : i.payment_method === m.id)),
+          'monthly_cost'
+        ),
+      }))
+      .filter((r) => r.total > 0);
+    const sourceRows = [];
+    if (selectedPayMethod === 'credit' || selectedPayMethod === 'bank') {
+      const groups = new Map();
+      monthlyOwnerBase
+        .filter((i) => i.payment_method === selectedPayMethod)
+        .forEach((i) => {
+          const key = i.payment_source || '';
+          groups.set(key, [...(groups.get(key) || []), i]);
+        });
+      groups.forEach((items, key) =>
+        sourceRows.push({ id: key, name: key || NO_SOURCE_LABEL, total: sumPositive(items, 'monthly_cost') })
+      );
+      sourceRows.sort((a, b) => b.total - a.total);
+    }
+    return { methodRows, sourceRows };
+  }, [monthlyOwnerBase, selectedPayMethod]);
+
+  // שמות בנק/אשראי שכבר הוזנו (להצעה בטופס)
+  const knownPaySources = useMemo(
+    () => [...new Set(monthlyAssets.map((a) => (a.payment_source || '').trim()).filter(Boolean))],
+    [monthlyAssets]
+  );
+
+  const activeFilterCount =
+    (selectedOwner !== 'all' ? 1 : 0) +
+    (activeTab === 'monthly' && selectedPayMethod !== 'all' ? 1 : 0) +
+    (activeTab === 'monthly' && selectedPaySource !== 'all' ? 1 : 0);
+
+  const clearFilters = () => {
+    setSelectedOwner('all');
+    setSelectedPayMethod('all');
+    setSelectedPaySource('all');
+  };
+
+  const choosePayMethod = (id) => {
+    setSelectedPayMethod(id);
+    setSelectedPaySource('all');
+  };
 
   const filteredAssets = useMemo(() => {
     if (activeTab === 'pension') {
@@ -495,20 +576,23 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
             )}
           </div>
 
-          <select
-            value={selectedOwner}
-            onChange={(e) => setSelectedOwner(e.target.value)}
-            className="max-w-[45%] shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 focus:border-violet-500 focus:outline-none"
+          <button
+            type="button"
+            onClick={() => setIsFilterOpen(true)}
+            title="סינון"
+            aria-label="סינון"
+            className={`relative inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+              activeFilterCount > 0
+                ? 'border-violet-500 bg-violet-50 text-violet-800'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
           >
-            <option value="all">כל האחראים</option>
-            <option value={OWNER_NONE}>{UNASSIGNED_LABEL}</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.name}>
-                {m.name}
-              </option>
-            ))}
-            <option value={OWNER_FAMILY}>{OWNER_FAMILY}</option>
-          </select>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            סינון
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-violet-600 px-1.5 text-[10px] font-bold text-white">{activeFilterCount}</span>
+            )}
+          </button>
 
           {activeTab === 'monthly' && (
             <button
@@ -640,6 +724,155 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       )}
 
       {/* חלונית תצוגה מורחבת בלחיצה על פריט */}
+      {isFilterOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={() => setIsFilterOpen(false)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b px-5 py-3.5">
+              <h3 className="text-lg font-bold text-slate-800">סינון</h3>
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(false)}
+                aria-label="סגור"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-6 w-6" />
+              </button>
+            </div>
+
+            <div className="space-y-4 px-5 py-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700">אחראי / משויך</label>
+                <select
+                  value={selectedOwner}
+                  onChange={(e) => setSelectedOwner(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
+                >
+                  <option value="all">כל האחראים</option>
+                  <option value={OWNER_NONE}>{UNASSIGNED_LABEL}</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.name}>
+                      {m.name}
+                    </option>
+                  ))}
+                  <option value={OWNER_FAMILY}>{OWNER_FAMILY}</option>
+                </select>
+              </div>
+
+              {activeTab === 'monthly' && (
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-700">אמצעי תשלום</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all', name: 'הכל' },
+                      ...PAY_METHODS,
+                      { id: PAY_NONE, name: 'ללא' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => choosePayMethod(opt.id)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                          selectedPayMethod === opt.id
+                            ? 'bg-violet-600 text-white'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        {opt.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  {selectedPayMethod === 'all' && payBreakdown.methodRows.length > 0 && (
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
+                      {payBreakdown.methodRows.map((row) => (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            onClick={() => choosePayMethod(row.id)}
+                            className="flex w-full items-center justify-between px-3 py-2 hover:bg-slate-50"
+                          >
+                            <span className="font-semibold text-slate-700">{row.name}</span>
+                            <span className="font-extrabold text-slate-900">{formatShekel(row.total)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {(selectedPayMethod === 'credit' || selectedPayMethod === 'bank') && (
+                    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs">
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPaySource('all')}
+                          className={`flex w-full items-center justify-between px-3 py-2 hover:bg-slate-50 ${
+                            selectedPaySource === 'all' ? 'bg-violet-50' : ''
+                          }`}
+                        >
+                          <span className="font-semibold text-slate-700">
+                            כל ה{selectedPayMethod === 'credit' ? 'אשראי' : 'בנקים'}
+                          </span>
+                          <span className="font-extrabold text-slate-900">
+                            {formatShekel(payBreakdown.sourceRows.reduce((sum, r) => sum + r.total, 0))}
+                          </span>
+                        </button>
+                      </li>
+                      {payBreakdown.sourceRows.map((row) => (
+                        <li key={row.id || '__empty__'}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPaySource(row.id)}
+                            className={`flex w-full items-center justify-between px-3 py-2 hover:bg-slate-50 ${
+                              selectedPaySource === row.id ? 'bg-violet-50' : ''
+                            }`}
+                          >
+                            <span className="font-semibold text-slate-700">{row.name}</span>
+                            <span className="font-extrabold text-slate-900">{formatShekel(row.total)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5">
+                <span className="text-xs font-bold text-slate-600">
+                  {activeTab === 'monthly' ? 'סה"כ חודשי בסינון' : 'סה"כ הפקדות בסינון'} ({summary.activeCount})
+                </span>
+                <span className="text-sm font-extrabold text-slate-900">
+                  {formatShekel(activeTab === 'monthly' ? summary.totalMonthly : summary.totalDeposits)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-t px-5 py-3">
+              <button
+                type="button"
+                onClick={clearFilters}
+                disabled={activeFilterCount === 0}
+                className="text-xs font-semibold text-slate-500 underline disabled:opacity-40"
+              >
+                נקה סינון
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(false)}
+                className="rounded-xl bg-violet-600 px-5 py-2 text-sm font-bold text-white hover:bg-violet-700"
+              >
+                סגור
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {viewingAsset && viewingCatMeta && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
@@ -681,6 +914,19 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     אחראי / משויך
                   </span>
                   <span className="font-bold text-slate-900">{viewingAsset.owner}</span>
+                </div>
+              )}
+
+              {!isPension(viewingAsset) && viewingAsset.payment_method && (
+                <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                  <span className="inline-flex items-center gap-1.5 text-slate-500">
+                    <CreditCard className="h-4 w-4 text-slate-400" />
+                    אמצעי תשלום
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {viewingAsset.payment_method === 'credit' ? 'אשראי' : 'בנק'}
+                    {viewingAsset.payment_source ? ` · ${viewingAsset.payment_source}` : ''}
+                  </span>
                 </div>
               )}
 
@@ -946,6 +1192,50 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                   </select>
                 </div>
               </div>
+
+              {!isPension(editingAsset) && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700">אמצעי תשלום</label>
+                    <div className="mt-1 flex gap-1 rounded-xl bg-slate-100 p-1">
+                      {[{ id: '', name: 'ללא' }, ...PAY_METHODS].map((opt) => (
+                        <button
+                          key={opt.id || 'none'}
+                          type="button"
+                          onClick={() => updateEditing({ payment_method: opt.id })}
+                          className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-bold ${
+                            (editingAsset.payment_method || '') === opt.id
+                              ? 'bg-violet-600 text-white shadow-2xs'
+                              : 'text-slate-600 hover:bg-white'
+                          }`}
+                        >
+                          {opt.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {editingAsset.payment_method && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700">
+                        {editingAsset.payment_method === 'credit' ? 'שם האשראי / הכרטיס' : 'שם הבנק'}
+                      </label>
+                      <input
+                        type="text"
+                        list="known-pay-sources"
+                        placeholder={editingAsset.payment_method === 'credit' ? 'למשל: ויזה כאל 1234' : 'למשל: בנק הפועלים'}
+                        value={editingAsset.payment_source}
+                        onChange={(e) => updateEditing({ payment_source: e.target.value })}
+                        className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
+                      />
+                      <datalist id="known-pay-sources">
+                        {knownPaySources.map((name) => (
+                          <option key={name} value={name} />
+                        ))}
+                      </datalist>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
