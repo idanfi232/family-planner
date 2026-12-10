@@ -9,7 +9,7 @@ function fetchPerformance(code, type, force) {
   const key = `${type}:${code}`;
   if (!force && cache.has(key)) return Promise.resolve(cache.get(key));
   if (inflight.has(key)) return inflight.get(key);
-  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}`)
+  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=2`)
     .then(async (res) => {
       if (res.status === 404) throw new Error('not_found');
       if (!res.ok) throw new Error('failed');
@@ -190,6 +190,76 @@ export function TrackPerformanceLine({ code, percent, pensionType, className = '
   );
 }
 
+// דירוג בקטגוריה כמו בגמל-נט: המסלולים מהראשון עד המסלול שלך (מסומן); מה שמתחתיו לא מוצג
+function RankingBoard({ periods }) {
+  const withBoard = periods.filter((p) => Array.isArray(p.board) && p.board.length);
+  const [periodId, setPeriodId] = useState('ytd');
+  const [expanded, setExpanded] = useState(false);
+  if (!withBoard.length) return null;
+
+  const period = withBoard.find((p) => p.id === periodId) || withBoard[0];
+  const rows = period.board.map((row, index) => ({ ...row, rank: index + 1 }));
+  // ברשימה ארוכה מציגים את הראשונים, שניים לפני המסלול שלך והמסלול שלך; השאר נפתח בלחיצה
+  const collapsible = !expanded && rows.length > 9;
+  const visible = collapsible
+    ? [...rows.slice(0, 5), { gap: rows.length - 7 }, ...rows.slice(-2)]
+    : rows;
+
+  return (
+    <div className="space-y-2">
+      <div className="text-[11px] font-bold text-slate-600">דירוג בקטגוריה</div>
+      <div className="flex flex-wrap gap-1">
+        {withBoard.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => {
+              setPeriodId(p.id);
+              setExpanded(false);
+            }}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+              p.id === period.id ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <ol className="overflow-hidden rounded-lg bg-white text-[11px]">
+        {visible.map((row, i) =>
+          row.gap ? (
+            <li key={`gap-${i}`}>
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="w-full px-2 py-1.5 text-center font-semibold text-violet-700 hover:bg-violet-50"
+              >
+                ⋯ עוד {row.gap} מסלולים (הצג הכל)
+              </button>
+            </li>
+          ) : (
+            <li
+              key={row.rank}
+              className={`flex items-center gap-2 px-2 py-1.5 ${
+                row.own ? 'bg-violet-100 font-extrabold text-violet-900' : 'border-b border-slate-100 text-slate-700'
+              }`}
+            >
+              <span className="w-6 shrink-0 text-slate-500">{row.rank}</span>
+              <span className="min-w-0 flex-1 break-words">
+                {row.name}
+                {row.own && ' (המסלול שלך)'}
+              </span>
+              <span className={`shrink-0 font-bold ${returnColor(row.value)}`} dir="ltr">
+                {formatPct(row.value, true)}
+              </span>
+            </li>
+          )
+        )}
+      </ol>
+    </div>
+  );
+}
+
 export default function TrackPerformance({ code, percent, pensionType }) {
   const { state, refresh } = useTrackPerformance(code, pensionType);
 
@@ -272,6 +342,8 @@ export default function TrackPerformance({ code, percent, pensionType }) {
               </div>
             </div>
           ))}
+
+          <RankingBoard key={data.trackCode} periods={data.periods || []} />
 
           {data.productType === 'pension' && (
             <div className="text-[10px] text-slate-400">
