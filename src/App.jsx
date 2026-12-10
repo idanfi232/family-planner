@@ -1513,6 +1513,7 @@ export default function App() {
                       highlightMember={selectedMemberFilter}
                       showAssignees={settings.showWeekAssignees}
                       showTimes={settings.showWeekTimes}
+                      collapseCancelled={settings.collapseCancelled}
                       isToday={day.dateStr === todayStr}
                     />
                   </div>
@@ -1619,6 +1620,7 @@ export default function App() {
                 onRestoreCancelled={handleRestoreCancelled}
                 onHideCancelled={handleHideCancelled}
                 hideHeader={true}
+                collapseCancelled={settings.collapseCancelled}
                 showStatusLabels={settings.showStatusLabels}
                 highlightMember={selectedMemberFilter}
                 isToday={weekDays[selectedDayIndex].dateStr === todayStr}

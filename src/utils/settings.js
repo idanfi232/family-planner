@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS = {
   showWeekAssignees: true,
   showWeekTimes: true,
   showStatusLabels: true,
+  collapseCancelled: true, // אירוע שבוטל מוצג מכווץ (שם + אייקון ביטול) עד שלוחצים עליו
 };
 
 const VALID_TABS = ['schedule', 'todos', 'shopping', 'assets'];

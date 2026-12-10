@@ -115,6 +115,10 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
               <Toggle checked={settings.showStatusLabels} onChange={(v) => set('showStatusLabels', v)} label="הצג סטטוס" />
             </Row>
 
+            <Row label="אירועים שבוטלו" hint="מכווץ: רואים רק את שם האירוע ואייקון ביטול, ולחיצה פותחת את הפרטים">
+              <Toggle checked={settings.collapseCancelled} onChange={(v) => set('collapseCancelled', v)} label="הצג מכווץ" />
+            </Row>
+
             <Row label="הצג משתתפים בכרטיס שבועי">
               <Toggle checked={settings.showWeekAssignees} onChange={(v) => set('showWeekAssignees', v)} label="הצג משתתפים" />
             </Row>

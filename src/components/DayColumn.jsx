@@ -80,6 +80,7 @@ export default function DayColumn({
   onToggleComplete,
   onRestoreCancelled,
   onHideCancelled,
+  collapseCancelled = true,
   highlightMember = 'all',
   showStatusLabels = true,
   showAssignees = true,
@@ -90,6 +91,15 @@ export default function DayColumn({
 }) {
   const [showPastEvents, setShowPastEvents] = useState(false);
   const [viewedNote, setViewedNote] = useState(null);
+  // אירועים שבוטלו שנפתחו ידנית (כשההגדרה "מכווץ" פעילה)
+  const [expandedCancelled, setExpandedCancelled] = useState(() => new Set());
+  const toggleCancelled = (id) =>
+    setExpandedCancelled((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const [nowMinutes, setNowMinutes] = useState(getNowMinutes);
 
   useEffect(() => {
@@ -181,9 +191,31 @@ export default function DayColumn({
   );
 
   // אירוע שבוטל: נשאר מוצג עם סימון "בוטל", אפשר לשחזר או להסיר מהתצוגה
-  const renderCancelledCard = (task) => (
+  const renderCancelledCard = (task) => {
+    const expanded = !collapseCancelled || expandedCancelled.has(task.id);
+    if (!expanded) {
+      return (
+        <button
+          key={task.id}
+          type="button"
+          onClick={() => toggleCancelled(task.id)}
+          aria-expanded="false"
+          className="flex w-full items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-start opacity-90 hover:bg-rose-100/70"
+        >
+          <span className="min-w-0 truncate text-sm font-bold text-rose-900 line-through">{task.title}</span>
+          <Ban className="h-4 w-4 shrink-0 text-rose-600" aria-label="בוטל" />
+        </button>
+      );
+    }
+    return renderExpandedCancelledCard(task);
+  };
+
+  const renderExpandedCancelledCard = (task) => (
     <div key={task.id} className="rounded-xl border border-rose-200 bg-rose-50/70 p-2.5 opacity-90">
-      <div className="flex items-start justify-between gap-2">
+      <div
+        className={`flex items-start justify-between gap-2 ${collapseCancelled ? 'cursor-pointer' : ''}`}
+        onClick={collapseCancelled ? () => toggleCancelled(task.id) : undefined}
+      >
         <h4 className="text-sm font-bold leading-snug break-words text-rose-900 line-through">{task.title}</h4>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
           <Ban className="h-2.5 w-2.5" /> בוטל
