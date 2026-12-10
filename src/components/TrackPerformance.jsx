@@ -100,15 +100,15 @@ export function BlendedReturn({ tracks, pensionType, compact = false }) {
     const ytd = periods.find((p) => p.id === 'ytd') || periods[0];
     return (
       <span className="flex flex-wrap items-center gap-x-2 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] text-slate-500">
-        <span className="font-bold text-emerald-800">תשואה משוקללת לקופה</span>
+        <span className="w-full font-bold text-emerald-800">תשואה משוקללת לקופה</span>
         {status === 'loading' ? (
           <span className="text-slate-400">טוען...</span>
         ) : (
           <>
+            <span>{ytd?.label}</span>
             <span className={`font-extrabold ${returnColor(ytd?.value)}`} dir="ltr">
               {formatPct(ytd?.value, true)}
             </span>
-            <span>{ytd?.label}</span>
           </>
         )}
       </span>
@@ -149,14 +149,14 @@ export function TrackPerformanceLine({ code, percent, pensionType, className = '
     content = (
       <>
         {percent !== '' && percent != null && (
-          <span className="font-bold text-violet-700">
+          <span className="w-full font-bold text-violet-700">
             {percent}% · {data.trackName}
           </span>
         )}
+        <span>מתחילת שנה</span>
         <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
           {formatPct(data.ytdReturn, true)}
         </span>
-        <span>מתחילת שנה</span>
         {data.rank && (
           <span className="font-semibold text-slate-700">
             מקום {data.rank} מתוך {data.totalInCategory}
@@ -264,6 +264,11 @@ export default function TrackPerformance({ code, percent, pensionType }) {
                   )}
                 </div>
               </div>
+              {p.rank !== 1 && p.leaderName && (
+                <div className="text-[11px] text-slate-500">
+                  מקום 1: {p.leaderName} (<span dir="ltr">{formatPct(p.leaderValue, true)}</span>)
+                </div>
+              )}
             </div>
           ))}
 
@@ -277,11 +282,6 @@ export default function TrackPerformance({ code, percent, pensionType }) {
             ממוצע שנתי: 3 שנים <span dir="ltr">{formatPct(data.avgAnnual3y, true)}</span> · 5 שנים{' '}
             <span dir="ltr">{formatPct(data.avgAnnual5y, true)}</span>
           </div>
-          {data.rank12m !== 1 && data.leaderName12m && (
-            <div className="text-[11px] text-slate-500">
-              מקום 1 ב-12 חודשים: {data.leaderName12m} ({formatPct(data.leaderReturn12m, true)})
-            </div>
-          )}
           <div className="text-[10px] text-slate-400">נכון ל: {data.reportPeriod} · מקור: רשות שוק ההון (גמל-נט)</div>
         </div>
       )}
