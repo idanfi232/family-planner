@@ -99,8 +99,8 @@ export function BlendedReturn({ tracks, pensionType, compact = false }) {
   if (compact) {
     const ytd = periods.find((p) => p.id === 'ytd') || periods[0];
     return (
-      <span className="flex shrink-0 items-center gap-1 text-[10px]">
-        <span className="font-bold text-emerald-800">תשואה משוקללת</span>
+      <span className="col-span-3 flex items-center justify-center gap-1 text-xs" title="תשואה משוקללת מתחילת שנה">
+        <span className="font-bold text-emerald-800">משוקלל</span>
         {status === 'loading' ? (
           <span className="text-slate-400">...</span>
         ) : (
@@ -142,13 +142,19 @@ export function trackDisplayName(track, data) {
   return data?.trackName || track.name || '';
 }
 
+// עמודות קבועות לכל השורות (שם, אחראי, תשואה, מקום, הפרש) כדי שכולן יתחילו באותו מקום
+const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_2.9rem_3.3rem_2.9rem_3.2rem] items-center gap-x-1';
+
 const ownerCell = (owner) => (
-  <span className="w-12 shrink-0 truncate text-[11px] font-extrabold text-slate-900" title="אחראי">
+  <span className="truncate text-xs font-extrabold text-slate-900" title="אחראי">
     {owner}
   </span>
 );
 
-// שורה אחת למסלול: שם, (אחראי), תשואה מתחילת שנה, מקום והפרש ממקום 1
+const balanceCell = (balance) =>
+  balance ? <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:inline">{balance}</span> : null;
+
+// שורה אחת למסלול: שם, אחראי (רק במסלול בודד), תשואה מתחילת שנה, מקום והפרש ממקום 1
 export function TrackLine({ track, pensionType, owner, fallbackName, balance, showWeight = false }) {
   const { state } = useTrackPerformance(track.code, pensionType);
   const { status, data } = state;
@@ -159,56 +165,54 @@ export function TrackLine({ track, pensionType, owner, fallbackName, balance, sh
   if (ready) {
     results = (
       <>
-        <span className="text-[9px] text-slate-500">מתחילת שנה</span>
-        <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
+        <span className={`text-center text-xs font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
           {formatPct(data.ytdReturn, true)}
         </span>
-        {data.rank && <span className="font-semibold text-slate-700">מקום {data.rank}</span>}
+        <span className="text-center text-xs font-semibold text-slate-700">{data.rank ? `מקום ${data.rank}` : ''}</span>
         {data.rank === 1 ? (
-          <Trophy className="h-3 w-3 text-emerald-700" />
+          <Trophy className="mx-auto h-3.5 w-3.5 text-emerald-700" />
         ) : (
-          data.spreadFromLeader !== null && (
-            <span dir="ltr" className={returnColor(data.spreadFromLeader)}>
-              {formatPct(data.spreadFromLeader, true)}
-            </span>
-          )
+          <span dir="ltr" className={`text-center text-xs font-bold ${returnColor(data.spreadFromLeader)}`}>
+            {data.spreadFromLeader !== null ? formatPct(data.spreadFromLeader, true) : ''}
+          </span>
         )}
       </>
     );
-  } else if (status === 'loading') {
-    results = <span className="text-slate-400">טוען...</span>;
-  } else if (status === 'not_found') {
-    results = <span className="text-slate-400">מסלול {track.code} לא נמצא</span>;
   } else {
-    results = <span className="text-slate-400">אין נתונים</span>;
+    const message =
+      status === 'loading' ? 'טוען...' : status === 'not_found' ? `מסלול ${track.code} לא נמצא` : 'אין נתונים';
+    results = <span className="col-span-3 truncate text-center text-[11px] text-slate-400">{message}</span>;
   }
 
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="flex min-w-0 flex-1 items-baseline gap-1">
+    <div className={ROW_GRID}>
+      <span className="flex min-w-0 items-baseline gap-1">
         <span className="truncate text-sm font-bold text-slate-900" title={name}>
           {name}
         </span>
         {showWeight && track.percent !== '' && track.percent != null && (
-          <span className="shrink-0 text-[11px] font-bold text-violet-700">{track.percent}%</span>
+          <span className="shrink-0 text-xs font-bold text-violet-700">{track.percent}%</span>
         )}
+        {balanceCell(balance)}
       </span>
-      {balance && <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:block">{balance}</span>}
-      {owner !== undefined && ownerCell(owner)}
-      <span className="flex shrink-0 items-center gap-1 text-[10px]">{results}</span>
+      {owner !== undefined ? ownerCell(owner) : <span />}
+      {results}
     </div>
   );
 }
 
-// תוכן השורה של קופה ברשימה: מסלול אחד = שורה אחת; כמה מסלולים = טבלה בתוך טבלה עם כותרת הקופה
+// תוכן השורה של קופה ברשימה: מסלול אחד = שורה אחת; כמה מסלולים = טבלה בתוך טבלה עם כותרת הקופה.
+// המסגרת של הטבלה הפנימית יוצאת החוצה (שוליים שליליים) כדי שלא תצמצם את המקום לתוכן
 export function FundRow({ title, owner, balance, tracks, pensionType }) {
   const coded = tracks.filter((t) => t.code);
 
   if (coded.length === 0) {
     return (
-      <div className="flex items-center gap-1.5">
-        <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{title}</span>
-        {balance && <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:block">{balance}</span>}
+      <div className={ROW_GRID}>
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="truncate text-sm font-bold text-slate-900">{title}</span>
+          {balanceCell(balance)}
+        </span>
         {ownerCell(owner)}
       </div>
     );
@@ -221,18 +225,22 @@ export function FundRow({ title, owner, balance, tracks, pensionType }) {
   }
 
   return (
-    <div className="space-y-1 rounded-lg border border-slate-300 bg-slate-50/50 px-2 py-1.5">
-      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-1">
-        <span className="min-w-0 flex-1 truncate text-sm font-extrabold text-slate-900">{title}</span>
-        {balance && <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:block">{balance}</span>}
+    <div className="-mx-1.5 -my-0.5 space-y-1 rounded-lg border border-slate-300 bg-slate-50/50 px-1.5 py-1">
+      <div className={`${ROW_GRID} border-b border-slate-200 pb-1`}>
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="truncate text-sm font-extrabold text-slate-900">{title}</span>
+          {balanceCell(balance)}
+        </span>
         {ownerCell(owner)}
-        {canBlend(coded) && (
+        {canBlend(coded) ? (
           <BlendedReturn
             key={coded.map((t) => `${t.code}:${t.percent}`).join('|')}
             tracks={coded}
             pensionType={pensionType}
             compact
           />
+        ) : (
+          <span className="col-span-3" />
         )}
       </div>
       {coded.map((t) => (
