@@ -318,6 +318,7 @@ export default function DayColumn({
   const renderCompactCard = (task, liveStatus, borderClass, taskConflicts) => {
     // באירוע עם שלבים המשתתפים מוצגים בכל שלב, לא ברצועה העליונה
     const assignees = showAssignees && getStages(task).length === 0 ? getDisplayAssignees(task) : [];
+    const iconCount = (taskConflicts.length > 0 ? 1 : 0) + (hasNoteText(task) ? 1 : 0) + (onDuplicateTask ? 1 : 0);
     return (
       <div
         key={task.id}
@@ -329,9 +330,11 @@ export default function DayColumn({
           borderClass
         )}`}
       >
-        {/* שורה 1: שעה, סטטוס, אחראי, ואייקונים (הערה/חפיפה/שכפול) */}
+        {/* שורה 1: שעה, סטטוס ואייקונים (הערה/חפיפה/שכפול) תמיד בשורה הראשונה; האחראי עובר לשורה הבאה כשאין מקום.
+            האייקונים ממוקמים בפינה, והשוליים מאחוריהם שמורים לרוחבם */}
         <div
-          className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-slate-200/80 bg-slate-100/80 px-2 py-1"
+          className="relative flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-slate-200/80 bg-slate-100/80 px-2 py-1"
+          style={{ paddingInlineEnd: `${8 + iconCount * 22}px`, minHeight: 28 }}
         >
           {showTimes && task.time && (
             <span className="shrink-0 text-[13px] font-bold text-slate-700" dir="ltr">
@@ -346,7 +349,7 @@ export default function DayColumn({
           {assignees.map((name) =>
             renderAssigneeLabel(name, 'inline-flex items-center gap-1 text-[13px] font-semibold text-slate-600', 'h-2 w-2')
           )}
-          <span className="ms-auto flex shrink-0 items-center gap-0.5">
+          <span className="absolute end-1.5 top-1 flex items-center gap-0.5">
             {taskConflicts.length > 0 && (
               <AlertTriangle
                 className="h-3.5 w-3.5 text-amber-600"
