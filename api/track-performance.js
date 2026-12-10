@@ -7,7 +7,7 @@ const RESOURCE_TTL_MS = 6 * 60 * 60 * 1000;
 const resourceCache = new Map(); // packageId -> { ids, at }
 
 // שני המאגרים הציבוריים. בפנסיה אין שדה התמחות, לכן קבוצת ההשוואה נגזרת משם המסלול (ראו pensionTrackType)
-const BASE_FIELDS = 'FUND_ID,FUND_NAME,FUND_CLASSIFICATION,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD,YIELD_TRAILING_3_YRS,YIELD_TRAILING_5_YRS';
+const BASE_FIELDS = 'FUND_ID,FUND_NAME,FUND_CLASSIFICATION,REPORT_PERIOD,YEAR_TO_DATE_YIELD,MONTHLY_YIELD,YIELD_TRAILING_3_YRS,YIELD_TRAILING_5_YRS,MANAGING_CORPORATION';
 
 // groupKey: מפתח קבוצת ההשוואה של שורה; serverFilters: צמצום שאילתה בשרת (רק שדות עם ערך); label: שם הקבוצה להצגה
 const DATASETS = {
@@ -132,6 +132,14 @@ export function compound12m(monthlyByPeriod, periods) {
   return round2((factor - 1) * 100);
 }
 
+// שם קצר של החברה המנהלת לטבלת הדירוג: המילה הראשונה (מנורה, הראל...), או שתיים בשמות מוכרים
+const TWO_WORD_COMPANIES = ['אלטשולר שחם', 'ילין לפידות', 'הלמן אלדובי', 'אי.בי.אי', 'פסגות גמל'];
+function shortCompany(corporation, fundName) {
+  const text = (corporation || fundName || '').replace(/["'״]/g, '').trim();
+  const known = TWO_WORD_COMPANIES.find((c) => text.startsWith(c.replace(/["'״]/g, '')));
+  return known || text.split(/\s+/)[0] || '';
+}
+
 // דירוג (1 = התשואה הגבוהה ביותר) ושם/תשואת המוביל מתוך רשימת {id, name, value}
 function rankIn(list, ownId, ownValue) {
   const valid = list.filter((p) => p.value !== null);
@@ -188,7 +196,7 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
   const funds = new Map(); // FUND_ID -> { name, group, monthly: Map(period -> %), ytd, y3, y5 }
   for (const row of batches.flat()) {
     const id = String(row.FUND_ID);
-    if (!funds.has(id)) funds.set(id, { id, name: '', group: null, monthly: new Map(), ytd: null, y3: null, y5: null });
+    if (!funds.has(id)) funds.set(id, { id, name: '', company: '', group: null, monthly: new Map(), ytd: null, y3: null, y5: null });
     const entry = funds.get(id);
     entry.monthly.set(row.REPORT_PERIOD, parsePercent(row.MONTHLY_YIELD));
     if (row.REPORT_PERIOD === fund.REPORT_PERIOD) {
@@ -196,6 +204,7 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
       entry.y3 = parsePercent(row.YIELD_TRAILING_3_YRS);
       entry.y5 = parsePercent(row.YIELD_TRAILING_5_YRS);
       entry.name = (row.FUND_NAME || '').trim();
+      entry.company = shortCompany(row.MANAGING_CORPORATION, row.FUND_NAME);
       entry.group = groupKey(dataset, row);
     }
   }
@@ -203,7 +212,7 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
   // רק מסלולים שדיווחו בתקופה האחרונה
   const peers = [...funds.values()]
     .filter((p) => p.monthly.has(fund.REPORT_PERIOD) && p.group === ownGroup)
-    .map((p) => ({ id: p.id, name: p.name, ytd: p.ytd, value12m: compound12m(p.monthly, periods), y3: p.y3, y5: p.y5 }));
+    .map((p) => ({ id: p.id, name: p.name, company: p.company, ytd: p.ytd, value12m: compound12m(p.monthly, periods), y3: p.y3, y5: p.y5 }));
 
   const ownId = String(code);
   const ownYtd = parsePercent(fund.YEAR_TO_DATE_YIELD);
@@ -237,7 +246,7 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
 
   // כל המסלולים בקטגוריה עם ארבע התשואות, לטבלת הדירוג בכרטיס (הסינון והמיון נעשים בדפדפן)
   const board = peers.map((p) => ({
-    name: p.name,
+    name: p.company || p.name,
     ytd: p.ytd ?? null,
     y1: p.value12m ?? null,
     y3: p.y3 ?? null,

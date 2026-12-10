@@ -9,7 +9,7 @@ function fetchPerformance(code, type, force) {
   const key = `${type}:${code}`;
   if (!force && cache.has(key)) return Promise.resolve(cache.get(key));
   if (inflight.has(key)) return inflight.get(key);
-  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=3`)
+  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=4`)
     .then(async (res) => {
       if (res.status === 404) throw new Error('not_found');
       if (!res.ok) throw new Error('failed');
@@ -198,7 +198,7 @@ const BOARD_COLUMNS = [
   { key: 'y3', label: '3 שנים' },
   { key: 'y5', label: '5 שנים' },
 ];
-const GRID = 'grid grid-cols-[minmax(0,1fr)_repeat(4,3.4rem)] items-center gap-x-1';
+const GRID = 'grid grid-cols-[minmax(0,1fr)_repeat(4,2.9rem)] items-center gap-x-0.5';
 
 function RankingTable({ board }) {
   const [sortKey, setSortKey] = useState('ytd');
@@ -222,7 +222,7 @@ function RankingTable({ board }) {
 
   return (
     <div className="overflow-hidden rounded-lg bg-white">
-      <div className={`${GRID} border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-bold text-slate-600`}>
+      <div className={`${GRID} border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[9px] font-bold text-slate-600`}>
         <span>שם</span>
         {BOARD_COLUMNS.map((c) => (
           <button
@@ -233,7 +233,7 @@ function RankingTable({ board }) {
               setSortKey(c.key);
               setExpanded(false);
             }}
-            className={`rounded px-0.5 py-0.5 text-center disabled:opacity-40 ${
+            className={`truncate rounded py-0.5 text-center disabled:opacity-40 ${
               c.key === key ? 'bg-violet-100 text-violet-800' : ''
             }`}
           >
@@ -258,14 +258,13 @@ function RankingTable({ board }) {
               key={row.rank}
               className={`${GRID} px-2 ${
                 row.own
-                  ? 'my-0.5 border-y-2 border-violet-400 bg-violet-100 py-2.5 text-[13px] text-violet-950'
-                  : 'border-b border-slate-100 py-1.5 text-[11px] text-slate-700'
+                  ? 'my-0.5 border-y-2 border-violet-400 bg-violet-100 py-2 text-[12px] text-violet-950'
+                  : 'border-b border-slate-100 py-1.5 text-[10px] text-slate-700'
               }`}
             >
-              <span className={`min-w-0 break-words ${row.own ? 'font-extrabold' : ''}`}>
-                <span className="text-slate-400">{row.rank}. </span>
+              <span className={`min-w-0 truncate ${row.own ? 'font-extrabold' : ''}`} title={row.name}>
+                <span className={row.own ? 'text-violet-600' : 'text-slate-400'}>{row.rank}. </span>
                 {row.name}
-                {row.own && <span className="mt-0.5 block text-[10px] font-bold text-violet-700">המסלול שלך</span>}
               </span>
               {BOARD_COLUMNS.map((c) => (
                 <React.Fragment key={c.key}>{cell(row[c.key], row.own)}</React.Fragment>
