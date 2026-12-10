@@ -9,7 +9,7 @@ function fetchPerformance(code, type, force) {
   const key = `${type}:${code}`;
   if (!force && cache.has(key)) return Promise.resolve(cache.get(key));
   if (inflight.has(key)) return inflight.get(key);
-  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=2`)
+  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=3`)
     .then(async (res) => {
       if (res.status === 404) throw new Error('not_found');
       if (!res.ok) throw new Error('failed');
@@ -190,49 +190,65 @@ export function TrackPerformanceLine({ code, percent, pensionType, className = '
   );
 }
 
-// דירוג בקטגוריה כמו בגמל-נט: המסלולים מהראשון עד המסלול שלך (מסומן); מה שמתחתיו לא מוצג
-function RankingBoard({ periods }) {
-  const withBoard = periods.filter((p) => Array.isArray(p.board) && p.board.length);
-  const [periodId, setPeriodId] = useState('ytd');
-  const [expanded, setExpanded] = useState(false);
-  if (!withBoard.length) return null;
+// טבלת דירוג כמו בגמל-נט: המסלולים מהראשון עד המסלול שלך (מודגש); מה שמתחתיו לא מוצג.
+// לחיצה על כותרת עמודה ממיינת לפי התקופה הזו
+const BOARD_COLUMNS = [
+  { key: 'ytd', label: 'מתחילת שנה' },
+  { key: 'y1', label: 'שנה' },
+  { key: 'y3', label: '3 שנים' },
+  { key: 'y5', label: '5 שנים' },
+];
+const GRID = 'grid grid-cols-[minmax(0,1fr)_repeat(4,3.4rem)] items-center gap-x-1';
 
-  const period = withBoard.find((p) => p.id === periodId) || withBoard[0];
-  const rows = period.board.map((row, index) => ({ ...row, rank: index + 1 }));
-  // ברשימה ארוכה מציגים את הראשונים, שניים לפני המסלול שלך והמסלול שלך; השאר נפתח בלחיצה
+function RankingTable({ board }) {
+  const [sortKey, setSortKey] = useState('ytd');
+  const [expanded, setExpanded] = useState(false);
+  const own = board.find((r) => r.own);
+  if (!own) return null;
+
+  const key = own[sortKey] === null ? 'ytd' : sortKey;
+  const above = board
+    .filter((r) => !r.own && r[key] !== null && own[key] !== null && r[key] > own[key])
+    .sort((a, b) => b[key] - a[key]);
+  const rows = [...above, own].map((r, i) => ({ ...r, rank: i + 1 }));
   const collapsible = !expanded && rows.length > 9;
-  const visible = collapsible
-    ? [...rows.slice(0, 5), { gap: rows.length - 7 }, ...rows.slice(-2)]
-    : rows;
+  const visible = collapsible ? [...rows.slice(0, 5), { gap: rows.length - 7 }, ...rows.slice(-2)] : rows;
+
+  const cell = (value, bold) => (
+    <span className={`text-center ${bold ? 'font-extrabold' : 'font-semibold'} ${returnColor(value)}`} dir="ltr">
+      {value === null || value === undefined ? '—' : `${value.toFixed(2)}%`}
+    </span>
+  );
 
   return (
-    <div className="space-y-2">
-      <div className="text-[11px] font-bold text-slate-600">דירוג בקטגוריה</div>
-      <div className="flex flex-wrap gap-1">
-        {withBoard.map((p) => (
+    <div className="overflow-hidden rounded-lg bg-white">
+      <div className={`${GRID} border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[10px] font-bold text-slate-600`}>
+        <span>שם</span>
+        {BOARD_COLUMNS.map((c) => (
           <button
-            key={p.id}
+            key={c.key}
             type="button"
+            disabled={own[c.key] === null}
             onClick={() => {
-              setPeriodId(p.id);
+              setSortKey(c.key);
               setExpanded(false);
             }}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-              p.id === period.id ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
+            className={`rounded px-0.5 py-0.5 text-center disabled:opacity-40 ${
+              c.key === key ? 'bg-violet-100 text-violet-800' : ''
             }`}
           >
-            {p.label}
+            {c.label}
           </button>
         ))}
       </div>
-      <ol className="overflow-hidden rounded-lg bg-white text-[11px]">
+      <ol>
         {visible.map((row, i) =>
           row.gap ? (
             <li key={`gap-${i}`}>
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="w-full px-2 py-1.5 text-center font-semibold text-violet-700 hover:bg-violet-50"
+                className="w-full px-2 py-1.5 text-center text-[11px] font-semibold text-violet-700 hover:bg-violet-50"
               >
                 ⋯ עוד {row.gap} מסלולים (הצג הכל)
               </button>
@@ -240,18 +256,20 @@ function RankingBoard({ periods }) {
           ) : (
             <li
               key={row.rank}
-              className={`flex items-center gap-2 px-2 py-1.5 ${
-                row.own ? 'bg-violet-100 font-extrabold text-violet-900' : 'border-b border-slate-100 text-slate-700'
+              className={`${GRID} px-2 ${
+                row.own
+                  ? 'my-0.5 border-y-2 border-violet-400 bg-violet-100 py-2.5 text-[13px] text-violet-950'
+                  : 'border-b border-slate-100 py-1.5 text-[11px] text-slate-700'
               }`}
             >
-              <span className="w-6 shrink-0 text-slate-500">{row.rank}</span>
-              <span className="min-w-0 flex-1 break-words">
+              <span className={`min-w-0 break-words ${row.own ? 'font-extrabold' : ''}`}>
+                <span className="text-slate-400">{row.rank}. </span>
                 {row.name}
-                {row.own && ' (המסלול שלך)'}
+                {row.own && <span className="mt-0.5 block text-[10px] font-bold text-violet-700">המסלול שלך</span>}
               </span>
-              <span className={`shrink-0 font-bold ${returnColor(row.value)}`} dir="ltr">
-                {formatPct(row.value, true)}
-              </span>
+              {BOARD_COLUMNS.map((c) => (
+                <React.Fragment key={c.key}>{cell(row[c.key], row.own)}</React.Fragment>
+              ))}
             </li>
           )
         )}
@@ -305,45 +323,7 @@ export default function TrackPerformance({ code, percent, pensionType }) {
             </div>
           </div>
 
-          {(data.periods || []).map((p) => (
-            <div key={p.id} className="space-y-1">
-              <div className="text-[11px] font-bold text-slate-600">{p.label}</div>
-              <div className="grid grid-cols-4 gap-1.5">
-                <div className="rounded-lg bg-white p-2">
-                  <div className="text-[10px] font-semibold text-slate-500">תשואה</div>
-                  <div className={`text-sm font-extrabold ${returnColor(p.value)}`} dir="ltr">
-                    {formatPct(p.value, true)}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-white p-2">
-                  <div className="text-[10px] font-semibold text-slate-500">מיקום</div>
-                  <div className="text-sm font-extrabold text-slate-900">
-                    {p.rank ? `${p.rank} מתוך ${p.total}` : '—'}
-                  </div>
-                </div>
-                <div className="rounded-lg bg-white p-2">
-                  <div className="text-[10px] font-semibold text-slate-500">הפרש ממקום 1</div>
-                  {p.rank === 1 ? (
-                    <div className="inline-flex items-center gap-1 text-sm font-extrabold text-emerald-700">
-                      <Trophy className="h-3.5 w-3.5" /> מקום 1
-                    </div>
-                  ) : (
-                    <div className={`text-sm font-extrabold ${returnColor(p.spread)}`} dir="ltr">
-                      {formatPct(p.spread, true)}
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0 rounded-lg bg-white p-2">
-                  <div className="text-[10px] font-semibold text-slate-500">מקום 1</div>
-                  <div className="line-clamp-3 break-words text-[11px] font-bold leading-tight text-slate-900">
-                    {p.leaderName || '—'}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-
-          <RankingBoard key={data.trackCode} periods={data.periods || []} />
+          <RankingTable key={data.trackCode} board={data.board || []} />
 
           {data.productType === 'pension' && (
             <div className="text-[10px] text-slate-400">

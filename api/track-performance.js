@@ -216,21 +216,9 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
   // ארבע תקופות: לכל אחת תשואה, מקום בקטגוריה והפרש ממקום 1
   const buildPeriod = (id, label, key, ownValue) => {
     const r = rankIn(peers.map((p) => ({ id: p.id, name: p.name, value: p[key] })), ownId, ownValue);
-    // לוח דירוג: כל המסלולים שמעל המסלול שלך (מהגבוה לנמוך) ואז המסלול שלך; לא כולל מסלולים שמתחתיו
-    const board =
-      r.rank === null
-        ? []
-        : [
-            ...peers
-              .filter((p) => p[key] !== null && p[key] > ownValue)
-              .sort((a, b) => b[key] - a[key])
-              .map((p) => ({ name: p.name, value: p[key], own: false })),
-            { name: (fund.FUND_NAME || '').trim(), value: ownValue, own: true },
-          ];
     return {
       id,
       label,
-      board,
       value: ownValue ?? null,
       rank: r.rank,
       total: r.total,
@@ -247,7 +235,18 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
     buildPeriod('y5', '5 שנים', 'y5', ownRow ? ownRow.y5 : null),
   ];
 
+  // כל המסלולים בקטגוריה עם ארבע התשואות, לטבלת הדירוג בכרטיס (הסינון והמיון נעשים בדפדפן)
+  const board = peers.map((p) => ({
+    name: p.name,
+    ytd: p.ytd ?? null,
+    y1: p.value12m ?? null,
+    y3: p.y3 ?? null,
+    y5: p.y5 ?? null,
+    own: p.id === ownId,
+  }));
+
   return {
+    board,
     periods: periodsSummary,
     trackCode: ownId,
     trackName: (fund.FUND_NAME || '').trim(),
