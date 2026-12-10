@@ -21,7 +21,7 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
-import TrackPerformance, { BlendedReturn, TrackPerformanceLine, canBlend } from './TrackPerformance';
+import TrackPerformance, { AutoTrackName, BlendedReturn, FundRow, canBlend } from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const ASSET_CATEGORIES = [
@@ -271,6 +271,12 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
 
   const updateEditing = (patch) => setEditingAsset({ ...editingAsset, ...patch });
   const formTracks = getFormTracks(editingAsset);
+  // בחירה מהכרטיס אם להציג ברשימה את השם האוטומטי או את השם של המשתמש (נשמר מיד)
+  const setTrackDisplay = async (asset, code, useCustom) => {
+    const tracks = getFormTracks(asset).map((t) => (t.code === code ? { ...t, use_custom_name: useCustom } : t));
+    setViewingAsset({ ...asset, tracks });
+    await setDoc(doc(familyRef, 'personal_assets', asset.id), { tracks }, { merge: true });
+  };
   const updateTracks = (tracks) => updateEditing({ tracks });
   const updateTrack = (index, patch) =>
     updateTracks(formTracks.map((t, i) => (i === index ? { ...t, ...patch } : t)));
@@ -319,6 +325,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
         code: String(t.code || '').replace(/\D/g, ''),
         percent: numberOrEmpty(t.percent),
         name: (t.name || '').trim(),
+        use_custom_name: Boolean(t.use_custom_name),
       }))
       .filter((t) => t.code || t.name);
 
@@ -705,39 +712,15 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                   key={item.id}
                   type="button"
                   onClick={() => setViewingAsset(item)}
-                  className="grid w-full grid-cols-[minmax(0,10rem)_2.4rem_3.4rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_8rem] items-center gap-1.5 sm:gap-2 px-3 py-2 text-start hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
+                  className="block w-full px-3 py-2 text-start hover:bg-slate-50/90 active:bg-violet-50/40 transition-colors"
                 >
-                  {/* שם: מקום לכ-22 אותיות, אחראי: 5, חברה: 7-8, והשאר למסלול ההשקעה. היתרה מוצגת בשורה רק במסך רחב */}
-                  <span className="truncate text-sm font-bold text-slate-900">{item.title}</span>
-                  <span className="hidden truncate text-start text-xs font-extrabold text-slate-900 sm:block">
-                    {hasBalance ? formatShekel(item.current_balance) : ''}
-                  </span>
-                  <span className="truncate text-start text-[11px] text-slate-500" title="אחראי">
-                    {item.owner || UNASSIGNED_LABEL}
-                  </span>
-                  <span className="truncate text-start text-[11px] font-semibold text-slate-600" title={item.provider || ''}>
-                    {item.provider}
-                  </span>
-                  <span className="truncate text-start text-[11px] text-slate-500" title={item.investment_track || ''}>
-                    {item.investment_track}
-                  </span>
-                  {canBlend(getTracks(item)) && (
-                    <BlendedReturn
-                      key={getTracks(item).map((t) => `${t.code}:${t.percent}`).join('|')}
-                      tracks={getTracks(item)}
-                      pensionType={getPensionType(item)}
-                      compact
-                    />
-                  )}
-                  {getTracks(item).filter((t) => t.code).map((t) => (
-                    <TrackPerformanceLine
-                      key={t.code}
-                      code={t.code}
-                      percent={t.percent}
-                      pensionType={getPensionType(item)}
-                      className="col-span-full"
-                    />
-                  ))}
+                  <FundRow
+                    title={item.title}
+                    owner={item.owner || UNASSIGNED_LABEL}
+                    balance={hasBalance ? formatShekel(item.current_balance) : ''}
+                    tracks={getTracks(item)}
+                    pensionType={getPensionType(item)}
+                  />
                 </button>
               );
             }
@@ -1109,6 +1092,8 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     key={t.code}
                     code={t.code}
                     percent={t.percent}
+                    track={t}
+                    onDisplayChange={(useCustom) => setTrackDisplay(viewingAsset, t.code, useCustom)}
                     pensionType={getPensionType(viewingAsset)}
                   />
                 ))}
@@ -1390,7 +1375,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                           <div className="flex items-center gap-2">
                             <input
                               type="text"
-                              placeholder="מסלול השקעה (למשל: מניות, S&P 500)"
+                              placeholder="השם שלי למסלול (למשל: מניות, S&P 500)"
                               aria-label="מסלול השקעה"
                               value={t.name || ''}
                               onChange={(e) => updateTrack(index, { name: e.target.value })}
@@ -1431,6 +1416,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                               <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
                             </div>
                           </div>
+                          <AutoTrackName code={t.code || ''} pensionType={getPensionType(editingAsset)} />
                         </div>
                       ))}
                     </div>

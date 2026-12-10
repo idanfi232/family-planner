@@ -260,6 +260,7 @@ export async function getTrackPerformance(code, datasetKey = 'gemel') {
     trackCode: ownId,
     trackName: (fund.FUND_NAME || '').trim(),
     managingBody: fund.MANAGING_CORPORATION || '',
+    company: shortCompany(fund.MANAGING_CORPORATION, fund.FUND_NAME),
     classification: fund.FUND_CLASSIFICATION || '',
     category,
     // 12 חודשים אחרונים (כמו באתרי השוואת גמל)

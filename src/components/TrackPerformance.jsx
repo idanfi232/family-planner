@@ -9,7 +9,7 @@ function fetchPerformance(code, type, force) {
   const key = `${type}:${code}`;
   if (!force && cache.has(key)) return Promise.resolve(cache.get(key));
   if (inflight.has(key)) return inflight.get(key);
-  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=4`)
+  const request = fetch(`/api/track-performance?code=${encodeURIComponent(code)}&type=${type}&v=5`)
     .then(async (res) => {
       if (res.status === 404) throw new Error('not_found');
       if (!res.ok) throw new Error('failed');
@@ -32,7 +32,7 @@ const returnColor = (value) =>
   value === null || value === undefined ? 'text-slate-900' : value >= 0 ? 'text-emerald-700' : 'text-rose-700';
 
 // טוען (עם מטמון) את ביצועי המסלול: קרן פנסיה מפנסיה-נט, גמל והשתלמות מגמל-נט
-function useTrackPerformance(code, pensionType) {
+export function useTrackPerformance(code, pensionType) {
   const type = pensionType === 'pension' ? 'pension' : 'gemel';
   const [state, setState] = useState({ status: 'loading', data: null });
 
@@ -99,17 +99,14 @@ export function BlendedReturn({ tracks, pensionType, compact = false }) {
   if (compact) {
     const ytd = periods.find((p) => p.id === 'ytd') || periods[0];
     return (
-      <span className="flex flex-wrap items-center gap-x-2 rounded-lg bg-emerald-50 px-2 py-1 text-[11px] text-slate-500">
-        <span className="w-full font-bold text-emerald-800">תשואה משוקללת לקופה</span>
+      <span className="flex shrink-0 items-center gap-1 text-[10px]">
+        <span className="font-bold text-emerald-800">תשואה משוקללת</span>
         {status === 'loading' ? (
-          <span className="text-slate-400">טוען...</span>
+          <span className="text-slate-400">...</span>
         ) : (
-          <>
-            <span>{ytd?.label}</span>
-            <span className={`font-extrabold ${returnColor(ytd?.value)}`} dir="ltr">
-              {formatPct(ytd?.value, true)}
-            </span>
-          </>
+          <span className={`font-extrabold ${returnColor(ytd?.value)}`} dir="ltr">
+            {formatPct(ytd?.value, true)}
+          </span>
         )}
       </span>
     );
@@ -139,54 +136,147 @@ export function BlendedReturn({ tracks, pensionType, compact = false }) {
   );
 }
 
-// שורה קומפקטית לרשימה: תשואה מתחילת שנה, מקום והפרש ממקום 1 (12 חודשים מוצגים רק בכרטיס)
-export function TrackPerformanceLine({ code, percent, pensionType, className = '' }) {
-  const { state } = useTrackPerformance(code, pensionType);
-  const { status, data } = state;
+// השם שמוצג למסלול: השם האוטומטי (לפי מספר המסלול), או השם של המשתמש עם שם החברה לפניו
+export function trackDisplayName(track, data) {
+  if (track.use_custom_name && track.name) return data?.company ? `${data.company} - ${track.name}` : track.name;
+  return data?.trackName || track.name || '';
+}
 
-  let content;
-  if (status === 'ready' && data) {
-    content = (
+const ownerCell = (owner) => (
+  <span className="w-12 shrink-0 truncate text-[11px] font-extrabold text-slate-900" title="אחראי">
+    {owner}
+  </span>
+);
+
+// שורה אחת למסלול: שם, (אחראי), תשואה מתחילת שנה, מקום והפרש ממקום 1
+export function TrackLine({ track, pensionType, owner, fallbackName, balance, showWeight = false }) {
+  const { state } = useTrackPerformance(track.code, pensionType);
+  const { status, data } = state;
+  const ready = status === 'ready' && data;
+  const name = ready ? trackDisplayName(track, data) : track.name || fallbackName || '';
+
+  let results;
+  if (ready) {
+    results = (
       <>
-        {percent !== '' && percent != null && (
-          <span className="w-full font-bold text-violet-700">
-            {percent}% · {data.trackName}
-          </span>
-        )}
-        <span>מתחילת שנה</span>
+        <span className="text-[9px] text-slate-500">מתחילת שנה</span>
         <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
           {formatPct(data.ytdReturn, true)}
         </span>
-        {data.rank && (
-          <span className="font-semibold text-slate-700">
-            מקום {data.rank} מתוך {data.totalInCategory}
-          </span>
-        )}
+        {data.rank && <span className="font-semibold text-slate-700">מקום {data.rank}</span>}
         {data.rank === 1 ? (
-          <span className="inline-flex items-center gap-0.5 font-bold text-emerald-700">
-            <Trophy className="h-3 w-3" /> מקום 1
-          </span>
+          <Trophy className="h-3 w-3 text-emerald-700" />
         ) : (
           data.spreadFromLeader !== null && (
             <span dir="ltr" className={returnColor(data.spreadFromLeader)}>
-              {formatPct(data.spreadFromLeader, true)} מהראשון
+              {formatPct(data.spreadFromLeader, true)}
             </span>
           )
         )}
       </>
     );
   } else if (status === 'loading') {
-    content = <span className="text-slate-400">טוען ביצועי מסלול...</span>;
+    results = <span className="text-slate-400">טוען...</span>;
   } else if (status === 'not_found') {
-    content = <span className="text-slate-400">מסלול {code} לא נמצא בגמל-נט</span>;
+    results = <span className="text-slate-400">מסלול {track.code} לא נמצא</span>;
   } else {
-    content = <span className="text-slate-400">ביצועי מסלול לא זמינים כרגע</span>;
+    results = <span className="text-slate-400">אין נתונים</span>;
   }
 
   return (
-    <span className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-violet-50/70 px-2 py-1 text-[11px] text-slate-500 ${className}`}>
-      {content}
-    </span>
+    <div className="flex items-center gap-1.5">
+      <span className="flex min-w-0 flex-1 items-baseline gap-1">
+        <span className="truncate text-sm font-bold text-slate-900" title={name}>
+          {name}
+        </span>
+        {showWeight && track.percent !== '' && track.percent != null && (
+          <span className="shrink-0 text-[11px] font-bold text-violet-700">{track.percent}%</span>
+        )}
+      </span>
+      {balance && <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:block">{balance}</span>}
+      {owner !== undefined && ownerCell(owner)}
+      <span className="flex shrink-0 items-center gap-1 text-[10px]">{results}</span>
+    </div>
+  );
+}
+
+// תוכן השורה של קופה ברשימה: מסלול אחד = שורה אחת; כמה מסלולים = טבלה בתוך טבלה עם כותרת הקופה
+export function FundRow({ title, owner, balance, tracks, pensionType }) {
+  const coded = tracks.filter((t) => t.code);
+
+  if (coded.length === 0) {
+    return (
+      <div className="flex items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{title}</span>
+        {balance && <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:block">{balance}</span>}
+        {ownerCell(owner)}
+      </div>
+    );
+  }
+
+  if (coded.length === 1) {
+    return (
+      <TrackLine track={coded[0]} pensionType={pensionType} owner={owner} fallbackName={title} balance={balance} />
+    );
+  }
+
+  return (
+    <div className="space-y-1 rounded-lg border border-slate-300 bg-slate-50/50 px-2 py-1.5">
+      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-1">
+        <span className="min-w-0 flex-1 truncate text-sm font-extrabold text-slate-900">{title}</span>
+        {balance && <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:block">{balance}</span>}
+        {ownerCell(owner)}
+        {canBlend(coded) && (
+          <BlendedReturn
+            key={coded.map((t) => `${t.code}:${t.percent}`).join('|')}
+            tracks={coded}
+            pensionType={pensionType}
+            compact
+          />
+        )}
+      </div>
+      {coded.map((t) => (
+        <TrackLine key={t.code} track={t} pensionType={pensionType} showWeight />
+      ))}
+    </div>
+  );
+}
+
+// שם המסלול לפי מספר המסלול (לקריאה בלבד), בטופס העריכה
+export function AutoTrackName({ code, pensionType }) {
+  const type = pensionType === 'pension' ? 'pension' : 'gemel';
+  const [state, setState] = useState({ code: '', status: 'idle', name: '' });
+
+  useEffect(() => {
+    if (!code || code.length < 2) return undefined;
+    const timer = setTimeout(() => {
+      fetchPerformance(code, type, false)
+        .then((d) => setState({ code, status: 'ready', name: d.trackName }))
+        .catch((err) => setState({ code, status: err.message === 'not_found' ? 'not_found' : 'error', name: '' }));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [code, type]);
+
+  const current = state.code === code ? state : { status: code && code.length >= 2 ? 'loading' : 'idle', name: '' };
+  const text =
+    current.status === 'ready'
+      ? current.name
+      : current.status === 'not_found'
+        ? 'המסלול לא נמצא בגמל-נט'
+        : current.status === 'error'
+          ? 'לא ניתן לטעון כרגע'
+          : current.status === 'loading'
+            ? 'טוען...'
+            : 'יופיע אוטומטית לפי מספר המסלול';
+  return (
+    <input
+      type="text"
+      readOnly
+      tabIndex={-1}
+      aria-label="שם המסלול (אוטומטי)"
+      value={text}
+      className="w-full cursor-default rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-600 focus:outline-none"
+    />
   );
 }
 
@@ -277,7 +367,7 @@ function RankingTable({ board }) {
   );
 }
 
-export default function TrackPerformance({ code, percent, pensionType }) {
+export default function TrackPerformance({ code, percent, pensionType, track, onDisplayChange }) {
   const { state, refresh } = useTrackPerformance(code, pensionType);
 
   const { status, data } = state;
@@ -316,6 +406,32 @@ export default function TrackPerformance({ code, percent, pensionType }) {
         <div className="space-y-2">
           <div>
             <div className="text-sm font-bold text-slate-900">{data.trackName}</div>
+            {track && onDisplayChange && (
+              <div className="mt-1.5 space-y-1">
+                <div className="text-[10px] font-semibold text-slate-500">השם שמוצג ברשימה</div>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onDisplayChange(false)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      !track.use_custom_name ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
+                    }`}
+                  >
+                    שם אוטומטי
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!track.name}
+                    onClick={() => onDisplayChange(true)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold disabled:opacity-40 ${
+                      track.use_custom_name ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
+                    }`}
+                  >
+                    {track.name ? `${data.company ? data.company + ' - ' : ''}${track.name}` : 'השם שלי (לא הוזן)'}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="text-[11px] text-slate-500">
               {data.managingBody}
               {data.category ? ` · ${data.category}` : ''}
