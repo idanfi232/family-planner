@@ -99,6 +99,12 @@ const getCategoryMeta = (categoryId) => ASSET_CATEGORIES.find((c) => c.id === ca
 // שדה מספרי בטופס: ריק נשאר ריק, אחרת נשמר כמספר
 const numberOrEmpty = (value) => (value === '' ? '' : Number(value));
 
+// מסלולי ההשקעה של קופה: מערך {code, percent}; רשומות ישנות עם track_code בודד נחשבות למסלול אחד
+const getTracks = (item) => {
+  if (Array.isArray(item.tracks)) return item.tracks;
+  return item.track_code ? [{ code: item.track_code, percent: '' }] : [];
+};
+
 const formatShekel = (value) => `₪${Number(value).toLocaleString('he-IL')}`;
 
 // סכום הערכים החיוביים בשדה מספרי (מתעלם מריקים ומערכים לא תקינים)
@@ -145,6 +151,7 @@ const createEmptyAsset = () => ({
   current_balance: '',
   investment_track: '',
   track_code: '',
+  tracks: [],
   pension_type: '',
   is_active: true,
   is_liquid: null,
@@ -247,6 +254,14 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   }, [familyRef]);
 
   const updateEditing = (patch) => setEditingAsset({ ...editingAsset, ...patch });
+  const updateTracks = (tracks) => updateEditing({ tracks });
+  const updateTrack = (index, patch) =>
+    updateTracks(getTracks(editingAsset).map((t, i) => (i === index ? { ...t, ...patch } : t)));
+  const addTrack = () => updateTracks([...getTracks(editingAsset), { code: '', percent: '' }]);
+  const removeTrack = (index) => updateTracks(getTracks(editingAsset).filter((_, i) => i !== index));
+  const tracksPercentTotal = editingAsset
+    ? Math.round(getTracks(editingAsset).reduce((sum, t) => sum + (Number(t.percent) || 0), 0) * 100) / 100
+    : 0;
 
   const handleOpenAdd = () => {
     if (activeTab === 'pension') {
@@ -283,6 +298,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
     const showPolicy = hasPolicyNumberField(editingAsset.category);
     const showEndDate = hasEndDateField(editingAsset.category);
 
+    const cleanedTracks = getTracks(editingAsset)
+      .map((t) => ({ code: String(t.code || '').replace(/\D/g, ''), percent: numberOrEmpty(t.percent) }))
+      .filter((t) => t.code);
+
     const payload = {
       ...editingAsset,
       id,
@@ -300,7 +319,8 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       accumulation_fee_pct: numberOrEmpty(editingAsset.accumulation_fee_pct),
       current_balance: numberOrEmpty(editingAsset.current_balance),
       investment_track: (editingAsset.investment_track || '').trim(),
-      track_code: isPension(editingAsset) ? String(editingAsset.track_code || '').replace(/\D/g, '') : '',
+      tracks: isPension(editingAsset) ? cleanedTracks : [],
+      track_code: isPension(editingAsset) ? cleanedTracks[0]?.code || '' : '',
       pension_type: isPension(editingAsset) ? getPensionType(editingAsset) : '',
       deposit_amount:
         !isPension(editingAsset) || editingAsset.deposit_amount === '' || editingAsset.deposit_amount == null
@@ -684,14 +704,15 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                   <span className="truncate text-start text-[11px] text-slate-500" title={item.investment_track || ''}>
                     {item.investment_track}
                   </span>
-                  {item.track_code && (
+                  {getTracks(item).map((t) => (
                     <TrackPerformanceLine
-                      key={item.track_code}
-                      code={item.track_code}
+                      key={t.code}
+                      code={t.code}
+                      percent={t.percent}
                       pensionType={getPensionType(item)}
                       className="col-span-full"
                     />
-                  )}
+                  ))}
                 </button>
               );
             }
@@ -1050,9 +1071,15 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                 </div>
               )}
 
-              {isPension(viewingAsset) && viewingAsset.track_code && (
-                <TrackPerformance key={viewingAsset.track_code} code={viewingAsset.track_code} pensionType={getPensionType(viewingAsset)} />
-              )}
+              {isPension(viewingAsset) &&
+                getTracks(viewingAsset).map((t) => (
+                  <TrackPerformance
+                    key={t.code}
+                    code={t.code}
+                    percent={t.percent}
+                    pensionType={getPensionType(viewingAsset)}
+                  />
+                ))}
 
               {hasEndDateField(viewingAsset.category) && viewingAsset.end_date && (
                 <div className="flex items-center justify-between py-1 border-b border-slate-100">
@@ -1344,18 +1371,60 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
 
                   <div>
                     <label className="flex items-center gap-1 text-xs font-bold text-slate-700">
-                      <Hash className="h-3.5 w-3.5 text-slate-400" /> מספר מסלול / קופה
+                      <Hash className="h-3.5 w-3.5 text-slate-400" /> מספרי מסלול / קופה
                     </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      placeholder="למשל: 103"
-                      value={editingAsset.track_code || ''}
-                      onChange={(e) => updateEditing({ track_code: e.target.value.replace(/\D/g, '') })}
-                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
-                    />
+                    <div className="mt-1 space-y-2">
+                      {getTracks(editingAsset).map((t, index, all) => (
+                        <div key={index} className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="מספר מסלול"
+                            aria-label="מספר מסלול"
+                            value={t.code || ''}
+                            onChange={(e) => updateTrack(index, { code: e.target.value.replace(/\D/g, '') })}
+                            className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                          />
+                          {all.length > 1 && (
+                            <div className="relative w-24 shrink-0">
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                placeholder="אחוז"
+                                aria-label="אחוז מהקופה"
+                                value={t.percent ?? ''}
+                                onChange={(e) => updateTrack(index, { percent: e.target.value })}
+                                className="w-full rounded-xl border border-slate-300 py-2 pe-6 ps-3 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                              />
+                              <span className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">%</span>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => removeTrack(index)}
+                            aria-label="הסר מסלול"
+                            className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addTrack}
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> {getTracks(editingAsset).length ? 'הוסף מסלול נוסף' : 'הוסף מספר מסלול'}
+                    </button>
+                    {getTracks(editingAsset).length > 1 && (
+                      <p className={`mt-1 text-[11px] font-semibold ${tracksPercentTotal === 100 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        סה"כ {tracksPercentTotal}% {tracksPercentTotal === 100 ? '' : '(מומלץ שהסכום יהיה 100%)'}
+                      </p>
+                    )}
                     <p className="mt-1 text-[11px] text-slate-500">
-                      מופיע בדוח השנתי כ"מספר קופה" או "מספר מסלול". מציג תשואה ודירוג מול שאר המסלולים בקטגוריה (גמל, השתלמות ופנסיה).
+                      מופיע בדוח השנתי כ"מספר קופה" או "מספר מסלול". מציג תשואה ודירוג מול שאר המסלולים בקטגוריה. אפשר לפצל את הקופה בין כמה מסלולים.
                     </p>
                   </div>
 

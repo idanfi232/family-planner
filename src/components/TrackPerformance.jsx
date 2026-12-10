@@ -57,7 +57,7 @@ function useTrackPerformance(code, pensionType) {
 }
 
 // שורה קומפקטית לרשימה: תשואה מתחילת שנה, מקום והפרש ממקום 1 (12 חודשים מוצגים רק בכרטיס)
-export function TrackPerformanceLine({ code, pensionType, className = '' }) {
+export function TrackPerformanceLine({ code, percent, pensionType, className = '' }) {
   const { state } = useTrackPerformance(code, pensionType);
   const { status, data } = state;
 
@@ -65,6 +65,11 @@ export function TrackPerformanceLine({ code, pensionType, className = '' }) {
   if (status === 'ready' && data) {
     content = (
       <>
+        {percent !== '' && percent != null && (
+          <span className="font-bold text-violet-700">
+            {percent}% · {data.trackName}
+          </span>
+        )}
         <span className={`font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
           {formatPct(data.ytdReturn, true)}
         </span>
@@ -102,7 +107,7 @@ export function TrackPerformanceLine({ code, pensionType, className = '' }) {
   );
 }
 
-export default function TrackPerformance({ code, pensionType }) {
+export default function TrackPerformance({ code, percent, pensionType }) {
   const { state, refresh } = useTrackPerformance(code, pensionType);
 
   const { status, data } = state;
@@ -113,6 +118,7 @@ export default function TrackPerformance({ code, pensionType }) {
         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-violet-800">
           <TrendingUp className="h-3.5 w-3.5" />
           ביצועי המסלול בקטגוריה
+          {percent !== '' && percent != null && <span className="text-violet-600">({percent}% מהקופה)</span>}
         </div>
         <button
           type="button"
