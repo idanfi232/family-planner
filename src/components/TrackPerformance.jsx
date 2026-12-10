@@ -276,11 +276,21 @@ const balanceCell = (balance) =>
   balance ? <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:inline">{balance}</span> : null;
 
 // שורה אחת למסלול: שם, אחראי (רק במסלול בודד), תשואה מתחילת שנה, מקום והפרש ממקום 1
-export function TrackLine({ track, pensionType, owner, fallbackName, balance, period = 'ytd', showWeight = false }) {
+export function TrackLine({
+  track,
+  pensionType,
+  owner,
+  fallbackName,
+  balance,
+  nameSuffix = '',
+  period = 'ytd',
+  showWeight = false,
+}) {
   const { state } = useTrackPerformance(track.code, pensionType);
   const { status, data } = state;
   const ready = status === 'ready' && data;
-  const name = ready ? trackDisplayName(track, data) : track.name || fallbackName || '';
+  const baseName = ready ? trackDisplayName(track, data) : track.name || fallbackName || '';
+  const name = nameSuffix ? `${baseName}-${nameSuffix}` : baseName;
   const p = ready ? (data.periods || []).find((x) => x.id === period) : null;
 
   let results;
@@ -325,14 +335,16 @@ export function TrackLine({ track, pensionType, owner, fallbackName, balance, pe
 
 // תוכן השורה של קופה ברשימה: מסלול אחד = שורה אחת; כמה מסלולים = טבלה בתוך טבלה עם כותרת הקופה.
 // המסגרת של הטבלה הפנימית יוצאת החוצה (שוליים שליליים) כדי שלא תצמצם את המקום לתוכן
-export function FundRow({ title, owner, balance, tracks, pensionType, period = 'ytd' }) {
+// nameSuffix: ספרות אחרונות של מספר הפוליסה, מוצמדות לשם כדי להבדיל בין קופות עם אותו שם
+export function FundRow({ title, owner, balance, tracks, pensionType, nameSuffix = '', period = 'ytd' }) {
+  const suffixed = nameSuffix ? `${title}-${nameSuffix}` : title;
   const coded = tracks.filter((t) => t.code);
 
   if (coded.length === 0) {
     return (
       <div className={ROW_GRID}>
         <span className="flex min-w-0 items-baseline gap-1">
-          <span className="truncate text-sm font-bold text-slate-900">{title}</span>
+          <span className="truncate text-sm font-bold text-slate-900">{suffixed}</span>
           {balanceCell(balance)}
         </span>
         {ownerCell(owner)}
@@ -348,6 +360,7 @@ export function FundRow({ title, owner, balance, tracks, pensionType, period = '
         owner={owner}
         fallbackName={title}
         balance={balance}
+        nameSuffix={nameSuffix}
         period={period}
       />
     );
@@ -357,7 +370,7 @@ export function FundRow({ title, owner, balance, tracks, pensionType, period = '
     <div className="-mx-1.5 -my-0.5 space-y-1 rounded-lg border border-slate-300 bg-slate-50/50 px-1.5 py-1">
       <div className={`${ROW_GRID} border-b border-slate-200 pb-1`}>
         <span className="flex min-w-0 items-baseline gap-1">
-          <span className="line-clamp-2 break-words text-sm font-extrabold leading-tight text-slate-900">{title}</span>
+          <span className="line-clamp-2 break-words text-sm font-extrabold leading-tight text-slate-900">{suffixed}</span>
           {balanceCell(balance)}
         </span>
         {ownerCell(owner)}

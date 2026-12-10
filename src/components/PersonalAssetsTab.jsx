@@ -196,6 +196,9 @@ const formatDisplayDate = (dateStr) => {
 const hasPolicyNumberField = (category) =>
   category === 'insurance' || category === 'pension_savings' || category === 'other';
 
+// 4 הספרות האחרונות של מספר הפוליסה/חשבון (להבדלה בין קופות בעלות שם זהה)
+const policyLast4 = (item) => String(item.policy_or_account_number || '').replace(/\D/g, '').slice(-4);
+
 const hasEndDateField = (category) => category !== 'activities' && category !== 'pension_savings';
 
 const EXPIRING_SOON_DAYS = 45;
@@ -772,6 +775,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     balance={hasBalance ? formatShekel(item.current_balance) : ''}
                     tracks={getTracks(item)}
                     pensionType={getPensionType(item)}
+                    nameSuffix={policyLast4(item)}
                     period={trackPeriod}
                   />
                 </button>
