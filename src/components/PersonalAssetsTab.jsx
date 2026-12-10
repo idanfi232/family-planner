@@ -21,7 +21,7 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
-import TrackPerformance, { AutoTrackName, BlendedReturn, FundRow, canBlend } from './TrackPerformance';
+import TrackPerformance, { AutoTrackName, BlendedReturn, FundListLegend, FundRow, canBlend } from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
 
 const ASSET_CATEGORIES = [
@@ -255,6 +255,12 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const [selectedPayMethod, setSelectedPayMethod] = useState('all'); // 'all' | 'credit' | 'bank' | 'none'
   const [selectedPaySource, setSelectedPaySource] = useState('all');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  // התקופה שמוצגת בשורות הפנסיה/גמל (נשמרת במכשיר, נבחרת מהכרטיס)
+  const [trackPeriod, setTrackPeriod] = useState(() => localStorage.getItem('family-planner-track-period') || 'ytd');
+  const changeTrackPeriod = (id) => {
+    setTrackPeriod(id);
+    localStorage.setItem('family-planner-track-period', id);
+  };
 
   const [viewingAsset, setViewingAsset] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -703,6 +709,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
         </div>
       ) : (
         <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+          {activeTab === 'pension' && <FundListLegend period={trackPeriod} />}
           {filteredAssets.map((item) => {
             if (isPension(item)) {
               const hasBalance =
@@ -720,6 +727,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     balance={hasBalance ? formatShekel(item.current_balance) : ''}
                     tracks={getTracks(item)}
                     pensionType={getPensionType(item)}
+                    period={trackPeriod}
                   />
                 </button>
               );
@@ -1094,6 +1102,8 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     percent={t.percent}
                     track={t}
                     onDisplayChange={(useCustom) => setTrackDisplay(viewingAsset, t.code, useCustom)}
+                    period={trackPeriod}
+                    onPeriodChange={changeTrackPeriod}
                     pensionType={getPensionType(viewingAsset)}
                   />
                 ))}

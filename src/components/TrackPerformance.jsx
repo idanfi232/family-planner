@@ -92,12 +92,12 @@ function useBlendedReturn(tracks, pensionType) {
 export const canBlend = (tracks) =>
   tracks.length > 1 && tracks.every((t) => t.code && Number(t.percent) > 0);
 
-export function BlendedReturn({ tracks, pensionType, compact = false }) {
+export function BlendedReturn({ tracks, pensionType, compact = false, period = 'ytd' }) {
   const { status, periods } = useBlendedReturn(tracks, pensionType);
   if (status === 'error') return null;
 
   if (compact) {
-    const ytd = periods.find((p) => p.id === 'ytd') || periods[0];
+    const ytd = periods.find((p) => p.id === period) || periods[0];
     return (
       <span className="col-span-3 flex items-center justify-center gap-1 text-xs" title="תשואה משוקללת מתחילת שנה">
         <span className="font-bold text-emerald-800">משוקלל</span>
@@ -143,7 +143,37 @@ export function trackDisplayName(track, data) {
 }
 
 // עמודות קבועות לכל השורות (שם, אחראי, תשואה, מקום, הפרש) כדי שכולן יתחילו באותו מקום
-const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_2.9rem_3.3rem_2.9rem_3.2rem] items-center gap-x-1';
+export const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_2.6rem_3.1rem_1.5rem_3rem] items-center gap-x-1';
+
+// התקופה שמוצגת בשורות הרשימה (נבחרת מהכרטיס): מזהה כמו ב-API, תווית לכפתור ותווית קצרה לכותרת
+export const LIST_PERIODS = [
+  { id: 'ytd', label: 'מתחילת שנה', short: 'מתחילת שנה' },
+  { id: 'y1', label: '12 חודשים', short: 'שנה' },
+  { id: 'y3', label: '3 שנים', short: '3 שנים' },
+  { id: 'y5', label: '5 שנים', short: '5 שנים' },
+];
+
+// כותרת מעל הרשימה: הסבר לעמודות
+export function FundListLegend({ period }) {
+  const label = (LIST_PERIODS.find((p) => p.id === period) || LIST_PERIODS[0]).short;
+  return (
+    <div className={`${ROW_GRID} bg-slate-50 px-3 py-1 text-[9px] font-bold leading-tight text-slate-500`}>
+      <span>שם המסלול</span>
+      <span>אחראי</span>
+      <span className="text-center">
+        תשואה
+        <br />
+        {label}
+      </span>
+      <span className="text-center">מקום</span>
+      <span className="text-center">
+        הפרש
+        <br />
+        מהראשון
+      </span>
+    </div>
+  );
+}
 
 const ownerCell = (owner) => (
   <span className="truncate text-xs font-extrabold text-slate-900" title="אחראי">
@@ -155,25 +185,26 @@ const balanceCell = (balance) =>
   balance ? <span className="hidden shrink-0 text-xs font-extrabold text-slate-900 sm:inline">{balance}</span> : null;
 
 // שורה אחת למסלול: שם, אחראי (רק במסלול בודד), תשואה מתחילת שנה, מקום והפרש ממקום 1
-export function TrackLine({ track, pensionType, owner, fallbackName, balance, showWeight = false }) {
+export function TrackLine({ track, pensionType, owner, fallbackName, balance, period = 'ytd', showWeight = false }) {
   const { state } = useTrackPerformance(track.code, pensionType);
   const { status, data } = state;
   const ready = status === 'ready' && data;
   const name = ready ? trackDisplayName(track, data) : track.name || fallbackName || '';
+  const p = ready ? (data.periods || []).find((x) => x.id === period) : null;
 
   let results;
   if (ready) {
     results = (
       <>
-        <span className={`text-center text-xs font-extrabold ${returnColor(data.ytdReturn)}`} dir="ltr">
-          {formatPct(data.ytdReturn, true)}
+        <span className={`text-center text-xs font-extrabold ${returnColor(p?.value)}`} dir="ltr">
+          {formatPct(p?.value, true)}
         </span>
-        <span className="text-center text-xs font-semibold text-slate-700">{data.rank ? `מקום ${data.rank}` : ''}</span>
-        {data.rank === 1 ? (
+        <span className="text-center text-xs font-semibold text-slate-700">{p?.rank ?? ''}</span>
+        {p?.rank === 1 ? (
           <Trophy className="mx-auto h-3.5 w-3.5 text-emerald-700" />
         ) : (
-          <span dir="ltr" className={`text-center text-xs font-bold ${returnColor(data.spreadFromLeader)}`}>
-            {data.spreadFromLeader !== null ? formatPct(data.spreadFromLeader, true) : ''}
+          <span dir="ltr" className={`text-center text-xs font-bold ${returnColor(p?.spread)}`}>
+            {p?.spread !== null && p?.spread !== undefined ? formatPct(p.spread, true) : ''}
           </span>
         )}
       </>
@@ -186,13 +217,13 @@ export function TrackLine({ track, pensionType, owner, fallbackName, balance, sh
 
   return (
     <div className={ROW_GRID}>
-      <span className="flex min-w-0 items-baseline gap-1">
-        <span className="truncate text-sm font-bold text-slate-900" title={name}>
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="line-clamp-2 min-w-0 break-words text-sm font-bold leading-tight text-slate-900" title={name}>
           {name}
+          {showWeight && track.percent !== '' && track.percent != null && (
+            <span className="ms-1 text-xs font-bold text-violet-700">{track.percent}%</span>
+          )}
         </span>
-        {showWeight && track.percent !== '' && track.percent != null && (
-          <span className="shrink-0 text-xs font-bold text-violet-700">{track.percent}%</span>
-        )}
         {balanceCell(balance)}
       </span>
       {owner !== undefined ? ownerCell(owner) : <span />}
@@ -203,7 +234,7 @@ export function TrackLine({ track, pensionType, owner, fallbackName, balance, sh
 
 // תוכן השורה של קופה ברשימה: מסלול אחד = שורה אחת; כמה מסלולים = טבלה בתוך טבלה עם כותרת הקופה.
 // המסגרת של הטבלה הפנימית יוצאת החוצה (שוליים שליליים) כדי שלא תצמצם את המקום לתוכן
-export function FundRow({ title, owner, balance, tracks, pensionType }) {
+export function FundRow({ title, owner, balance, tracks, pensionType, period = 'ytd' }) {
   const coded = tracks.filter((t) => t.code);
 
   if (coded.length === 0) {
@@ -220,7 +251,14 @@ export function FundRow({ title, owner, balance, tracks, pensionType }) {
 
   if (coded.length === 1) {
     return (
-      <TrackLine track={coded[0]} pensionType={pensionType} owner={owner} fallbackName={title} balance={balance} />
+      <TrackLine
+        track={coded[0]}
+        pensionType={pensionType}
+        owner={owner}
+        fallbackName={title}
+        balance={balance}
+        period={period}
+      />
     );
   }
 
@@ -228,7 +266,7 @@ export function FundRow({ title, owner, balance, tracks, pensionType }) {
     <div className="-mx-1.5 -my-0.5 space-y-1 rounded-lg border border-slate-300 bg-slate-50/50 px-1.5 py-1">
       <div className={`${ROW_GRID} border-b border-slate-200 pb-1`}>
         <span className="flex min-w-0 items-baseline gap-1">
-          <span className="truncate text-sm font-extrabold text-slate-900">{title}</span>
+          <span className="line-clamp-2 break-words text-sm font-extrabold leading-tight text-slate-900">{title}</span>
           {balanceCell(balance)}
         </span>
         {ownerCell(owner)}
@@ -237,6 +275,7 @@ export function FundRow({ title, owner, balance, tracks, pensionType }) {
             key={coded.map((t) => `${t.code}:${t.percent}`).join('|')}
             tracks={coded}
             pensionType={pensionType}
+            period={period}
             compact
           />
         ) : (
@@ -244,7 +283,7 @@ export function FundRow({ title, owner, balance, tracks, pensionType }) {
         )}
       </div>
       {coded.map((t) => (
-        <TrackLine key={t.code} track={t} pensionType={pensionType} showWeight />
+        <TrackLine key={t.code} track={t} pensionType={pensionType} period={period} showWeight />
       ))}
     </div>
   );
@@ -375,7 +414,15 @@ function RankingTable({ board }) {
   );
 }
 
-export default function TrackPerformance({ code, percent, pensionType, track, onDisplayChange }) {
+export default function TrackPerformance({
+  code,
+  percent,
+  pensionType,
+  track,
+  onDisplayChange,
+  period,
+  onPeriodChange,
+}) {
   const { state, refresh } = useTrackPerformance(code, pensionType);
 
   const { status, data } = state;
@@ -413,7 +460,36 @@ export default function TrackPerformance({ code, percent, pensionType, track, on
       {status === 'ready' && data && (
         <div className="space-y-2">
           <div>
-            <div className="text-sm font-bold text-slate-900">{data.trackName}</div>
+            {track?.name ? (
+              <>
+                <div className="text-sm font-bold text-slate-900">{track.name}</div>
+                <div className="text-[11px] text-slate-600">
+                  <span className="text-slate-400">שם לפי מספר המסלול: </span>
+                  {data.trackName}
+                </div>
+              </>
+            ) : (
+              <div className="text-sm font-bold text-slate-900">{data.trackName}</div>
+            )}
+            {onPeriodChange && (
+              <div className="mt-1.5 space-y-1">
+                <div className="text-[10px] font-semibold text-slate-500">התקופה המוצגת ברשימה</div>
+                <div className="flex flex-wrap gap-1">
+                  {LIST_PERIODS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onPeriodChange(p.id)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        p.id === period ? 'bg-violet-600 text-white' : 'bg-white text-slate-600'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {track && onDisplayChange && (
               <div className="mt-1.5 space-y-1">
                 <div className="text-[10px] font-semibold text-slate-500">השם שמוצג ברשימה</div>
