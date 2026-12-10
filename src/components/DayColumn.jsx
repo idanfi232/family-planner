@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Copy, Ban, RotateCcw, EyeOff } from 'lucide-react';
+import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Copy, Ban, RotateCcw, EyeOff, Repeat } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
 import { FAMILY_ASSIGNEE, getItemAssignees } from '../utils/assignees';
@@ -69,6 +69,16 @@ const formatDateShort = (str) => {
   const [, m, d] = str.split('-');
   return `${d}/${m}`;
 };
+
+// אירוע קבוע: מקושר לתבנית ולא שונה בנפרד (שינוי בעלים/תאריך/שעה לאירוע בודד הופך אותו לחד-פעמי)
+const isRoutineEvent = (task) => task.type === 'routine' && Boolean(task.template_id) && !task.is_modified;
+
+// צבע שם האירוע: חד-פעמי בצבע בולט, קבוע וגמור בצבעים הרגילים
+const titleColorClass = (task) =>
+  task.is_completed ? 'line-through text-slate-500' : isRoutineEvent(task) ? 'text-slate-900' : 'text-violet-700';
+
+const routineIcon = (task, className) =>
+  isRoutineEvent(task) ? <Repeat className={className} aria-label="אירוע קבוע" title="אירוע קבוע" /> : null;
 
 export default function DayColumn({
   dayName,
@@ -336,6 +346,7 @@ export default function DayColumn({
           className="relative flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-slate-200/80 bg-slate-100/80 px-2 py-1"
           style={{ paddingInlineEnd: `${8 + iconCount * 22}px`, minHeight: 28 }}
         >
+          {routineIcon(task, 'h-3 w-3 shrink-0 text-slate-500')}
           {showTimes && task.time && (
             <span className="shrink-0 text-[13px] font-bold text-slate-700" dir="ltr">
               {formatTimeRange(task, '-')}
@@ -363,9 +374,7 @@ export default function DayColumn({
 
         {/* שורה 2: שם האירוע */}
         <h4
-          className={`px-2 py-1.5 text-[13px] font-extrabold leading-tight break-words ${
-            task.is_completed ? 'line-through text-slate-500' : 'text-slate-900'
-          }`}
+          className={`px-2 py-1.5 text-[13px] font-extrabold leading-tight break-words ${titleColorClass(task)}`}
         >
           {task.title}
         </h4>
@@ -421,10 +430,9 @@ export default function DayColumn({
             </button>
 
             <h4
-              className={`text-sm font-extrabold leading-snug break-words ${
-                isCompleted ? 'line-through text-slate-500' : 'text-slate-900'
-              }`}
+              className={`text-sm font-extrabold leading-snug break-words ${titleColorClass(task)}`}
             >
+              {routineIcon(task, 'me-1 inline h-3.5 w-3.5 text-slate-500')}
               {task.title}
             </h4>
           </div>
