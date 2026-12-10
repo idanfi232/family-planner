@@ -501,19 +501,18 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
                 <User className="h-4 text-slate-400" /> מי מבצע / אחראי? (ניתן לבחור כמה)
               </label>
-              {(selectedAssignees.length > 0 || includeOtherAssignee) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedAssignees([]);
-                    setIncludeOtherAssignee(false);
-                    setCustomAssigneeText('');
-                  }}
-                  className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
-                >
-                  נקה בחירה
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={selectedAssignees.length === 0 && !includeOtherAssignee}
+                onClick={() => {
+                  setSelectedAssignees([]);
+                  setIncludeOtherAssignee(false);
+                  setCustomAssigneeText('');
+                }}
+                className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 disabled:opacity-40 disabled:hover:text-slate-500"
+              >
+                נקה בחירה
+              </button>
             </div>
 
             <div className="mt-2 flex flex-wrap gap-2">
