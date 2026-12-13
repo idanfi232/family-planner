@@ -16,7 +16,7 @@ import TimetableSetupModal from './TimetableSetupModal';
 
 const LAST_MEMBER_KEY = 'family-planner-timetable-member';
 const NO_OVERRIDES = {};
-const NOTES_ROW_HEIGHT = 'h-[26px]';
+const NOTES_ROW_HEIGHT = 'h-[56px]';
 const CELL_HEIGHT = 'h-[40px]';
 const BREAK_HEIGHT = 'h-[24px]';
 
@@ -408,11 +408,13 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                                 <button
                                   type="button"
                                   onClick={() => setNotesDialog({ dayIndex: day.dayIndex, dateStr: day.dateStr })}
-                                  className={`${NOTES_ROW_HEIGHT} flex w-full items-center overflow-hidden bg-amber-50/60 px-1.5 text-start hover:bg-amber-50`}
+                                  className={`${NOTES_ROW_HEIGHT} flex w-full flex-col justify-center overflow-hidden bg-amber-50/60 px-1.5 text-start hover:bg-amber-50`}
                                 >
-                                  <span className="block min-w-0 flex-1 truncate text-[11px] text-amber-900">
-                                    {day.notes.join(' · ')}
-                                  </span>
+                                  {day.notes.slice(0, 3).map((line, i) => (
+                                    <span key={i} className="block w-full truncate text-[11px] leading-[16px] text-amber-900">
+                                      {i === 2 && day.notes.length > 3 ? `${line} …` : line}
+                                    </span>
+                                  ))}
                                 </button>
                               ) : (
                                 <div className={NOTES_ROW_HEIGHT} />
