@@ -1685,6 +1685,7 @@ export default function App() {
           members={members}
           events={events}
           mode={modalMode}
+          showSchoolSchedule={familySettings.showSchoolSchedulePanel === true}
         />
       )}
 

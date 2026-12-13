@@ -123,6 +123,14 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
               />
             </Row>
 
+            <Row label="פאנל מערכת שעות באירוע" hint="קטגוריית &quot;מערכת שעות&quot; ורשימת השיעורים בחלון האירוע. ההגדרה חלה על כל המשפחה">
+              <Toggle
+                checked={familySettings?.showSchoolSchedulePanel === true}
+                onChange={(v) => onFamilySettingChange?.({ showSchoolSchedulePanel: v })}
+                label="הצג פאנל מערכת שעות באירוע"
+              />
+            </Row>
+
             <Row label="אירועים שבוטלו" hint="מכווץ: רואים רק את שם האירוע ואייקון ביטול, ולחיצה פותחת את הפרטים">
               <Toggle checked={settings.collapseCancelled} onChange={(v) => set('collapseCancelled', v)} label="הצג מכווץ" />
             </Row>

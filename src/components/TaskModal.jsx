@@ -44,7 +44,7 @@ const extractInitialAssignees = (initialTask, members) => {
   return { selected, hasOther, customText };
 };
 
-export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members, events = [], mode = 'edit' }) {
+export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members, events = [], mode = 'edit', showSchoolSchedule = false }) {
   const isDuplicateMode = mode === 'duplicate';
   const [task, setTask] = useState(() => {
     const { affected_members: _ignored, ...rest } = initialTask || {};
@@ -357,7 +357,9 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 }}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
-                {EVENT_CATEGORIES.map((cat) => (
+                {EVENT_CATEGORIES.filter(
+                  (cat) => cat.id !== 'school_schedule' || showSchoolSchedule || isSchoolSchedule
+                ).map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
@@ -707,7 +709,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             </div>
           )}
 
-          {isSchoolSchedule && (
+          {isSchoolSchedule && showSchoolSchedule && (
             <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
