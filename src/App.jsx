@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Tag, X, GraduationCap, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Tag, X, Search, GraduationCap, LogOut, Settings } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
@@ -8,7 +8,7 @@ import FamilySetup from './components/FamilySetup';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
-import { matchesMember } from './utils/assignees';
+import { matchesMember, getItemAssignees } from './utils/assignees';
 import DayColumn from './components/DayColumn';
 import TaskModal from './components/TaskModal';
 import MembersSettingsModal from './components/MembersSettingsModal';
@@ -246,6 +246,7 @@ export default function App() {
   const [showFilters, setShowFilters] = useState(false);
   const [selectedMemberFilter, setSelectedMemberFilter] = useState(settings.defaultMember);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all');
+  const [searchText, setSearchText] = useState('');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
@@ -298,9 +299,26 @@ export default function App() {
     (e) => {
       if (!matchesMember(e, selectedMemberFilter)) return false;
       if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
+      const q = searchText.trim().toLowerCase();
+      if (q) {
+        const categoryName = EVENT_CATEGORIES.find((c) => c.id === normalizeCategory(e.category))?.name || '';
+        const haystack = [
+          e.title,
+          e.notes,
+          e.location,
+          e.assignee,
+          ...getItemAssignees(e),
+          categoryName,
+          ...(Array.isArray(e.stages) ? e.stages.map((s) => s?.label) : []),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       return true;
     },
-    [selectedMemberFilter, selectedCategoryFilter]
+    [selectedMemberFilter, selectedCategoryFilter, searchText]
   );
 
   // תצוגת חודש: בלי אירועים מבוטלים
@@ -1074,7 +1092,7 @@ export default function App() {
       </div>
     ) : null;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
-  const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0);
+  const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0) + (searchText.trim() ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
 
   const renderTodayButton = (disabled) => (
@@ -1399,6 +1417,17 @@ export default function App() {
 
               {showFilters && (
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 border border-slate-200">
+                  <div className="relative w-full">
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      value={searchText}
+                      onChange={(e) => setSearchText(e.target.value)}
+                      placeholder="חיפוש חופשי באירועים (שם, הערות, מיקום, משתתף...)"
+                      aria-label="חיפוש חופשי באירועים"
+                      className="w-full rounded-lg border border-slate-300 bg-white py-1.5 ps-8 pe-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
                   <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-medium text-slate-500 flex items-center gap-1">
@@ -1446,6 +1475,7 @@ export default function App() {
                         onClick={() => {
                           setSelectedMemberFilter('all');
                           setSelectedCategoryFilter('all');
+                          setSearchText('');
                         }}
                         className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-0.5"
                       >
