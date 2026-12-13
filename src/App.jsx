@@ -17,6 +17,8 @@ import { loadSettings, saveSettings } from './utils/settings';
 import { markTiming } from './utils/loadTiming';
 import { getStages, formatStageTime, stageAssignees } from './utils/stages';
 import Toast, { OfflineBanner } from './components/Toast';
+import HolidayBanner from './components/HolidayBanner';
+import { useJewishHolidays, visibleHolidaysFor } from './utils/jewishHolidays';
 import NowNextStrip from './components/NowNextStrip';
 import { getPersonColor } from './utils/personColors';
 
@@ -403,6 +405,14 @@ export default function App() {
       cells,
     };
   }, [currentMonthStr, events, filterEvent, todayStr]);
+
+  // חגי ישראל: נטענים לשנים שמוצגות (שבוע וחודש), ומוצגים לפי ההגדרות
+  const holidayDates = useMemo(
+    () => [weekSequenceDays[0].dateStr, weekSequenceDays[6].dateStr, monthGridData.cells[0].dateStr, monthGridData.cells[41].dateStr],
+    [weekSequenceDays, monthGridData]
+  );
+  const { holidaysByDate } = useJewishHolidays(holidayDates, settings.showHolidays);
+  const holidaysFor = (dateStr) => visibleHolidaysFor(holidaysByDate, dateStr, settings);
 
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
@@ -1647,6 +1657,7 @@ export default function App() {
                       collapseCancelled={settings.collapseCancelled}
                       isToday={day.dateStr === todayStr}
                       repeatHeaderAtBottom
+                      holidays={holidaysFor(day.dateStr)}
                     />
                   </div>
                 ))}
@@ -1670,8 +1681,11 @@ export default function App() {
 
                 <div className="grid grid-cols-7 divide-x divide-x-reverse divide-slate-200/80">
                   {monthGridData.cells.map((cell) => {
-                    const hasOverflow = cell.tasks.length > 4;
-                    const visibleTasks = hasOverflow ? cell.tasks.slice(0, 3) : cell.tasks.slice(0, 4);
+                    // חגים סופרים במכסת 4 השורות של התא
+                    const cellHolidays = holidaysFor(cell.dateStr).slice(0, 2);
+                    const slots = 4 - cellHolidays.length;
+                    const hasOverflow = cell.tasks.length > slots;
+                    const visibleTasks = hasOverflow ? cell.tasks.slice(0, slots - 1) : cell.tasks.slice(0, slots);
 
                     return (
                       <div
@@ -1698,6 +1712,14 @@ export default function App() {
                         </div>
 
                         <div className="space-y-0.5 w-full min-w-0">
+                          {cellHolidays.map((h) => (
+                            <div
+                              key={h.title}
+                              className="w-full truncate rounded-[3px] border border-amber-200 bg-amber-50 px-1 py-[1px] text-[9px] sm:text-[10px] leading-tight font-bold text-amber-800"
+                            >
+                              {h.title}
+                            </div>
+                          ))}
                           {visibleTasks.map((ev) => (
                             <div
                               key={ev.id}
@@ -1733,6 +1755,8 @@ export default function App() {
                   <span className="self-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">היום</span>
                 )}
               </div>
+
+              <HolidayBanner holidays={holidaysFor(weekDays[selectedDayIndex].dateStr)} className="mb-2 rounded-xl border" />
 
               {weekDays[selectedDayIndex].dateStr === todayStr && (
                 <NowNextStrip tasks={weekDays[selectedDayIndex].tasks} />

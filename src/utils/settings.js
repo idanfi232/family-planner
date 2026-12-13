@@ -10,6 +10,9 @@ export const DEFAULT_SETTINGS = {
   showWeekAssignees: true,
   showWeekTimes: true,
   showStatusLabels: true,
+  showHolidays: true, // חגי ישראל בלו"ז (מ-Hebcal, בלי לשמור ב-Firestore)
+  showCholHamoed: true,
+  showHolidayEves: true,
   collapseCancelled: true, // אירוע שבוטל מוצג מכווץ (שם + אייקון ביטול) עד שלוחצים עליו
 };
 

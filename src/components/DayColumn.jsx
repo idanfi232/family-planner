@@ -6,6 +6,7 @@ import { FAMILY_ASSIGNEE, getItemAssignees } from '../utils/assignees';
 import { getPersonColor } from '../utils/personColors';
 import { timeToMinutes } from '../utils/dates';
 import NoteViewer from './NoteViewer';
+import HolidayBanner from './HolidayBanner';
 import { getStages, stageAssignees, formatStageTime } from '../utils/stages';
 
 const ALL_LABEL = 'כולם';
@@ -98,6 +99,7 @@ export default function DayColumn({
   members = [],
   hideHeader = false,
   repeatHeaderAtBottom = false,
+  holidays = [],
   isToday = false,
 }) {
   const [showPastEvents, setShowPastEvents] = useState(false);
@@ -533,6 +535,7 @@ export default function DayColumn({
   return (
     <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
       {!hideHeader && renderDayHeader('top')}
+      {!hideHeader && <HolidayBanner holidays={holidays} className="border-b" />}
 
       <div className={`flex-1 ${compact ? 'space-y-1.5 p-1.5 min-h-[100px]' : 'space-y-2.5 p-2.5 min-h-[140px]'}`}>
         {isToday && pastTasks.length > 0 && (

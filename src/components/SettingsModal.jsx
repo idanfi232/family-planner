@@ -149,6 +149,22 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
               <Toggle checked={settings.collapseCancelled} onChange={(v) => set('collapseCancelled', v)} label="הצג מכווץ" />
             </Row>
 
+            <Row label="חגי ישראל בלו&quot;ז" hint="מוצגים בתצוגות יום, שבוע וחודש. לא נשמרים כאירועים">
+              <Toggle checked={settings.showHolidays} onChange={(v) => set('showHolidays', v)} label="הצג חגי ישראל" />
+            </Row>
+
+            <Row label="חול המועד" hint="פסח וסוכות">
+              <div className={settings.showHolidays ? '' : 'pointer-events-none opacity-40'}>
+                <Toggle checked={settings.showCholHamoed} onChange={(v) => set('showCholHamoed', v)} label="הצג חול המועד" />
+              </div>
+            </Row>
+
+            <Row label="ערבי חג" hint="ערב ראש השנה, כיפור, סוכות, פסח, שבועות ועוד">
+              <div className={settings.showHolidays ? '' : 'pointer-events-none opacity-40'}>
+                <Toggle checked={settings.showHolidayEves} onChange={(v) => set('showHolidayEves', v)} label="הצג ערבי חג" />
+              </div>
+            </Row>
+
             <Row label="הצג משתתפים בכרטיס שבועי">
               <Toggle checked={settings.showWeekAssignees} onChange={(v) => set('showWeekAssignees', v)} label="הצג משתתפים" />
             </Row>
