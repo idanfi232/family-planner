@@ -71,7 +71,7 @@ export default function TimetableSetupModal({
 
   const handleSave = async () => {
     if (!selectedOwner) {
-      setError('בחר בעלים למערכת');
+      setError('בחר תלמיד למערכת');
       return;
     }
     if (sortedActiveDays.length === 0) {
@@ -136,7 +136,7 @@ export default function TimetableSetupModal({
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
           <section className="space-y-1.5">
             <label className="block text-sm font-extrabold text-slate-800" htmlFor="timetable-owner">
-              בעלים
+              תלמיד
             </label>
             {ownerOptions.length === 0 ? (
               <p className="text-xs text-slate-500">לכל בני המשפחה כבר יש מערכת. אפשר להוסיף בן משפחה בהגדרות.</p>

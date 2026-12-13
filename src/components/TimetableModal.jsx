@@ -282,7 +282,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                 <select
                   value={activeId}
                   onChange={(e) => chooseMember(e.target.value)}
-                  aria-label="בעלים"
+                  aria-label="תלמיד"
                   className="min-w-0 rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-sm font-bold text-teal-800 focus:outline-none"
                 >
                   {owners.map((m) => (
