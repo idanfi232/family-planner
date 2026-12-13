@@ -3,7 +3,7 @@
 // כל מה ש-Hebcal מחזיר נשמר, והמשתמש בוחר בהגדרות אילו חגים להציג (לפי "קבוצת חג", למשל פסח עם חול המועד וערב).
 import { useEffect, useMemo, useState } from 'react';
 
-const CACHE_PREFIX = 'il_holidays_v3_';
+const CACHE_PREFIX = 'il_holidays_v4_';
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // i=on: לוח ישראל (יום טוב אחד), lg=he-x-NoNikud: עברית בלי ניקוד, mod=on: ימי זיכרון ועצמאות
@@ -59,6 +59,11 @@ export function normalizeHolidayItem(item) {
   let kind = 'chag';
   if (/^Erev /.test(orig)) kind = 'erev';
   else if (CHOL_RE.test(orig)) kind = 'chol';
+  // היום שלפני שביעי של פסח הוא ערב חג (Hebcal מציג אותו כחול המועד ו׳)
+  if (/^Pesach VI \(CH''M\)$/.test(orig)) {
+    kind = 'erev';
+    title = 'ערב שביעי של פסח';
+  }
   // בלי שנה עברית בשם ("ראש השנה תשפ״ז" -> "ראש השנה א׳"), ועם נקודה אמצעית בחנוכה
   if (/^Rosh Hashana \d+$/.test(orig)) title = 'ראש השנה א׳';
   if (orig.startsWith('Chanukah:')) title = title.replace(': ', ' · ');
@@ -78,13 +83,9 @@ export function normalizeHolidays(items) {
     const h = normalizeHolidayItem(item);
     if (!h) return;
     add(h);
-    // ימים ש-Hebcal לא מחזיר, ומחושבים מהתאריכים שלו: מימונה (היום שאחרי שביעי של פסח)
-    // וערב פסח שני (היום שלפני פסח שני)
+    // יום ש-Hebcal לא מחזיר ומחושב מהתאריכים שלו: מימונה (היום שאחרי שביעי של פסח)
     if (item.title_orig === 'Pesach VII') {
       add({ date: shiftDate(h.date, 1), title: 'מימונה', kind: 'chag', group: 'Mimouna', label: 'מימונה' });
-    }
-    if (item.title_orig === 'Pesach Sheni') {
-      add({ date: shiftDate(h.date, -1), title: 'ערב פסח שני', kind: 'erev', group: h.group, label: h.label });
     }
   });
   return map;
