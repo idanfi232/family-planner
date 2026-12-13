@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
   showHolidays: true, // חגי ישראל בלו"ז (מ-Hebcal, בלי לשמור ב-Firestore)
   showCholHamoed: true,
   showHolidayEves: true,
+  holidayGroups: null, // null = ברירת המחדל; אחרת מערך של קבוצות חג שנבחרו להצגה
   collapseCancelled: true, // אירוע שבוטל מוצג מכווץ (שם + אייקון ביטול) עד שלוחצים עליו
 };
 
@@ -27,6 +28,7 @@ export function loadSettings() {
     const merged = { ...DEFAULT_SETTINGS, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
     if (!VALID_TABS.includes(merged.defaultTab)) merged.defaultTab = DEFAULT_SETTINGS.defaultTab;
     if (!VALID_VIEWS.includes(merged.defaultView)) merged.defaultView = DEFAULT_SETTINGS.defaultView;
+    if (!Array.isArray(merged.holidayGroups)) merged.holidayGroups = null;
     if (typeof merged.defaultMember !== 'string' || merged.defaultMember === FAMILY_ASSIGNEE) merged.defaultMember = 'all';
     return merged;
   } catch {

@@ -1,5 +1,6 @@
 import React from 'react';
-import { X, RotateCcw, Users, ChevronLeft } from 'lucide-react';
+import { X, RotateCcw, Users, ChevronLeft, ChevronDown } from 'lucide-react';
+import { DEFAULT_HOLIDAY_GROUPS, isHolidayGroupSelected } from '../utils/jewishHolidays';
 import { DEFAULT_SETTINGS } from '../utils/settings';
 import FamilyInfo from './FamilyInfo';
 import LegacyImport from './LegacyImport';
@@ -44,6 +45,58 @@ function OptionSelect({ value, options, onChange }) {
   );
 }
 
+// רשימת כל החגים שמחזיר השירות, עם תיבת סימון לכל אחד (נפתחת כמו תפריט נפתח)
+function HolidayPicker({ settings, catalog, onChange, disabled }) {
+  const [open, setOpen] = React.useState(false);
+  const keys = catalog.map((g) => g.key);
+  const selectedCount = catalog.filter((g) => isHolidayGroupSelected(settings, g.key)).length;
+  const toggle = (key) => {
+    const current = catalog.filter((g) => isHolidayGroupSelected(settings, g.key)).map((g) => g.key);
+    onChange(current.includes(key) ? current.filter((k) => k !== key) : [...current, key]);
+  };
+  return (
+    <div className={`py-2.5 ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-start hover:bg-slate-50"
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-bold text-slate-800">אילו חגים להציג</span>
+          <span className="block text-[11px] text-slate-500">
+            {catalog.length === 0 ? 'טוען את רשימת החגים...' : `${selectedCount} מתוך ${catalog.length} נבחרו`}
+          </span>
+        </span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && catalog.length > 0 && (
+        <div className="mt-1.5 rounded-xl border border-slate-200 bg-white">
+          <div className="flex items-center gap-3 border-b border-slate-100 px-3 py-1.5 text-[11px] font-bold">
+            <button type="button" onClick={() => onChange(keys)} className="text-blue-600 hover:underline">הכל</button>
+            <button type="button" onClick={() => onChange([])} className="text-blue-600 hover:underline">אף אחד</button>
+            <button type="button" onClick={() => onChange(null)} className="text-blue-600 hover:underline">ברירת מחדל</button>
+          </div>
+          <div className="max-h-56 overflow-y-auto py-1">
+            {catalog.map((g) => (
+              <label key={g.key} className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm text-slate-800 hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={isHolidayGroupSelected(settings, g.key)}
+                  onChange={() => toggle(g.key)}
+                  className="h-4 w-4 cursor-pointer rounded text-blue-600"
+                />
+                <span className="min-w-0 flex-1 truncate">{g.label}</span>
+                {!DEFAULT_HOLIDAY_GROUPS.includes(g.key) && <span className="shrink-0 text-[10px] text-slate-400">נוסף</span>}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Toggle({ checked, onChange, label }) {
   return (
     <button
@@ -63,7 +116,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, familySettings = {}, onFamilySettingChange, onLeaveFamily, onOpenMembers }) {
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, familySettings = {}, onFamilySettingChange, onLeaveFamily, onOpenMembers, holidayCatalog = [] }) {
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });
@@ -152,6 +205,13 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
             <Row label="חגי ישראל בלו&quot;ז" hint="מוצגים בתצוגות יום, שבוע וחודש. לא נשמרים כאירועים">
               <Toggle checked={settings.showHolidays} onChange={(v) => set('showHolidays', v)} label="הצג חגי ישראל" />
             </Row>
+
+            <HolidayPicker
+              settings={settings}
+              catalog={holidayCatalog}
+              disabled={!settings.showHolidays}
+              onChange={(groups) => set('holidayGroups', groups)}
+            />
 
             <Row label="חול המועד" hint="פסח וסוכות">
               <div className={settings.showHolidays ? '' : 'pointer-events-none opacity-40'}>

@@ -411,7 +411,7 @@ export default function App() {
     () => [weekSequenceDays[0].dateStr, weekSequenceDays[6].dateStr, monthGridData.cells[0].dateStr, monthGridData.cells[41].dateStr],
     [weekSequenceDays, monthGridData]
   );
-  const { holidaysByDate } = useJewishHolidays(holidayDates, settings.showHolidays);
+  const { holidaysByDate, catalog: holidayCatalog } = useJewishHolidays(holidayDates, settings.showHolidays, isSettingsOpen);
   const holidaysFor = (dateStr) => visibleHolidaysFor(holidaysByDate, dateStr, settings);
 
   useEffect(() => {
@@ -1847,6 +1847,7 @@ export default function App() {
         onChange={handleSettingsChange}
         members={members}
         familyRef={familyRef}
+        holidayCatalog={holidayCatalog}
         familySettings={familySettings}
         onFamilySettingChange={(patch) =>
           setDoc(doc(familyRef, 'settings', 'general'), patch, { merge: true }).catch(() =>

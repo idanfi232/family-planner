@@ -1,35 +1,68 @@
 // חגי ישראל בלו"ז: נטענים מ-Hebcal (REST פתוח, בלי מפתח) לפי שנה לועזית, נשמרים בזיכרון וב-localStorage,
 // ומתמזגים בתצוגה בלבד. שום דבר לא נכתב ל-Firestore ולא נשלח לטלגרם.
+// כל מה ש-Hebcal מחזיר נשמר, והמשתמש בוחר בהגדרות אילו חגים להציג (לפי "קבוצת חג", למשל פסח עם חול המועד וערב).
 import { useEffect, useMemo, useState } from 'react';
 
-const CACHE_PREFIX = 'il_holidays_v1_';
+const CACHE_PREFIX = 'il_holidays_v2_';
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // i=on: לוח ישראל (יום טוב אחד), lg=he-x-NoNikud: עברית בלי ניקוד, mod=on: ימי זיכרון ועצמאות
 const apiUrl = (year) =>
   `https://www.hebcal.com/hebcal?v=1&cfg=json&year=${year}&i=on&lg=he-x-NoNikud&maj=on&min=on&mod=on&nx=off&ss=off&mf=off&c=off&s=off`;
 
-// סיווג לפי השם האנגלי (title_orig), שהוא יציב: חג/מועד, ערב חג, חול המועד. כל השאר נזרק.
-const EREV_RE = /^Erev (Purim|Pesach|Shavuot|Tish'a B'Av|Rosh Hashana|Yom Kippur|Sukkot)$/;
 const CHOL_RE = /\(CH''M\)$|\(Hoshana Raba\)$/;
-const MAIN_RE =
-  /^(Rosh Hashana( \d+| II)?|Yom Kippur|Sukkot I|Shmini Atzeret|Pesach I|Pesach VII|Shavuot|Purim|Shushan Purim|Tu BiShvat|Lag BaOmer|Tish'a B'Av|Yom HaShoah|Yom HaZikaron|Yom HaAtzma'ut|Chanukah:.*)$/;
 
-// kind: 'chag' (חג/מועד/יום לאומי) | 'erev' (ערב חג) | 'chol' (חול המועד)
+// קבוצת החג לפי השם האנגלי היציב: בלי "Erev", בלי מספר/ספרה רומית, בלי סוגריים ובלי ": נרות"
+const groupKey = (orig) =>
+  orig
+    .replace(/^Erev /, '')
+    .replace(/:.*$/, '')
+    .replace(/\s*\(.*\)$/, '')
+    .replace(/\s+(\d+|[IVX]+)$/, '')
+    .trim();
+
+// אותו דבר בעברית, לתצוגה ברשימה
+const groupLabel = (title) =>
+  title
+    .replace(/^ערב /, '')
+    .replace(/\s*\(.*\)$/, '')
+    .replace(/:.*$/, '')
+    .replace(/\s+(?:[א-ת]׳|תש\S*)$/, '')
+    .trim();
+
+// ברירת המחדל: החגים העיקריים. כל השאר (יום הרצל, סליחות, ט״ו באב...) זמינים ברשימה אבל כבויים עד שבוחרים.
+export const DEFAULT_HOLIDAY_GROUPS = [
+  'Rosh Hashana',
+  'Yom Kippur',
+  'Sukkot',
+  'Shmini Atzeret',
+  'Chanukah',
+  'Tu BiShvat',
+  'Purim',
+  'Shushan Purim',
+  'Pesach',
+  'Yom HaShoah',
+  'Yom HaZikaron',
+  "Yom HaAtzma'ut",
+  'Lag BaOmer',
+  'Shavuot',
+  "Tish'a B'Av",
+];
+
+// kind: 'chag' (יום החג/המועד/היום עצמו) | 'erev' (ערב חג) | 'chol' (חול המועד)
 export function normalizeHolidayItem(item) {
   const orig = item?.title_orig || '';
   const date = item?.date;
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (!orig || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   let title = (item.title || '').trim();
-  let kind = null;
-  if (EREV_RE.test(orig)) kind = 'erev';
+  if (!title) return null;
+  let kind = 'chag';
+  if (/^Erev /.test(orig)) kind = 'erev';
   else if (CHOL_RE.test(orig)) kind = 'chol';
-  else if (MAIN_RE.test(orig)) kind = 'chag';
-  if (!kind) return null;
   // בלי שנה עברית בשם ("ראש השנה תשפ״ז" -> "ראש השנה א׳"), ועם נקודה אמצעית בחנוכה
   if (/^Rosh Hashana \d+$/.test(orig)) title = 'ראש השנה א׳';
   if (orig.startsWith('Chanukah:')) title = title.replace(': ', ' · ');
-  return { date, title, kind };
+  return { date, title, kind, group: groupKey(orig), label: groupLabel(item.title || title) };
 }
 
 export function normalizeHolidays(items) {
@@ -88,13 +121,19 @@ export function loadHolidaysForYear(year) {
   return request;
 }
 
-// dateStrs: תאריכי YYYY-MM-DD שמוצגים עכשיו. מחזיר {holidaysByDate} (כל הסוגים; הסינון לפי הגדרות נעשה בהצגה)
-export function useJewishHolidays(dateStrs, enabled = true) {
+// סדר הרשימה: לפי שנה עברית בערך (מתחילים בספטמבר), לפי התאריך הראשון של כל קבוצה
+const yearOrder = (date) => ((Number(date.slice(5, 7)) + 3) % 12) * 100 + Number(date.slice(8, 10));
+
+// dateStrs: תאריכי YYYY-MM-DD שמוצגים עכשיו (קובעים אילו שנים נטענות).
+// מחזיר את כל החגים לפי תאריך, ואת קטלוג הקבוצות [{key,label}] לבחירה בהגדרות.
+// ה-hook טוען גם כשהתצוגה כבויה אם needCatalog, כדי שהרשימה בהגדרות תתמלא.
+export function useJewishHolidays(dateStrs, enabled = true, needCatalog = false) {
   const [byYear, setByYear] = useState({});
   const yearsKey = [...new Set(dateStrs.map((s) => s.slice(0, 4)))].sort().join(',');
+  const active = enabled || needCatalog;
 
   useEffect(() => {
-    if (!enabled || !yearsKey) return undefined;
+    if (!active || !yearsKey) return undefined;
     let cancelled = false;
     yearsKey.split(',').forEach((y) => {
       loadHolidaysForYear(Number(y)).then((data) => {
@@ -104,21 +143,43 @@ export function useJewishHolidays(dateStrs, enabled = true) {
     return () => {
       cancelled = true;
     };
-  }, [enabled, yearsKey]);
+  }, [active, yearsKey]);
 
   const holidaysByDate = useMemo(() => {
     if (!enabled) return {};
     return Object.assign({}, ...Object.values(byYear));
   }, [enabled, byYear]);
 
-  return { holidaysByDate };
+  const catalog = useMemo(() => {
+    const groups = new Map();
+    Object.values(byYear).forEach((yearMap) => {
+      Object.values(yearMap).forEach((list) =>
+        list.forEach((h) => {
+          const order = yearOrder(h.date);
+          const existing = groups.get(h.group);
+          // התווית נלקחת מיום החג עצמו (לא מ"ערב"), והסדר מהתאריך המוקדם בשנה העברית
+          if (!existing) groups.set(h.group, { key: h.group, label: h.label, order });
+          else if (order < existing.order) existing.order = order;
+        })
+      );
+    });
+    return [...groups.values()].sort((a, b) => a.order - b.order);
+  }, [byYear]);
+
+  return { holidaysByDate, catalog };
 }
 
-// מסנן את חגי היום לפי הגדרות המשתמש
+// האם קבוצה מוצגת: לפי הבחירה של המשתמש (מערך), ואם עוד לא בחר, לפי ברירת המחדל
+export const isHolidayGroupSelected = (settings, key) =>
+  Array.isArray(settings.holidayGroups) ? settings.holidayGroups.includes(key) : DEFAULT_HOLIDAY_GROUPS.includes(key);
+
+// מסנן את חגי היום לפי ההגדרות: הקבוצה שנבחרה, ובנוסף מתגי "ערבי חג" ו"חול המועד"
 export function visibleHolidaysFor(holidaysByDate, dateStr, settings) {
   const list = holidaysByDate[dateStr];
   if (!list) return [];
   return list.filter(
-    (h) => h.kind === 'chag' || (h.kind === 'erev' && settings.showHolidayEves) || (h.kind === 'chol' && settings.showCholHamoed)
+    (h) =>
+      isHolidayGroupSelected(settings, h.group) &&
+      (h.kind === 'chag' || (h.kind === 'erev' && settings.showHolidayEves) || (h.kind === 'chol' && settings.showCholHamoed))
   );
 }
