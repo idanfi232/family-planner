@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, Eye, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, GraduationCap, LogOut, Settings } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
@@ -25,11 +25,11 @@ markTiming('code_ready');
 const loadTaskTracker = () => import('./components/TaskTrackerTab');
 const loadShopping = () => import('./components/ShoppingAndPantryTab');
 const loadAssets = () => import('./components/PersonalAssetsTab');
-const loadQuickSchedule = () => import('./components/QuickScheduleModal');
+const loadTimetable = () => import('./components/TimetableModal');
 const TaskTrackerTab = lazy(loadTaskTracker);
 const ShoppingAndPantryTab = lazy(loadShopping);
 const PersonalAssetsTab = lazy(loadAssets);
-const QuickScheduleModal = lazy(loadQuickSchedule);
+const TimetableModal = lazy(loadTimetable);
 
 // המשתמש האחרון והמשפחה שלו: מאפשר להציג את האפליקציה מיד בפתיחה, בלי לחכות לאימות המלא מול גוגל (שלוקח כשנייה).
 // זו רק הצגה מקומית של נתונים שכבר שמורים במכשיר; ההרשאה האמיתית נבדקת בשרת (כללי Firestore), ואם האימות נכשל חוזרים למסך ההתחברות.
@@ -222,7 +222,7 @@ export default function App() {
       loadTaskTracker();
       loadShopping();
       loadAssets();
-      loadQuickSchedule();
+      loadTimetable();
     }, 1500);
     return () => clearTimeout(timer);
   }, [isLoading]);
@@ -249,7 +249,9 @@ export default function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
-  const [isQuickScheduleOpen, setIsQuickScheduleOpen] = useState(false);
+  const [isTimetableOpen, setIsTimetableOpen] = useState(false);
+  // הגדרות ברמת המשפחה (מסונכרנות בין מכשירים), בניגוד להגדרות האישיות של המכשיר
+  const [familySettings, setFamilySettings] = useState({});
   const [editingTask, setEditingTask] = useState(null);
   const [modalMode, setModalMode] = useState('edit'); // 'edit' | 'duplicate'
 
@@ -526,7 +528,14 @@ export default function App() {
       }
     );
 
+    const unsubFamilySettings = onSnapshot(
+      doc(familyRef, 'settings', 'general'),
+      (snapshot) => setFamilySettings(snapshot.exists() ? snapshot.data() : {}),
+      (error) => console.error('Error fetching family settings:', error)
+    );
+
     return () => {
+      unsubFamilySettings();
       unsubTemplates();
       unsubEvents();
       unsubMembers();
@@ -1340,14 +1349,18 @@ export default function App() {
             <div className="mt-2 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between gap-1.5 min-w-0">
 
+                {familySettings.showTimetableButton !== false ? (
                 <button
                   type="button"
-                  onClick={() => setIsQuickScheduleOpen(true)}
+                  onClick={() => setIsTimetableOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-teal-800 shadow-2xs hover:bg-teal-100 shrink-0"
                 >
-                  <Eye className="h-3.5 w-3.5 text-teal-700" />
-                  <span>מבט מהיר</span>
+                  <GraduationCap className="h-3.5 w-3.5 text-teal-700" />
+                  <span>מערכת שעות</span>
                 </button>
+                ) : (
+                  <span />
+                )}
 
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <div className="flex rounded-xl border border-slate-200 bg-slate-100 p-0.5">
@@ -1690,22 +1703,26 @@ export default function App() {
         onChange={handleSettingsChange}
         members={members}
         familyRef={familyRef}
+        familySettings={familySettings}
+        onFamilySettingChange={(patch) =>
+          setDoc(doc(familyRef, 'settings', 'general'), patch, { merge: true }).catch(() =>
+            showToast('שמירת ההגדרה נכשלה', { tone: 'error' })
+          )
+        }
         onLeaveFamily={handleLeaveFamily}
       />
 
       <Toast toast={toast} onClose={dismissToast} />
 
-      {isQuickScheduleOpen && (
+      {isTimetableOpen && (
         <Suspense fallback={null}>
-          <QuickScheduleModal
-            isOpen={isQuickScheduleOpen}
-            onClose={() => setIsQuickScheduleOpen(false)}
+          <TimetableModal
+            isOpen={isTimetableOpen}
+            onClose={() => setIsTimetableOpen(false)}
             members={members}
-            weekStartDate={currentWeekStart}
-            onChangeWeek={changeWeek}
-            selectedMemberName={selectedMemberFilter}
-            templates={templates}
-            allEvents={events}
+            familyRef={familyRef}
+            initialWeekStart={currentWeekStart}
+            showToast={showToast}
           />
         </Suspense>
       )}

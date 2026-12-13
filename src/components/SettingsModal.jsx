@@ -63,7 +63,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, onLeaveFamily }) {
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, familySettings = {}, onFamilySettingChange, onLeaveFamily }) {
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });
@@ -113,6 +113,14 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
 
             <Row label="הצג סטטוס (פעיל / הבא)" hint="התווית על הכרטיס. הצבע של אירוע פעיל נשאר">
               <Toggle checked={settings.showStatusLabels} onChange={(v) => set('showStatusLabels', v)} label="הצג סטטוס" />
+            </Row>
+
+            <Row label="כפתור מערכת שעות" hint="מוצג בלו&quot;ז. ההגדרה חלה על כל המשפחה">
+              <Toggle
+                checked={familySettings?.showTimetableButton !== false}
+                onChange={(v) => onFamilySettingChange?.({ showTimetableButton: v })}
+                label="הצג כפתור מערכת שעות"
+              />
             </Row>
 
             <Row label="אירועים שבוטלו" hint="מכווץ: רואים רק את שם האירוע ואייקון ביטול, ולחיצה פותחת את הפרטים">

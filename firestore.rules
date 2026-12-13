@@ -54,7 +54,8 @@ service cloud.firestore {
       match /{col}/{docId} {
         allow read, write: if isMember(familyId) &&
           col in ['templates', 'events', 'members', 'todos', 'pantry_items',
-                  'shopping_items', 'product_catalog', 'product_categories', 'personal_assets'];
+                  'shopping_items', 'product_catalog', 'product_categories', 'personal_assets',
+                  'timetables', 'timetable_overrides', 'settings'];
       }
     }
 
