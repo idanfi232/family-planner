@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, RotateCcw } from 'lucide-react';
+import { X, RotateCcw, Users, ChevronLeft } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../utils/settings';
 import FamilyInfo from './FamilyInfo';
 import LegacyImport from './LegacyImport';
@@ -63,7 +63,7 @@ function Toggle({ checked, onChange, label }) {
   );
 }
 
-export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, familySettings = {}, onFamilySettingChange, onLeaveFamily }) {
+export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, familySettings = {}, onFamilySettingChange, onLeaveFamily, onOpenMembers }) {
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });
@@ -80,6 +80,20 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
 
         <div className="overflow-y-auto px-5 py-3">
           {familyRef && <FamilyInfo familyRef={familyRef} onLeave={onLeaveFamily} />}
+          {onOpenMembers && (
+            <button
+              type="button"
+              onClick={onOpenMembers}
+              className="mb-2 flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start hover:bg-slate-50"
+            >
+              <span className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                <Users className="h-4 w-4 text-blue-600" />
+                ניהול משתתפים
+                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600">{members.length}</span>
+              </span>
+              <ChevronLeft className="h-4 w-4 text-slate-400" />
+            </button>
+          )}
           {familyRef && LEGACY_IMPORT_ENABLED && <LegacyImport familyRef={familyRef} />}
           <p className="mb-1 text-[11px] text-slate-500">
             ההגדרות נשמרות במכשיר הזה בלבד. לשונית, תצוגה וסינון פתיחה ייכנסו לתוקף בפתיחה הבאה של האפליקציה.

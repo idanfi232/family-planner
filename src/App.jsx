@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Users, Tag, X, GraduationCap, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Tag, X, GraduationCap, LogOut, Settings } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
@@ -1258,19 +1258,6 @@ export default function App() {
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setIsMembersModalOpen(true)}
-                title="ניהול משתתפים"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
-              >
-                <Users className="h-4 w-4 text-blue-600" />
-                <span>משתתפים</span>
-                <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600">
-                  {members.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setIsSettingsOpen(true)}
                 title="הגדרות"
                 aria-label="הגדרות"
@@ -1453,16 +1440,6 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setIsMembersModalOpen(true)}
-                      className="inline-flex sm:hidden items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      <Users className="h-3.5 w-3.5 text-blue-600" />
-                      <span>משתתפים</span>
-                      <span className="text-[11px] text-slate-500">({members.length})</span>
-                    </button>
-
                     {activeFiltersCount > 0 && (
                       <button
                         type="button"
@@ -1711,6 +1688,7 @@ export default function App() {
           )
         }
         onLeaveFamily={handleLeaveFamily}
+        onOpenMembers={() => { setIsSettingsOpen(false); setIsMembersModalOpen(true); }}
       />
 
       <Toast toast={toast} onClose={dismissToast} />
