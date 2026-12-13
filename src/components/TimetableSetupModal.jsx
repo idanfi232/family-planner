@@ -182,7 +182,8 @@ export default function TimetableSetupModal({
               <div className="mb-1 text-xs font-semibold text-slate-600">שורות שעות</div>
               <div className="space-y-1.5">
                 {slots.map((slot, index) => (
-                  <div key={slot.id} className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                  <div key={slot.id} className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+                    <div className="flex items-center gap-1.5">
                     <div className="flex flex-col">
                       <button
                         type="button"
@@ -235,15 +236,6 @@ export default function TimetableSetupModal({
                         />
                       </label>
                     </div>
-                    <label className="flex shrink-0 cursor-pointer flex-col items-center gap-0.5 px-1 text-[10px] font-semibold leading-tight text-slate-600">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(slot.isBreak)}
-                        onChange={(e) => updateSlot(slot.id, { isBreak: e.target.checked })}
-                        className="h-4 w-4 accent-teal-600"
-                      />
-                      <span className="text-center">הפסקה / שיעור חופשי</span>
-                    </label>
                     <button
                       type="button"
                       onClick={() => removeSlot(slot.id)}
@@ -252,6 +244,16 @@ export default function TimetableSetupModal({
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
+                    </div>
+                    <label className="flex w-fit cursor-pointer items-center gap-1.5 px-1 text-xs font-semibold text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(slot.isBreak)}
+                        onChange={(e) => updateSlot(slot.id, { isBreak: e.target.checked })}
+                        className="h-4 w-4 accent-teal-600"
+                      />
+                      הפסקה / שיעור חופשי
+                    </label>
                   </div>
                 ))}
               </div>
