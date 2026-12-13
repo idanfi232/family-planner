@@ -135,24 +135,26 @@ export default function TimetableSetupModal({
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
           <section className="space-y-1.5">
-            <label className="block text-sm font-extrabold text-slate-800" htmlFor="timetable-owner">
-              תלמיד
-            </label>
+            <div className="text-sm font-extrabold text-slate-800">תלמיד</div>
             {ownerOptions.length === 0 ? (
               <p className="text-xs text-slate-500">לכל בני המשפחה כבר יש מערכת. אפשר להוסיף בן משפחה בהגדרות.</p>
             ) : (
-              <select
-                id="timetable-owner"
-                value={selectedOwner}
-                onChange={(e) => setSelectedOwner(e.target.value)}
-                className={inputClass}
-              >
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="תלמיד">
                 {ownerOptions.map((m) => (
-                  <option key={m.id} value={m.id}>
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={m.id === selectedOwner}
+                    onClick={() => setSelectedOwner(m.id)}
+                    className={`rounded-full px-4 py-1.5 text-sm font-bold ${
+                      m.id === selectedOwner ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
                     {m.name}
-                  </option>
+                  </button>
                 ))}
-              </select>
+              </div>
             )}
           </section>
 

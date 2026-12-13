@@ -279,18 +279,22 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
             <h3 className="shrink-0 text-lg font-bold text-slate-900">מערכת שעות</h3>
             {activeMember &&
               (owners.length > 1 ? (
-                <select
-                  value={activeId}
-                  onChange={(e) => chooseMember(e.target.value)}
-                  aria-label="תלמיד"
-                  className="min-w-0 rounded-lg border border-teal-200 bg-teal-50 px-2 py-1 text-sm font-bold text-teal-800 focus:outline-none"
-                >
+                <div className="flex min-w-0 gap-1 overflow-x-auto" role="radiogroup" aria-label="תלמיד">
                   {owners.map((m) => (
-                    <option key={m.id} value={m.id}>
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={m.id === activeId}
+                      onClick={() => chooseMember(m.id)}
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-sm font-bold ${
+                        m.id === activeId ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
                       {m.name}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
               ) : (
                 <span className="truncate rounded-lg bg-teal-50 px-2 py-1 text-sm font-bold text-teal-800">
                   {activeMember.name}
@@ -381,7 +385,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                     <table className="w-full border-separate border-spacing-0 text-sm">
                       <thead>
                         <tr>
-                          <th className={`${stickyCell} w-10 min-w-10 border-t px-0.5 py-2 text-[10px] font-bold text-slate-500`}>
+                          <th className={`${stickyCell} w-12 min-w-12 border-t px-0.5 py-2 text-[11px] font-bold text-slate-500`}>
                             שעה
                           </th>
                           {days.map((day) => (
@@ -406,7 +410,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                                 </button>
                               </div>
                               {!day.isDayOff && getDayHours(day) && (
-                                <div dir="ltr" className="text-[10px] font-semibold leading-tight text-slate-500">
+                                <div dir="ltr" className="text-[11px] font-semibold leading-tight text-slate-500">
                                   {getDayHours(day)}
                                 </div>
                               )}
@@ -416,7 +420,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                       </thead>
                       <tbody>
                         <tr>
-                          <th className={`${stickyCell} px-0.5 text-[10px] font-bold text-slate-500`}>הערות</th>
+                          <th className={`${stickyCell} px-0.5 text-[11px] font-bold text-slate-500`}>הערות</th>
                           {days.map((day) => (
                             <td key={day.dateStr} className="max-w-0 overflow-hidden border-b border-l border-slate-200 p-0">
                               {day.notes.length > 0 ? (
@@ -441,8 +445,8 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                           return (
                             <tr key={slot.id}>
                               <th
-                                className={`${stickyCell} px-0.5 text-center text-[10px] ${
-                                  slot.isBreak ? 'font-normal text-slate-400' : 'font-bold text-slate-600'
+                                className={`${stickyCell} px-0.5 text-center text-[12px] ${
+                                  slot.isBreak ? 'font-normal text-slate-400' : 'font-bold text-slate-700'
                                 }`}
                               >
                                 <div dir="ltr" className="leading-tight">{slotLabel(slot)}</div>
