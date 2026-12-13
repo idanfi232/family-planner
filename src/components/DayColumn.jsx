@@ -496,24 +496,39 @@ export default function DayColumn({
   };
 
   // כותרת היום (שם, תאריך וכפתור הוספה). בתצוגת שבוע חוזרת גם בתחתית העמודה
-  const renderDayHeader = (position) => (
-        <div className={`flex items-center justify-between ${position === 'bottom' ? 'border-t' : 'border-b'} px-3.5 py-2.5 ${isToday ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50/80 border-slate-100'}`}>
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-            <h3 className="text-base font-extrabold text-slate-800">יום {dayName}</h3>
-            <span className="text-sm font-semibold text-slate-500">{formatDateShort(dateStr)}</span>
-            {isToday && (
-              <span className="self-center rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold text-white">היום</span>
-            )}
-          </div>
-          <button
-            onClick={onAddTask}
-            title="הוסף אירוע ליום זה"
-            className="flex h-7 w-7 items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-600 shadow-2xs transition-colors hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+  const renderDayHeader = (position) => {
+    const isBottom = position === 'bottom';
+    // הכותרת התחתונה צבועה בצבע מלא כדי שלא תיראה כמו כרטיס אירוע
+    const wrapClass = isBottom
+      ? `border-t ${isToday ? 'bg-blue-600 border-blue-700' : 'bg-slate-600 border-slate-700'}`
+      : `border-b ${isToday ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50/80 border-slate-100'}`;
+    return (
+      <div className={`flex items-center justify-between px-3.5 py-2.5 ${wrapClass}`}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+          <h3 className={`text-base font-extrabold ${isBottom ? 'text-white' : 'text-slate-800'}`}>יום {dayName}</h3>
+          <span className={`text-sm font-semibold ${isBottom ? 'text-white/80' : 'text-slate-500'}`}>{formatDateShort(dateStr)}</span>
+          {isToday && (
+            <span
+              className={`self-center rounded-full px-1.5 py-0.5 text-[10px] font-bold ${isBottom ? 'bg-white text-blue-700' : 'bg-blue-600 text-white'}`}
+            >
+              היום
+            </span>
+          )}
         </div>
-  );
+        <button
+          onClick={onAddTask}
+          title="הוסף אירוע ליום זה"
+          className={`flex h-7 w-7 items-center justify-center rounded-lg border shadow-2xs transition-colors ${
+            isBottom
+              ? 'border-white/30 bg-white/15 text-white hover:bg-white/25'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600'
+          }`}
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
