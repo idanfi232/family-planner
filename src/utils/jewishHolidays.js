@@ -3,7 +3,7 @@
 // כל מה ש-Hebcal מחזיר נשמר, והמשתמש בוחר בהגדרות אילו חגים להציג (לפי "קבוצת חג", למשל פסח עם חול המועד וערב).
 import { useEffect, useMemo, useState } from 'react';
 
-const CACHE_PREFIX = 'il_holidays_v4_';
+const CACHE_PREFIX = 'il_holidays_v5_';
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // i=on: לוח ישראל (יום טוב אחד), lg=he-x-NoNikud: עברית בלי ניקוד, mod=on: ימי זיכרון ועצמאות
@@ -63,6 +63,11 @@ export function normalizeHolidayItem(item) {
   if (/^Pesach VI \(CH''M\)$/.test(orig)) {
     kind = 'erev';
     title = 'ערב שביעי של פסח';
+  }
+  // הושענא רבה הוא ערב שמיני עצרת
+  if (/^Sukkot VII \(Hoshana Raba\)$/.test(orig)) {
+    kind = 'erev';
+    title = 'הושענא רבה (ערב שמיני עצרת)';
   }
   // בלי שנה עברית בשם ("ראש השנה תשפ״ז" -> "ראש השנה א׳"), ועם נקודה אמצעית בחנוכה
   if (/^Rosh Hashana \d+$/.test(orig)) title = 'ראש השנה א׳';
