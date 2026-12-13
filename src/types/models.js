@@ -13,6 +13,14 @@ export const EVENT_CATEGORIES = [
 ];
 
 // נרמול קטגוריות ישנות כך שיוצגו בצורה תקינה (למשל חתונה/יומולדת תחת אירוע)
+// סיבות ביטול של מופע שגרה
+export const CANCEL_REASONS = [
+  { id: 'no_show', name: 'אי הגעה' },
+  { id: 'external', name: 'גורם חיצוני' },
+  { id: 'other', name: 'אחר' },
+];
+export const DEFAULT_CANCEL_REASON = 'external';
+
 export const normalizeCategory = (categoryId) => {
   if (!categoryId) return 'event';
   if (categoryId === 'wedding' || categoryId === 'birthday') return 'event';

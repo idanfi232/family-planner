@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Clock, Users, CheckCircle2, Circle, StickyNote, ChevronDown, ChevronUp, AlertTriangle, Copy, Ban, RotateCcw, EyeOff, Repeat } from 'lucide-react';
-import { EVENT_CATEGORIES } from '../types/models';
+import { EVENT_CATEGORIES, CANCEL_REASONS } from '../types/models';
 import { findConflicts } from '../utils/conflicts';
 import { FAMILY_ASSIGNEE, getItemAssignees } from '../utils/assignees';
 import { getPersonColor } from '../utils/personColors';
@@ -228,7 +228,7 @@ export default function DayColumn({
       >
         <h4 className="text-sm font-bold leading-snug break-words text-rose-900 line-through">{task.title}</h4>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-          <Ban className="h-2.5 w-2.5" /> בוטל
+          <Ban className="h-2.5 w-2.5" /> בוטל{CANCEL_REASONS.find((r) => r.id === task.cancel_reason) ? ` · ${CANCEL_REASONS.find((r) => r.id === task.cancel_reason).name}` : ''}
         </span>
       </div>
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, AlertTriangle } from 'lucide-react';
-import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson } from '../types/models';
+import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson, CANCEL_REASONS, DEFAULT_CANCEL_REASON } from '../types/models';
 
 import { FAMILY_ASSIGNEE, getItemAssignees, splitNames } from '../utils/assignees';
 import { findConflictsForCandidate } from '../utils/conflicts';
@@ -61,6 +61,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   }, [members]);
 
   const [updateAllFuture, setUpdateAllFuture] = useState(false);
+  const [cancelReason, setCancelReason] = useState(DEFAULT_CANCEL_REASON);
   const [dateAction, setDateAction] = useState('move');
   // טקסט "מישהו אחר" לכל שלב (לפי מזהה שלב); קיים רק כשהשדה פתוח
   const [stageOther, setStageOther] = useState({});
@@ -830,16 +831,32 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
           <div className="flex items-center justify-between">
             {task.id && onDelete && !isDuplicateMode ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onDelete(task, editScope);
-                  onClose();
-                }}
-                className="rounded-xl px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
-              >
-                מחק אירוע
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDelete(task, editScope, cancelReason);
+                    onClose();
+                  }}
+                  className="rounded-xl px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                >
+                  מחק אירוע
+                </button>
+                {/* מחיקת מופע בודד של שגרה = ביטול, ואז בוחרים סיבה */}
+                {task.template_id && editScope === 'instance' && (
+                  <select
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    aria-label="סיבת ביטול"
+                    title="סיבת ביטול"
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
+                  >
+                    {CANCEL_REASONS.map((r) => (
+                      <option key={r.id} value={r.id}>{r.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
             ) : (
               <div />
             )}

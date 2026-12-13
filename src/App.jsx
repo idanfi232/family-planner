@@ -5,7 +5,7 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
 import { getUserProfile, leaveFamily } from './utils/families';
 import FamilySetup from './components/FamilySetup';
-import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask } from './types/models';
+import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask, CANCEL_REASONS, DEFAULT_CANCEL_REASON } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
 import { matchesMember, getItemAssignees } from './utils/assignees';
@@ -247,6 +247,7 @@ export default function App() {
   const [selectedMemberFilter, setSelectedMemberFilter] = useState(settings.defaultMember);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
+  const [cancelReasonFilter, setCancelReasonFilter] = useState('all');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
@@ -307,11 +308,18 @@ export default function App() {
   // חיפוש חופשי: רק באירועים חד-פעמיים (לא שגרה), בכל התאריכים כולל העבר, מהחדש לישן
   const searchResults = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    if (!q) return [];
+    const byReason = cancelReasonFilter !== 'all';
+    if (!q && !byReason) return [];
     return events
       .filter((e) => {
-        if (!e.date || e.status === 'cancelled') return false;
-        if (e.type === 'routine' && e.template_id && !e.is_modified) return false;
+        if (!e.date) return false;
+        if (byReason) {
+          // סינון לפי סיבת ביטול: רק אירועים שבוטלו עם הסיבה הזו
+          if (e.status !== 'cancelled' || e.cancel_reason !== cancelReasonFilter) return false;
+        } else {
+          if (e.status === 'cancelled') return false;
+          if (e.type === 'routine' && e.template_id && !e.is_modified) return false;
+        }
         if (!passesFilters(e)) return false;
         const categoryName = EVENT_CATEGORIES.find((c) => c.id === normalizeCategory(e.category))?.name || '';
         const haystack = [
@@ -326,10 +334,10 @@ export default function App() {
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
-        return haystack.includes(q);
+        return !q || haystack.includes(q);
       })
       .sort((x, y) => y.date.localeCompare(x.date) || (y.time || '').localeCompare(x.time || ''));
-  }, [events, searchText, passesFilters]);
+  }, [events, searchText, cancelReasonFilter, passesFilters]);
 
   // תצוגת חודש: בלי אירועים מבוטלים
   const filterEvent = useCallback((e) => e.status !== 'cancelled' && passesFilters(e), [passesFilters]);
@@ -984,7 +992,7 @@ export default function App() {
     }
   };
 
-  const handleDeleteTask = async (taskToDelete, editScope) => {
+  const handleDeleteTask = async (taskToDelete, editScope, cancelReason = DEFAULT_CANCEL_REASON) => {
     try {
       if (taskToDelete.template_id && editScope === 'template') {
         const template = templates.find((t) => t.id === taskToDelete.template_id) || null;
@@ -1003,7 +1011,7 @@ export default function App() {
         const original = events.find((e) => e.id === taskToDelete.id) || taskToDelete;
         if (taskToDelete.template_id) {
           // מחיקת מופע בודד של שגרה: מסמנים כמבוטל (ולא מוחקים) כדי ש"טען שגרה" לא ייצור אותו מחדש
-          await setDoc(doc(familyRef, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled', show_cancelled: true });
+          await setDoc(doc(familyRef, 'events', taskToDelete.id), { ...taskToDelete, status: 'cancelled', show_cancelled: true, cancel_reason: cancelReason });
         } else {
           await deleteDoc(doc(familyRef, 'events', taskToDelete.id));
         }
@@ -1021,7 +1029,7 @@ export default function App() {
   // החזרת אירוע שבוטל
   const handleRestoreCancelled = async (task) => {
     try {
-      await setDoc(doc(familyRef, 'events', task.id), { ...task, status: 'active', show_cancelled: false });
+      await setDoc(doc(familyRef, 'events', task.id), { ...task, status: 'active', show_cancelled: false, cancel_reason: null });
       showToast('האירוע שוחזר', { tone: 'success' });
     } catch (err) {
       console.error('Error restoring cancelled event:', err);
@@ -1102,7 +1110,7 @@ export default function App() {
       </div>
     ) : null;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
-  const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0) + (searchText.trim() ? 1 : 0);
+  const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0) + (searchText.trim() ? 1 : 0) + (cancelReasonFilter !== 'all' ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
 
   const renderTodayButton = (disabled) => (
@@ -1455,6 +1463,20 @@ export default function App() {
                       </select>
                     </div>
 
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-medium text-slate-500">סיבת ביטול:</span>
+                      <select
+                        value={cancelReasonFilter}
+                        onChange={(e) => setCancelReasonFilter(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+                      >
+                        <option value="all">הכל</option>
+                        {CANCEL_REASONS.map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </select>
+                    </div>
+
                     <div className="flex items-center gap-1 overflow-x-auto max-w-full">
                       <span className="text-xs font-medium text-slate-500">משתתף:</span>
                       <button
@@ -1486,6 +1508,7 @@ export default function App() {
                           setSelectedMemberFilter('all');
                           setSelectedCategoryFilter('all');
                           setSearchText('');
+                          setCancelReasonFilter('all');
                         }}
                         className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-0.5"
                       >
@@ -1504,40 +1527,66 @@ export default function App() {
         {activeTab === 'schedule' ? (
           isLoading ? (
             <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
-          ) : searchText.trim() ? (
+          ) : searchText.trim() || cancelReasonFilter !== 'all' ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 px-1 text-xs text-slate-500">
                 <span>
                   {searchResults.length === 0
-                    ? 'לא נמצאו אירועים חד-פעמיים'
-                    : `נמצאו ${searchResults.length} אירועים חד-פעמיים (כולל עבר)${searchResults.length > 200 ? ', מוצגים 200 האחרונים' : ''}`}
+                    ? 'לא נמצאו אירועים'
+                    : `נמצאו ${searchResults.length} אירועים${cancelReasonFilter !== 'all' ? ' שבוטלו' : ' חד-פעמיים'} (כולל עבר)${searchResults.length > 200 ? ', מוצגים 200 האחרונים' : ''}`}
                 </span>
-                <button type="button" onClick={() => setSearchText('')} className="font-semibold text-blue-600 hover:underline">
+                <button type="button" onClick={() => { setSearchText(''); setCancelReasonFilter('all'); }} className="font-semibold text-blue-600 hover:underline">
                   חזרה ללו"ז
                 </button>
               </div>
               {searchResults.slice(0, 200).map((ev) => {
                 const people = getItemAssignees(ev);
+                const isCancelled = ev.status === 'cancelled';
+                const reasonName = CANCEL_REASONS.find((r) => r.id === ev.cancel_reason)?.name;
                 return (
-                  <button
+                  <div
                     key={ev.id}
-                    type="button"
-                    onClick={() => handleOpenEditModal(ev)}
-                    className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start shadow-2xs hover:bg-slate-50"
+                    role={isCancelled ? undefined : 'button'}
+                    tabIndex={isCancelled ? undefined : 0}
+                    onClick={isCancelled ? undefined : () => handleOpenEditModal(ev)}
+                    onKeyDown={isCancelled ? undefined : (e) => { if (e.key === 'Enter') handleOpenEditModal(ev); }}
+                    className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start shadow-2xs ${
+                      isCancelled ? 'border-rose-200 bg-rose-50/70' : 'cursor-pointer border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
                   >
                     <div className="w-[4.25rem] shrink-0 text-xs font-bold text-slate-700">
                       <div>{ev.date.split('-').reverse().join('/')}</div>
                       {ev.time && <div className="font-medium text-slate-500">{ev.time}</div>}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className={`truncate text-sm font-bold ${ev.is_completed ? 'line-through text-slate-500' : 'text-violet-700'}`}>{ev.title}</div>
+                      <div
+                        className={`truncate text-sm font-bold ${
+                          isCancelled ? 'line-through text-rose-900' : ev.is_completed ? 'line-through text-slate-500' : 'text-violet-700'
+                        }`}
+                      >
+                        {ev.title}
+                      </div>
                       {(people.length > 0 || ev.location) && (
                         <div className="truncate text-[11px] text-slate-500">
                           {[people.join(', '), ev.location].filter(Boolean).join(' · ')}
                         </div>
                       )}
                     </div>
-                  </button>
+                    {isCancelled && (
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {reasonName && (
+                          <span className="rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">{reasonName}</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreCancelled(ev)}
+                          className="rounded-lg border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                        >
+                          שחזר
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>
