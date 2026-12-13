@@ -418,7 +418,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                         <tr>
                           <th className={`${stickyCell} px-0.5 text-[10px] font-bold text-slate-500`}>הערות</th>
                           {days.map((day) => (
-                            <td key={day.dateStr} className="border-b border-l border-slate-200 p-0">
+                            <td key={day.dateStr} className="max-w-0 overflow-hidden border-b border-l border-slate-200 p-0">
                               {day.notes.length > 0 ? (
                                 <button
                                   type="button"
