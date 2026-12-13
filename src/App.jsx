@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, Tag, X, Search, GraduationCap, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
@@ -247,6 +247,7 @@ export default function App() {
   const [selectedMemberFilter, setSelectedMemberFilter] = useState(settings.defaultMember);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
+  const [searchCancelled, setSearchCancelled] = useState(false);
   const [cancelReasonFilter, setCancelReasonFilter] = useState('all');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -308,14 +309,15 @@ export default function App() {
   // חיפוש חופשי: רק באירועים חד-פעמיים (לא שגרה), בכל התאריכים כולל העבר, מהחדש לישן
   const searchResults = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    const byReason = cancelReasonFilter !== 'all';
+    const byReason = searchCancelled;
     if (!q && !byReason) return [];
     return events
       .filter((e) => {
         if (!e.date) return false;
         if (byReason) {
           // סינון לפי סיבת ביטול: רק אירועים שבוטלו עם הסיבה הזו
-          if (e.status !== 'cancelled' || e.cancel_reason !== cancelReasonFilter) return false;
+          if (e.status !== 'cancelled' || !e.cancel_reason) return false;
+          if (cancelReasonFilter !== 'all' && e.cancel_reason !== cancelReasonFilter) return false;
         } else {
           if (e.status === 'cancelled') return false;
           if (e.type === 'routine' && e.template_id && !e.is_modified) return false;
@@ -337,7 +339,7 @@ export default function App() {
         return !q || haystack.includes(q);
       })
       .sort((x, y) => y.date.localeCompare(x.date) || (y.time || '').localeCompare(x.time || ''));
-  }, [events, searchText, cancelReasonFilter, passesFilters]);
+  }, [events, searchText, searchCancelled, cancelReasonFilter, passesFilters]);
 
   // תצוגת חודש: בלי אירועים מבוטלים
   const filterEvent = useCallback((e) => e.status !== 'cancelled' && passesFilters(e), [passesFilters]);
@@ -1110,7 +1112,7 @@ export default function App() {
       </div>
     ) : null;
   const formatShort = (str) => (str ? str.split('-').slice(1).reverse().join('/') : '');
-  const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0) + (searchText.trim() ? 1 : 0) + (cancelReasonFilter !== 'all' ? 1 : 0);
+  const activeFiltersCount = (selectedMemberFilter !== 'all' ? 1 : 0) + (selectedCategoryFilter !== 'all' ? 1 : 0) + (searchText.trim() ? 1 : 0) + (searchCancelled ? 1 : 0);
   const isCurrentWeek = currentWeekStart === currentSystemWeekStart;
 
   const renderTodayButton = (disabled) => (
@@ -1441,15 +1443,15 @@ export default function App() {
                       type="search"
                       value={searchText}
                       onChange={(e) => setSearchText(e.target.value)}
-                      placeholder="חיפוש חופשי באירועים (שם, הערות, מיקום, משתתף...)"
-                      aria-label="חיפוש חופשי באירועים"
+                      placeholder="חיפוש אירוע חד פעמי"
+                      aria-label="חיפוש אירוע חד פעמי"
                       className="w-full rounded-lg border border-slate-300 bg-white py-1.5 ps-8 pe-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-medium text-slate-500 flex items-center gap-1">
-                        <Tag className="h-3.5 w-3.5" /> קטגוריה:
+                        קטגוריה:
                       </span>
                       <select
                         value={selectedCategoryFilter}
@@ -1464,17 +1466,31 @@ export default function App() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-slate-500">סיבת ביטול:</span>
-                      <select
-                        value={cancelReasonFilter}
-                        onChange={(e) => setCancelReasonFilter(e.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                      >
-                        <option value="all">הכל</option>
-                        {CANCEL_REASONS.map((r) => (
-                          <option key={r.id} value={r.id}>{r.name}</option>
-                        ))}
-                      </select>
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={searchCancelled}
+                          onChange={(e) => {
+                            setSearchCancelled(e.target.checked);
+                            if (!e.target.checked) setCancelReasonFilter('all');
+                          }}
+                          className="h-3.5 w-3.5 cursor-pointer rounded text-blue-600"
+                        />
+                        חפש אירועים שבוטלו
+                      </label>
+                      {searchCancelled && (
+                        <select
+                          value={cancelReasonFilter}
+                          onChange={(e) => setCancelReasonFilter(e.target.value)}
+                          aria-label="סיבת ביטול"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+                        >
+                          <option value="all">כל הסיבות</option>
+                          {CANCEL_REASONS.map((r) => (
+                            <option key={r.id} value={r.id}>{r.name}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1 overflow-x-auto max-w-full">
@@ -1509,6 +1525,7 @@ export default function App() {
                           setSelectedCategoryFilter('all');
                           setSearchText('');
                           setCancelReasonFilter('all');
+                          setSearchCancelled(false);
                         }}
                         className="text-xs font-semibold text-red-600 hover:underline flex items-center gap-0.5"
                       >
@@ -1527,15 +1544,15 @@ export default function App() {
         {activeTab === 'schedule' ? (
           isLoading ? (
             <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
-          ) : searchText.trim() || cancelReasonFilter !== 'all' ? (
+          ) : searchText.trim() || searchCancelled ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2 px-1 text-xs text-slate-500">
                 <span>
                   {searchResults.length === 0
                     ? 'לא נמצאו אירועים'
-                    : `נמצאו ${searchResults.length} אירועים${cancelReasonFilter !== 'all' ? ' שבוטלו' : ' חד-פעמיים'} (כולל עבר)${searchResults.length > 200 ? ', מוצגים 200 האחרונים' : ''}`}
+                    : `נמצאו ${searchResults.length} אירועים${searchCancelled ? ' שבוטלו' : ' חד-פעמיים'} (כולל עבר)${searchResults.length > 200 ? ', מוצגים 200 האחרונים' : ''}`}
                 </span>
-                <button type="button" onClick={() => { setSearchText(''); setCancelReasonFilter('all'); }} className="font-semibold text-blue-600 hover:underline">
+                <button type="button" onClick={() => { setSearchText(''); setCancelReasonFilter('all'); setSearchCancelled(false); }} className="font-semibold text-blue-600 hover:underline">
                   חזרה ללו"ז
                 </button>
               </div>
