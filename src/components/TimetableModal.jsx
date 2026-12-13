@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, ChevronRight, ChevronLeft, StickyNote, Settings2, CalendarOff, Ban } from 'lucide-react';
+import { X, ChevronRight, ChevronLeft, StickyNote, Plus, Pencil, CalendarOff, Ban } from 'lucide-react';
 import { collection, deleteDoc, doc, documentId, getDocs, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { getSundayOfWeek, getTodayStr, timeToMinutes } from '../utils/dates';
@@ -362,25 +362,6 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-end gap-1.5 px-4 py-2">
-                    <button
-                      type="button"
-                      onClick={() => setSetup({ ownerId: null, day: null })}
-                      disabled={candidates.length === 0}
-                      title={candidates.length === 0 ? 'לכל בני המשפחה כבר יש מערכת' : undefined}
-                      className="rounded-xl px-2.5 py-2 text-xs font-bold text-teal-700 hover:bg-teal-50 disabled:opacity-40"
-                    >
-                      מערכת נוספת
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSetup({ ownerId: activeId, day: null })}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-teal-700"
-                    >
-                      <Settings2 className="h-4 w-4" /> ערוך מערכת
-                    </button>
-                  </div>
-
                   <div className="overflow-x-auto px-4 pb-4" dir="rtl">
                     <table className="w-full border-separate border-spacing-0 text-sm">
                       <thead>
@@ -514,6 +495,30 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                 </>
               )}
             </div>
+
+            {ttAll.ready && timetable && (
+              <div className="flex shrink-0 items-center justify-center gap-3 border-t bg-white px-4 py-2">
+                <button
+                  type="button"
+                  onClick={() => setSetup({ ownerId: null, day: null })}
+                  disabled={candidates.length === 0}
+                  aria-label="מערכת נוספת"
+                  title={candidates.length === 0 ? 'לכל בני המשפחה כבר יש מערכת' : 'מערכת נוספת'}
+                  className="rounded-full border border-teal-200 bg-teal-50 p-2.5 text-teal-700 hover:bg-teal-100 disabled:opacity-40"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSetup({ ownerId: activeId, day: null })}
+                  aria-label="ערוך מערכת"
+                  title="ערוך מערכת"
+                  className="rounded-full bg-teal-600 p-2.5 text-white shadow-xs hover:bg-teal-700"
+                >
+                  <Pencil className="h-5 w-5" />
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
