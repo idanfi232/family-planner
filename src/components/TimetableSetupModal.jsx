@@ -9,9 +9,23 @@ const inputClass =
   'w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-800 focus:border-teal-500 focus:outline-none';
 
 // הגדרת מערכת השעות הקבועה של בן משפחה: ימי לימוד, שעות, ושיעורים לכל יום
-export default function TimetableSetupModal({ familyRef, member, timetable, initialDay = null, onClose, showToast }) {
+export default function TimetableSetupModal({
+  familyRef,
+  members,
+  candidates,
+  ownerId,
+  timetable,
+  initialDay = null,
+  onMoveOwner,
+  onSaved,
+  onClose,
+  showToast,
+}) {
+  // הבעלים: במערכת חדשה בוחרים מי שעדיין אין לו מערכת, ובעריכה אפשר גם להעביר את המערכת לבעלים אחר
+  const ownerOptions = ownerId ? [members.find((m) => m.id === ownerId), ...candidates].filter(Boolean) : candidates;
+  const [selectedOwner, setSelectedOwner] = useState(() => ownerId || candidates[0]?.id || '');
   const [draft] = useState(() => {
-    const base = timetable || createEmptyTimetable(member.id);
+    const base = timetable || createEmptyTimetable('');
     return {
       activeDays: [...(base.activeDays || [])],
       timeSlots: (base.timeSlots || []).map((s) => ({ ...s })),
@@ -56,6 +70,10 @@ export default function TimetableSetupModal({ familyRef, member, timetable, init
     });
 
   const handleSave = async () => {
+    if (!selectedOwner) {
+      setError('בחר בעלים למערכת');
+      return;
+    }
     if (sortedActiveDays.length === 0) {
       setError('בחר לפחות יום לימוד אחד');
       return;
@@ -74,19 +92,22 @@ export default function TimetableSetupModal({ familyRef, member, timetable, init
         const notes = (lesson.notes || '').trim();
         if (subject || teacher || notes) cleanLessons[key] = { subject, teacher, notes };
       });
-      await setDoc(doc(familyRef, 'timetables', member.id), {
-        memberId: member.id,
+      if (ownerId && selectedOwner !== ownerId) await onMoveOwner(ownerId, selectedOwner);
+      await setDoc(doc(familyRef, 'timetables', selectedOwner), {
+        memberId: selectedOwner,
         activeDays: sortedActiveDays,
         timeSlots: slots.map((s) => ({
           id: s.id,
           startTime: s.startTime,
           endTime: s.endTime || '',
           label: (s.label || '').trim(),
+          isBreak: Boolean(s.isBreak),
         })),
         lessons: cleanLessons,
         updatedAt: new Date().toISOString(),
       });
       showToast?.('מערכת השעות נשמרה');
+      onSaved?.(selectedOwner);
       onClose();
     } catch (err) {
       console.error('Error saving timetable:', err);
@@ -101,7 +122,6 @@ export default function TimetableSetupModal({ familyRef, member, timetable, init
         <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
           <div>
             <h3 className="text-base font-bold text-slate-900">מערכת שעות קבועה</h3>
-            <p className="text-xs text-slate-500">{member.name}</p>
           </div>
           <button
             type="button"
@@ -114,6 +134,28 @@ export default function TimetableSetupModal({ familyRef, member, timetable, init
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
+          <section className="space-y-1.5">
+            <label className="block text-sm font-extrabold text-slate-800" htmlFor="timetable-owner">
+              בעלים
+            </label>
+            {ownerOptions.length === 0 ? (
+              <p className="text-xs text-slate-500">לכל בני המשפחה כבר יש מערכת. אפשר להוסיף בן משפחה בהגדרות.</p>
+            ) : (
+              <select
+                id="timetable-owner"
+                value={selectedOwner}
+                onChange={(e) => setSelectedOwner(e.target.value)}
+                className={inputClass}
+              >
+                {ownerOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </section>
+
           <section className="space-y-3">
             <h4 className="text-sm font-extrabold text-slate-800">ימים ושעות</h4>
 
@@ -193,6 +235,15 @@ export default function TimetableSetupModal({ familyRef, member, timetable, init
                         />
                       </label>
                     </div>
+                    <label className="flex shrink-0 cursor-pointer flex-col items-center gap-0.5 px-1 text-[10px] font-semibold leading-tight text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(slot.isBreak)}
+                        onChange={(e) => updateSlot(slot.id, { isBreak: e.target.checked })}
+                        className="h-4 w-4 accent-teal-600"
+                      />
+                      <span className="text-center">הפסקה / שיעור חופשי</span>
+                    </label>
                     <button
                       type="button"
                       onClick={() => removeSlot(slot.id)}

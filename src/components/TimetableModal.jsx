@@ -17,7 +17,17 @@ import TimetableSetupModal from './TimetableSetupModal';
 const LAST_MEMBER_KEY = 'family-planner-timetable-member';
 const NO_OVERRIDES = {};
 const NOTES_ROW_HEIGHT = 'h-[56px]';
-const CELL_HEIGHT = 'h-[52px]';
+const CELL_HEIGHT = 'h-[40px]';
+const BREAK_HEIGHT = 'h-[24px]';
+
+// שעות היום: מתחילת השיעור הראשון ועד סוף האחרון (בלי הפסקות, בלי שיעורים שבוטלו)
+const getDayHours = (day) => {
+  const lessons = day.cells.filter((c) => !c.slot.isBreak && c.status !== 'cancelled' && (c.subject || '').trim());
+  if (lessons.length === 0) return '';
+  const first = lessons[0].slot;
+  const last = lessons[lessons.length - 1].slot;
+  return `${first.startTime}-${last.endTime || last.startTime}`;
+};
 
 const getNowMinutes = () => {
   const now = new Date();
@@ -73,8 +83,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
   });
   const [ttAll, setTtAll] = useState({ ready: false, map: {} }); // כל המערכות במשפחה לפי בן משפחה
   const [ovState, setOvState] = useState({ key: '', map: {} });
-  const [setup, setSetup] = useState(null); // { memberId, day }
-  const [picker, setPicker] = useState(null); // 'create' | 'move': בחירת בעלים למערכת
+  const [setup, setSetup] = useState(null); // { ownerId (null = מערכת חדשה), day }
   const [lessonSheet, setLessonSheet] = useState(null); // { dayIndex, dateStr, slotId, editing }
   const [dayDialog, setDayDialog] = useState(null); // { dayIndex, dateStr }
   const [notesDialog, setNotesDialog] = useState(null); // { dayIndex, dateStr }
@@ -178,47 +187,29 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
     }
   };
 
-  // העברת המערכת (והשינויים לתאריכים) לבעלים אחר
-  const moveTimetable = async (toId) => {
-    const fromId = activeId;
-    try {
-      const overridesSnap = await getDocs(
-        query(
-          collection(familyRef, 'timetable_overrides'),
-          where(documentId(), '>=', `${fromId}_`),
-          where(documentId(), '<=', `${fromId}_\uf8ff`)
-        )
-      );
-      const batch = writeBatch(db);
-      batch.set(doc(familyRef, 'timetables', toId), {
-        ...ttAll.map[fromId],
-        memberId: toId,
-        updatedAt: new Date().toISOString(),
-      });
-      batch.delete(doc(familyRef, 'timetables', fromId));
-      overridesSnap.docs.forEach((d) => {
-        const data = d.data();
-        if (data.memberId !== fromId) return;
-        batch.set(doc(familyRef, 'timetable_overrides', overrideDocId(toId, data.dateStr)), { ...data, memberId: toId });
-        batch.delete(d.ref);
-      });
-      await batch.commit();
-      chooseMember(toId);
-      showToast?.('הבעלים של המערכת שונה');
-    } catch (err) {
-      console.error('Error moving timetable:', err);
-      showToast?.('שינוי הבעלים נכשל', { tone: 'error' });
-    }
-  };
-
-  const handlePickOwner = (id) => {
-    const mode = picker;
-    setPicker(null);
-    if (mode === 'move') moveTimetable(id);
-    else {
-      chooseMember(id);
-      setSetup({ memberId: id, day: null });
-    }
+  // העברת המערכת (והשינויים לתאריכים) לבעלים אחר; נקרא מחלון העריכה, ושגיאה מטופלת שם
+  const moveTimetable = async (fromId, toId) => {
+    const overridesSnap = await getDocs(
+      query(
+        collection(familyRef, 'timetable_overrides'),
+        where(documentId(), '>=', `${fromId}_`),
+        where(documentId(), '<=', `${fromId}_\uf8ff`)
+      )
+    );
+    const batch = writeBatch(db);
+    batch.set(doc(familyRef, 'timetables', toId), {
+      ...ttAll.map[fromId],
+      memberId: toId,
+      updatedAt: new Date().toISOString(),
+    });
+    batch.delete(doc(familyRef, 'timetables', fromId));
+    overridesSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (data.memberId !== fromId) return;
+      batch.set(doc(familyRef, 'timetable_overrides', overrideDocId(toId, data.dateStr)), { ...data, memberId: toId });
+      batch.delete(d.ref);
+    });
+    await batch.commit();
   };
 
   const sheetDay = lessonSheet ? days.find((d) => d.dateStr === lessonSheet.dateStr) : null;
@@ -359,7 +350,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                   <p className="text-sm font-bold text-slate-700">אין עדיין מערכת שעות</p>
                   <button
                     type="button"
-                    onClick={() => setPicker('create')}
+                    onClick={() => setSetup({ ownerId: null, day: null })}
                     className="rounded-xl bg-teal-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-teal-700"
                   >
                     הוסף מערכת
@@ -370,27 +361,19 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                   <div className="flex items-center justify-end gap-1.5 px-4 py-2">
                     <button
                       type="button"
-                      onClick={() => setPicker('move')}
+                      onClick={() => setSetup({ ownerId: null, day: null })}
                       disabled={candidates.length === 0}
                       title={candidates.length === 0 ? 'לכל בני המשפחה כבר יש מערכת' : undefined}
-                      className="rounded-xl px-2.5 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-                    >
-                      שנה בעלים
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPicker('create')}
-                      disabled={candidates.length === 0}
                       className="rounded-xl px-2.5 py-2 text-xs font-bold text-teal-700 hover:bg-teal-50 disabled:opacity-40"
                     >
                       מערכת נוספת
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSetup({ memberId: activeId, day: null })}
+                      onClick={() => setSetup({ ownerId: activeId, day: null })}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-teal-700"
                     >
-                      <Settings2 className="h-4 w-4" /> הוסף / ערוך מערכת
+                      <Settings2 className="h-4 w-4" /> ערוך מערכת
                     </button>
                   </div>
 
@@ -422,6 +405,11 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                                   <CalendarOff className="h-3.5 w-3.5" />
                                 </button>
                               </div>
+                              {!day.isDayOff && getDayHours(day) && (
+                                <div dir="ltr" className="text-[10px] font-semibold leading-tight text-slate-500">
+                                  {getDayHours(day)}
+                                </div>
+                              )}
                             </th>
                           ))}
                         </tr>
@@ -452,7 +440,11 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                           const live = isSlotNow(slot, slots[slotIndex + 1], nowMin);
                           return (
                             <tr key={slot.id}>
-                              <th className={`${stickyCell} px-0.5 text-center text-[10px] font-bold text-slate-600`}>
+                              <th
+                                className={`${stickyCell} px-0.5 text-center text-[10px] ${
+                                  slot.isBreak ? 'font-normal text-slate-400' : 'font-bold text-slate-600'
+                                }`}
+                              >
                                 <div dir="ltr" className="leading-tight">{slotLabel(slot)}</div>
                               </th>
                               {days.map((day) => {
@@ -483,13 +475,13 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                                     <button
                                       type="button"
                                       onClick={() => openLesson(day, cell)}
-                                      className={`${CELL_HEIGHT} flex w-full items-center gap-1 px-1.5 text-start hover:bg-slate-100/70`}
+                                      className={`${slot.isBreak ? BREAK_HEIGHT : CELL_HEIGHT} flex w-full items-center gap-1 px-1.5 text-start hover:bg-slate-100/70`}
                                     >
                                       <span className="min-w-0 flex-1">
                                         <span
-                                          className={`line-clamp-2 break-words text-[12px] font-bold leading-tight ${
-                                            cancelled ? 'text-rose-700 line-through' : 'text-slate-900'
-                                          }`}
+                                          className={`break-words leading-tight ${
+                                            slot.isBreak ? 'line-clamp-1 text-[11px] font-normal' : 'line-clamp-2 text-[12px] font-bold'
+                                          } ${cancelled ? 'text-rose-700 line-through' : slot.isBreak ? 'text-slate-500' : 'text-slate-900'}`}
                                         >
                                           {cell.subject}
                                         </span>
@@ -522,35 +514,19 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
         )}
       </div>
 
-      {setup && members.find((m) => m.id === setup.memberId) && (
+      {setup && (
         <TimetableSetupModal
           familyRef={familyRef}
-          member={members.find((m) => m.id === setup.memberId)}
-          timetable={ttAll.map[setup.memberId] || null}
+          members={members}
+          candidates={candidates}
+          ownerId={setup.ownerId}
+          timetable={setup.ownerId ? ttAll.map[setup.ownerId] || null : null}
           initialDay={setup.day}
+          onMoveOwner={moveTimetable}
+          onSaved={chooseMember}
           onClose={() => setSetup(null)}
           showToast={showToast}
         />
-      )}
-
-      {picker && (
-        <Sheet
-          title={picker === 'move' ? 'שנה בעלים' : 'מי הבעלים של המערכת?'}
-          subtitle={picker === 'move' ? `המערכת של ${activeMember?.name} תועבר לבן המשפחה שתבחר` : undefined}
-          onClose={() => setPicker(null)}
-        >
-          {candidates.length === 0 ? (
-            <p className="text-sm text-slate-500">לכל בני המשפחה כבר יש מערכת. אפשר להוסיף בן משפחה בהגדרות.</p>
-          ) : (
-            <div className="space-y-1.5">
-              {candidates.map((m) => (
-                <button key={m.id} type="button" onClick={() => handlePickOwner(m.id)} className={actionClass}>
-                  {m.name}
-                </button>
-              ))}
-            </div>
-          )}
-        </Sheet>
       )}
 
       {lessonSheet && sheetDay && sheetCell && (
@@ -631,7 +607,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                 <button
                   type="button"
                   onClick={() => {
-                    setSetup({ memberId: activeId, day: sheetDay.dayIndex });
+                    setSetup({ ownerId: activeId, day: sheetDay.dayIndex });
                     setLessonSheet(null);
                   }}
                   className={actionClass}
