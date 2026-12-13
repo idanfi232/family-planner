@@ -97,6 +97,7 @@ export default function DayColumn({
   showTimes = true,
   members = [],
   hideHeader = false,
+  repeatHeaderAtBottom = false,
   isToday = false,
 }) {
   const [showPastEvents, setShowPastEvents] = useState(false);
@@ -494,10 +495,9 @@ export default function DayColumn({
     );
   };
 
-  return (
-    <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-      {!hideHeader && (
-        <div className={`flex items-center justify-between border-b px-3.5 py-2.5 ${isToday ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50/80 border-slate-100'}`}>
+  // כותרת היום (שם, תאריך וכפתור הוספה). בתצוגת שבוע חוזרת גם בתחתית העמודה
+  const renderDayHeader = (position) => (
+        <div className={`flex items-center justify-between ${position === 'bottom' ? 'border-t' : 'border-b'} px-3.5 py-2.5 ${isToday ? 'bg-blue-50/70 border-blue-200' : 'bg-slate-50/80 border-slate-100'}`}>
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
             <h3 className="text-base font-extrabold text-slate-800">יום {dayName}</h3>
             <span className="text-sm font-semibold text-slate-500">{formatDateShort(dateStr)}</span>
@@ -513,7 +513,11 @@ export default function DayColumn({
             <Plus className="h-4 w-4" />
           </button>
         </div>
-      )}
+  );
+
+  return (
+    <div className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+      {!hideHeader && renderDayHeader('top')}
 
       <div className={`flex-1 ${compact ? 'space-y-1.5 p-1.5 min-h-[100px]' : 'space-y-2.5 p-2.5 min-h-[140px]'}`}>
         {isToday && pastTasks.length > 0 && (
@@ -546,6 +550,8 @@ export default function DayColumn({
           </div>
         )}
       </div>
+
+      {!hideHeader && repeatHeaderAtBottom && renderDayHeader('bottom')}
 
       {viewedNote && <NoteViewer title={viewedNote.title} notes={viewedNote.notes} onClose={() => setViewedNote(null)} />}
     </div>

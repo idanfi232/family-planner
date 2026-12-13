@@ -1646,6 +1646,7 @@ export default function App() {
                       showTimes={settings.showWeekTimes}
                       collapseCancelled={settings.collapseCancelled}
                       isToday={day.dateStr === todayStr}
+                      repeatHeaderAtBottom
                     />
                   </div>
                 ))}
