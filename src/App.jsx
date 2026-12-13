@@ -299,8 +299,20 @@ export default function App() {
     (e) => {
       if (!matchesMember(e, selectedMemberFilter)) return false;
       if (selectedCategoryFilter !== 'all' && normalizeCategory(e.category) !== selectedCategoryFilter) return false;
-      const q = searchText.trim().toLowerCase();
-      if (q) {
+      return true;
+    },
+    [selectedMemberFilter, selectedCategoryFilter]
+  );
+
+  // חיפוש חופשי: רק באירועים חד-פעמיים (לא שגרה), בכל התאריכים כולל העבר, מהחדש לישן
+  const searchResults = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return [];
+    return events
+      .filter((e) => {
+        if (!e.date || e.status === 'cancelled') return false;
+        if (e.type === 'routine' && e.template_id && !e.is_modified) return false;
+        if (!passesFilters(e)) return false;
         const categoryName = EVENT_CATEGORIES.find((c) => c.id === normalizeCategory(e.category))?.name || '';
         const haystack = [
           e.title,
@@ -314,12 +326,10 @@ export default function App() {
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    },
-    [selectedMemberFilter, selectedCategoryFilter, searchText]
-  );
+        return haystack.includes(q);
+      })
+      .sort((x, y) => y.date.localeCompare(x.date) || (y.time || '').localeCompare(x.time || ''));
+  }, [events, searchText, passesFilters]);
 
   // תצוגת חודש: בלי אירועים מבוטלים
   const filterEvent = useCallback((e) => e.status !== 'cancelled' && passesFilters(e), [passesFilters]);
@@ -1494,6 +1504,43 @@ export default function App() {
         {activeTab === 'schedule' ? (
           isLoading ? (
             <div className="flex h-64 items-center justify-center text-sm text-slate-500">טוען נתונים מהענן...</div>
+          ) : searchText.trim() ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 px-1 text-xs text-slate-500">
+                <span>
+                  {searchResults.length === 0
+                    ? 'לא נמצאו אירועים חד-פעמיים'
+                    : `נמצאו ${searchResults.length} אירועים חד-פעמיים (כולל עבר)${searchResults.length > 200 ? ', מוצגים 200 האחרונים' : ''}`}
+                </span>
+                <button type="button" onClick={() => setSearchText('')} className="font-semibold text-blue-600 hover:underline">
+                  חזרה ללו"ז
+                </button>
+              </div>
+              {searchResults.slice(0, 200).map((ev) => {
+                const people = getItemAssignees(ev);
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => handleOpenEditModal(ev)}
+                    className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start shadow-2xs hover:bg-slate-50"
+                  >
+                    <div className="w-[4.25rem] shrink-0 text-xs font-bold text-slate-700">
+                      <div>{ev.date.split('-').reverse().join('/')}</div>
+                      {ev.time && <div className="font-medium text-slate-500">{ev.time}</div>}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className={`truncate text-sm font-bold ${ev.is_completed ? 'line-through text-slate-500' : 'text-violet-700'}`}>{ev.title}</div>
+                      {(people.length > 0 || ev.location) && (
+                        <div className="truncate text-[11px] text-slate-500">
+                          {[people.join(', '), ev.location].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           ) : viewMode === 'week' ? (
             <div className="space-y-3.5">
               {renderScheduleNav()}
