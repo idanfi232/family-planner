@@ -271,8 +271,8 @@ export default function TimetableSetupModal({
             <h4 className="text-sm font-extrabold text-slate-800">שיעורים לפי יום</h4>
             {sortedActiveDays.length === 0 ? (
               <p className="text-xs text-slate-500">בחר ימי לימוד כדי להזין שיעורים.</p>
-            ) : slots.length === 0 ? (
-              <p className="text-xs text-slate-500">הוסף שורות שעות כדי להזין שיעורים.</p>
+            ) : slots.filter((slot) => !slot.isBreak).length === 0 ? (
+              <p className="text-xs text-slate-500">הוסף שורות שעות (שאינן הפסקה) כדי להזין שיעורים.</p>
             ) : (
               <>
                 <div className="flex flex-wrap gap-1.5">
@@ -290,7 +290,7 @@ export default function TimetableSetupModal({
                   ))}
                 </div>
                 <div className="space-y-2">
-                  {slots.map((slot) => {
+                  {slots.filter((slot) => !slot.isBreak).map((slot) => {
                     const lesson = lessons[lessonKey(dayForEditor, slot.id)] || {};
                     return (
                       <div key={slot.id} className="rounded-xl border border-slate-200 p-2">

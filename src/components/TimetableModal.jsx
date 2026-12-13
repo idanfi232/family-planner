@@ -483,7 +483,7 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
                                             slot.isBreak ? 'line-clamp-1 text-[11px] font-normal' : 'line-clamp-2 text-[12px] font-bold'
                                           } ${cancelled ? 'text-rose-700 line-through' : slot.isBreak ? 'text-slate-500' : 'text-slate-900'}`}
                                         >
-                                          {cell.subject}
+                                          {cell.subject || (slot.isBreak ? slot.label || 'הפסקה' : '')}
                                         </span>
                                         {cancelled && (
                                           <span className="mt-0.5 inline-flex items-center gap-0.5 rounded bg-rose-600 px-1 text-[9px] font-extrabold text-white">
