@@ -1237,7 +1237,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
-                src="/logo.png"
+                src="/logo1.png"
                 alt="לוגו"
                 onError={(e) => { e.target.style.display = 'none'; }}
                 className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl object-cover shadow-xs ring-1 ring-slate-200 shrink-0"
