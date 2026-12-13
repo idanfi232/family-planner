@@ -1437,26 +1437,24 @@ export default function App() {
 
               {showFilters && (
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-2.5 border border-slate-200">
-                  <div className="relative w-full">
-                    <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="search"
-                      value={searchText}
-                      onChange={(e) => setSearchText(e.target.value)}
-                      placeholder="חיפוש אירוע חד פעמי"
-                      aria-label="חיפוש אירוע חד פעמי"
-                      className="w-full rounded-lg border border-slate-300 bg-white py-1.5 ps-8 pe-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-slate-500 flex items-center gap-1">
-                        קטגוריה:
-                      </span>
+                  <div className="flex w-full items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <Search className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={searchText}
+                        onChange={(e) => setSearchText(e.target.value)}
+                        placeholder="חיפוש אירוע חד פעמי"
+                        aria-label="חיפוש אירוע חד פעמי"
+                        className="w-full rounded-lg border border-slate-300 bg-white py-1.5 ps-8 pe-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-xs font-medium text-slate-500">קטגוריה:</span>
                       <select
                         value={selectedCategoryFilter}
                         onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
                       >
                         <option value="all">הכל</option>
                         {EVENT_CATEGORIES.map((cat) => (
@@ -1464,35 +1462,36 @@ export default function App() {
                         ))}
                       </select>
                     </div>
+                  </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-600">
-                        <input
-                          type="checkbox"
-                          checked={searchCancelled}
-                          onChange={(e) => {
-                            setSearchCancelled(e.target.checked);
-                            if (!e.target.checked) setCancelReasonFilter('all');
-                          }}
-                          className="h-3.5 w-3.5 cursor-pointer rounded text-blue-600"
-                        />
-                        חפש אירועים שבוטלו
-                      </label>
-                      {searchCancelled && (
-                        <select
-                          value={cancelReasonFilter}
-                          onChange={(e) => setCancelReasonFilter(e.target.value)}
-                          aria-label="סיבת ביטול"
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
-                        >
-                          <option value="all">כל הסיבות</option>
-                          {CANCEL_REASONS.map((r) => (
-                            <option key={r.id} value={r.id}>{r.name}</option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
+                  <div className="flex w-full items-center gap-2">
+                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={searchCancelled}
+                        onChange={(e) => {
+                          setSearchCancelled(e.target.checked);
+                          if (!e.target.checked) setCancelReasonFilter('all');
+                        }}
+                        className="h-3.5 w-3.5 cursor-pointer rounded text-blue-600"
+                      />
+                      חפש אירועים שבוטלו
+                    </label>
+                    <select
+                      value={cancelReasonFilter}
+                      onChange={(e) => setCancelReasonFilter(e.target.value)}
+                      disabled={!searchCancelled}
+                      aria-label="סיבת ביטול"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                    >
+                      <option value="all">סיבת ביטול: הכל</option>
+                      {CANCEL_REASONS.map((r) => (
+                        <option key={r.id} value={r.id}>{r.name}</option>
+                      ))}
+                    </select>
+                  </div>
 
+                  <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                     <div className="flex items-center gap-1 overflow-x-auto max-w-full">
                       <span className="text-xs font-medium text-slate-500">משתתף:</span>
                       <button
