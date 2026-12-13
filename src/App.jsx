@@ -1449,19 +1449,18 @@ export default function App() {
                         className="w-full rounded-lg border border-slate-300 bg-white py-1.5 ps-8 pe-2.5 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
                       />
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span className="text-xs font-medium text-slate-500">קטגוריה:</span>
-                      <select
+                    <select
                         value={selectedCategoryFilter}
                         onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+                        aria-label="קטגוריה"
+                        title="קטגוריה"
+                        className="w-[5.5rem] shrink-0 truncate rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
                       >
-                        <option value="all">הכל</option>
+                        <option value="all">קטגוריה</option>
                         {EVENT_CATEGORIES.map((cat) => (
                           <option key={cat.id} value={cat.id}>{cat.name}</option>
                         ))}
-                      </select>
-                    </div>
+                    </select>
                   </div>
 
                   <div className="flex w-full items-center gap-2">
