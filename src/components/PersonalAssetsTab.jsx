@@ -172,6 +172,10 @@ const createEmptyAsset = () => ({
   is_liquid: null,
   deposit_amount: '',
   end_date: '',
+  is_installments: false,
+  installments_count: '',
+  installments_total: '',
+  installments_end_date: '',
   notes: '',
 });
 
@@ -184,6 +188,22 @@ const getDaysUntil = (dateStr) => {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.round((target - today) / (1000 * 60 * 60 * 24));
+};
+
+// תשלומים שהסתיימו: מתאריך הסיום אין עלות חודשית והפריט מסומן "שולם".
+// זה חישוב לתצוגה בלבד: הנתונים בענן לא משתנים עד שפותחים את ההוצאה ושומרים. תאריך הסיום הרגיל (end_date) לא מושפע.
+const applyInstallmentStatus = (item) => {
+  if (isPension(item) || !item.is_installments || !item.installments_end_date) return item;
+  const days = getDaysUntil(item.installments_end_date);
+  if (days === null || days > 0) return item;
+  return { ...item, monthly_cost: '', installments_paid: true };
+};
+
+// סכום תשלום חודשי מוצע: הסכום הכולל חלקי מספר התשלומים
+const suggestedInstallment = (total, count) => {
+  const t = Number(total);
+  const c = Number(count);
+  return t > 0 && c > 0 ? Math.round((t / c) * 100) / 100 : '';
 };
 
 const formatDisplayDate = (dateStr) => {
@@ -256,7 +276,8 @@ const compareByRenewal = (a, b) => {
 };
 
 export default function PersonalAssetsTab({ members = [], familyRef }) {
-  const [assets, setAssets] = useState([]);
+  const [rawAssets, setRawAssets] = useState([]);
+  const assets = useMemo(() => rawAssets.map(applyInstallmentStatus), [rawAssets]);
   const [activeTab, setActiveTab] = useState('monthly'); // 'monthly' | 'pension'
   const [sortMode, setSortMode] = useState('name'); // 'renewal' | 'name'
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -287,12 +308,23 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
     const unsub = onSnapshot(collection(familyRef, 'personal_assets'), (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       list.sort((a, b) => compareNames(a.title, b.title));
-      setAssets(list);
+      setRawAssets(list);
     });
     return () => unsub();
   }, [familyRef]);
 
-  const updateEditing = (patch) => setEditingAsset({ ...editingAsset, ...patch });
+  const updateEditing = (patch) => {
+    const next = { ...editingAsset, ...patch };
+    // סכום כולל / מספר תשלומים משנים את התשלום החודשי, כל עוד המשתמש לא הזין סכום משלו
+    if ('installments_total' in patch || 'installments_count' in patch) {
+      const prevAuto = suggestedInstallment(editingAsset.installments_total, editingAsset.installments_count);
+      const monthly = editingAsset.monthly_cost;
+      if (monthly === '' || monthly == null || Number(monthly) === prevAuto) {
+        next.monthly_cost = suggestedInstallment(next.installments_total, next.installments_count);
+      }
+    }
+    setEditingAsset(next);
+  };
   const formTracks = getFormTracks(editingAsset);
   const updateTracks = (tracks) => updateEditing({ tracks });
   const updateTrack = (index, patch) =>
@@ -346,8 +378,11 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       }))
       .filter((t) => t.code || t.name);
 
+    const { installments_paid: _derived, ...editingFields } = editingAsset;
+    const withInstallments = !isPension(editingAsset) && Boolean(editingAsset.is_installments);
+
     const payload = {
-      ...editingAsset,
+      ...editingFields,
       id,
       title,
       provider: (editingAsset.provider || '').trim(),
@@ -375,6 +410,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
           : Number(editingAsset.deposit_amount),
       is_active: editingAsset.is_active !== false,
       end_date: showEndDate ? editingAsset.end_date || '' : '',
+      is_installments: withInstallments,
+      installments_count: withInstallments ? numberOrEmpty(editingAsset.installments_count) : '',
+      installments_total: withInstallments ? numberOrEmpty(editingAsset.installments_total) : '',
+      installments_end_date: withInstallments ? editingAsset.installments_end_date || '' : '',
       notes: (editingAsset.notes || '').trim(),
       updated_at: Date.now(),
     };
@@ -812,7 +851,13 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                 </span>
                 <span className="truncate text-left text-[11px] text-slate-500">{item.owner || UNASSIGNED_LABEL}</span>
                 <span className="truncate text-left text-sm font-extrabold text-slate-900">
-                  {hasMonthly ? formatShekel(item.monthly_cost) : ''}
+                  {hasMonthly ? (
+                    formatShekel(item.monthly_cost)
+                  ) : item.installments_paid ? (
+                    <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-700">שולם</span>
+                  ) : (
+                    ''
+                  )}
                 </span>
               </button>
             );
@@ -1043,6 +1088,30 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                 <div className="flex items-center justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">עלות חודשית</span>
                   <span className="font-extrabold text-slate-900">{formatShekel(viewingAsset.monthly_cost)}</span>
+                </div>
+              )}
+
+              {!isPension(viewingAsset) && viewingAsset.installments_paid && (
+                <div className="flex items-center justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-500">עלות חודשית</span>
+                  <span className="rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">שולם</span>
+                </div>
+              )}
+
+              {!isPension(viewingAsset) && viewingAsset.is_installments && (
+                <div className="flex items-center justify-between gap-3 py-1 border-b border-slate-100">
+                  <span className="text-slate-500">תשלומים</span>
+                  <span className="text-end font-bold text-slate-900">
+                    {[
+                      viewingAsset.installments_count ? `${viewingAsset.installments_count} תשלומים` : '',
+                      viewingAsset.installments_total !== '' && viewingAsset.installments_total != null
+                        ? `סה״כ ${formatShekel(viewingAsset.installments_total)}`
+                        : '',
+                      viewingAsset.installments_end_date ? `עד ${formatDisplayDate(viewingAsset.installments_end_date)}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 </div>
               )}
 
@@ -1609,6 +1678,61 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                         onChange={(e) => updateEditing({ end_date: e.target.value })}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
                       />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!isPension(editingAsset) && (
+                <div className="space-y-3">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingAsset.is_installments)}
+                      onChange={(e) => updateEditing({ is_installments: e.target.checked })}
+                      className="h-4 w-4 cursor-pointer rounded text-violet-600"
+                    />
+                    תשלומים
+                  </label>
+
+                  {editingAsset.is_installments && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700">מספר תשלומים</label>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          placeholder="למשל: 12"
+                          value={editingAsset.installments_count ?? ''}
+                          onChange={(e) => updateEditing({ installments_count: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700">סכום כולל (₪)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="למשל: 1200"
+                          value={editingAsset.installments_total ?? ''}
+                          onChange={(e) => updateEditing({ installments_total: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700">תאריך סיום תשלומים</label>
+                        <input
+                          type="date"
+                          value={editingAsset.installments_end_date ?? ''}
+                          onChange={(e) => updateEditing({ installments_end_date: e.target.value })}
+                          className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:outline-none"
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-500 sm:col-span-3">
+                        כשמגיע תאריך סיום התשלומים, העלות החודשית מתאפסת וההוצאה מסומנת "שולם". תאריך הסיום/חידוש למעלה נשאר של הפוליסה.
+                      </p>
                     </div>
                   )}
                 </div>
