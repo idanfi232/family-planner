@@ -34,23 +34,23 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const exactRate = getExactRate(trip, currency, rateDate);
   const key = `${currency}:${rateDate}`;
   const legacyRate = Number(exp.rateToIls) > 0 ? Number(exp.rateToIls) : 0; // הוצאה ישנה ששמרה שער משלה
-  const needsFetch = !isIls && !exactRate && !legacyRate;
   const fetchedHere = fetched.key === key ? fetched : null;
 
   useEffect(() => {
-    if (!needsFetch) return undefined;
+    if (isIls) return undefined;
     let cancelled = false;
     fetchRateToIls(currency, rateDate)
       .then((rate) => { if (!cancelled) setFetched({ key, rate, failed: false }); })
       .catch(() => { if (!cancelled) setFetched({ key, rate: 0, failed: true }); });
     return () => { cancelled = true; };
-  }, [needsFetch, currency, rateDate, key, attempt]);
+  }, [isIls, currency, rateDate, key, attempt]);
 
-  const baseRate = exactRate || legacyRate || fetchedHere?.rate || 0; // השער המחושב
-  const rateShown = rateText !== '' ? rateText : baseRate ? String(baseRate) : '';
+  // השער המחושב תמיד מובא מהשירות. אם כבר נשמר שער ליום הזה (אולי ידני) הוא מוצג בשדה, ואפשר לחזור למחושב בלחיצה
+  const calcRate = fetchedHere?.rate || 0;
+  const savedRate = exactRate || legacyRate;
+  const rateShown = rateText !== '' ? rateText : savedRate ? String(savedRate) : calcRate ? String(calcRate) : '';
   const rateToUse = isIls ? 1 : Number(rateShown) || 0;
-  const overridden = !isIls && rateText !== '' && Number(rateText) > 0 && Number(rateText) !== baseRate;
-  const baseSource = exactRate ? 'שער שנשמר ליום זה' : legacyRate ? 'שער שנשמר בהוצאה' : 'שער עדכני מהשירות';
+  const differsFromCalc = !isIls && calcRate > 0 && rateToUse > 0 && Math.abs(rateToUse - calcRate) > 1e-9;
   const amountNum = Number(exp.amount);
   const toggleSplit = (id) =>
     set({ splitBetween: exp.splitBetween.includes(id) ? exp.splitBetween.filter((x) => x !== id) : [...exp.splitBetween, id] });
@@ -141,24 +141,26 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
               aria-label={`שער ${currency}`}
             />
             <span className="font-bold">₪</span>
-            {overridden && (
-              <button type="button" onClick={() => setRateText('')} className="ms-auto text-xs font-bold text-sky-700 hover:underline">
-                אפס לשער המחושב
-              </button>
-            )}
           </div>
           <div>
-            {overridden ? (
-              <>שער ידני. השינוי יישמר ליום הזה ויחול גם על הוצאות אחרות באותו מטבע ביום הזה.</>
-            ) : baseRate ? (
-              <>{baseSource}. אפשר לשנות את השער בשדה.</>
+            {differsFromCalc ? (
+              <>
+                השער שונה מהשער המחושב ({calcRate}). בשמירה הוא יישמר ליום הזה ויחול על כל ההוצאות באותו מטבע ביום הזה.{' '}
+                <button type="button" onClick={() => setRateText(String(calcRate))} className="font-bold text-sky-700 underline">
+                  השתמש בשער המחושב
+                </button>
+              </>
+            ) : rateToUse > 0 && calcRate > 0 ? (
+              <>שער מחושב מהשירות. אפשר לשנות אותו בשדה.</>
             ) : fetchedHere?.failed ? (
               <span className="font-semibold text-rose-700">
-                לא הצלחנו להביא שער עדכני. הקלידו שער ידנית או{' '}
+                {rateToUse > 0 ? 'לא הצלחנו להביא שער מחושב, מוצג השער השמור.' : 'לא הצלחנו להביא שער עדכני. הקלידו שער ידנית.'}{' '}
                 <button type="button" onClick={() => { setFetched({ key: '', rate: 0, failed: false }); setAttempt((n) => n + 1); }} className="font-bold text-sky-700 underline">
                   נסו שוב
                 </button>
               </span>
+            ) : rateToUse > 0 ? (
+              <>מחשב שער עדכני...</>
             ) : (
               <>מביא שער עדכני...</>
             )}
