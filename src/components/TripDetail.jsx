@@ -8,6 +8,7 @@ import { db } from '../firebase';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripLogistics from './TripLogistics';
 import { ExpenseForm, ExpenseLine, ExpensesOverview } from './TripExpenses';
+import { PackingList, TripShoppingList } from './TripLists';
 import {
   createEmptyHotel,
   createEmptyActivity,
@@ -253,7 +254,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const [collapsed, setCollapsed] = useState({});
   const [expenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
-  const [section, setSection] = useState('plan'); // 'plan' | 'expenses'
+  const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
@@ -437,13 +438,13 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
-        {[{ id: 'plan', name: 'תכנון' }, { id: 'expenses', name: 'הוצאות והתחשבנות' }].map((t) => (
+      <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+        {[{ id: 'plan', name: 'תכנון' }, { id: 'expenses', name: 'הוצאות' }, { id: 'packing', name: 'ציוד' }, { id: 'shopping', name: 'קניות' }].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setSection(t.id)}
-            className={`rounded-lg px-2 py-1.5 text-sm font-bold transition-all ${
+            className={`rounded-lg px-1 py-1.5 text-sm font-bold transition-all ${
               section === t.id ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -452,7 +453,11 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         ))}
       </div>
 
-      {section === 'expenses' ? (
+      {section === 'packing' ? (
+        <PackingList trip={trip} familyRef={familyRef} />
+      ) : section === 'shopping' ? (
+        <TripShoppingList trip={trip} familyRef={familyRef} />
+      ) : section === 'expenses' ? (
         <ExpensesOverview
           trip={trip}
           expenses={expenses}
