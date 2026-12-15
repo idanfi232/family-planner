@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Trash2, Receipt, ArrowLeft, Info, Plus, RefreshCw, AlertTriangle, User } from 'lucide-react';
+import { Trash2, Receipt, ArrowLeft, Info, Plus, AlertTriangle, User } from 'lucide-react';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import {
   CURRENCIES,
@@ -24,7 +24,7 @@ import {
 export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave, onDelete }) {
   const [exp, setExp] = useState({ ...initial, amount: initial.amount === '' ? '' : String(initial.amount) });
   const [fetched, setFetched] = useState({ key: '', rate: 0, failed: false });
-  const [manualRate, setManualRate] = useState('');
+  const [rateText, setRateText] = useState(''); // שער שהוקלד ידנית (דריסה)
   const set = (patch) => setExp((prev) => ({ ...prev, ...patch }));
   const parties = getParties(trip);
   const currency = exp.currency || 'ILS';
@@ -32,7 +32,8 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const rateDate = exp.rateDate || exp.dayDate || trip.startDate || '';
   const exactRate = getExactRate(trip, currency, rateDate);
   const key = `${currency}:${rateDate}`;
-  const needsFetch = !isIls && !exactRate;
+  const legacyRate = Number(exp.rateToIls) > 0 ? Number(exp.rateToIls) : 0; // הוצאה ישנה ששמרה שער משלה
+  const needsFetch = !isIls && !exactRate && !legacyRate;
   const fetchedHere = fetched.key === key ? fetched : null;
 
   useEffect(() => {
@@ -44,7 +45,11 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
     return () => { cancelled = true; };
   }, [needsFetch, currency, rateDate, key]);
 
-  const rateToUse = isIls ? 1 : exactRate || fetchedHere?.rate || Number(manualRate) || 0;
+  const baseRate = exactRate || legacyRate || fetchedHere?.rate || 0; // השער המחושב
+  const rateShown = rateText !== '' ? rateText : baseRate ? String(baseRate) : '';
+  const rateToUse = isIls ? 1 : Number(rateShown) || 0;
+  const overridden = !isIls && rateText !== '' && Number(rateText) > 0 && Number(rateText) !== baseRate;
+  const baseSource = exactRate ? 'שער שנשמר ליום זה' : legacyRate ? 'שער שנשמר בהוצאה' : 'שער עדכני מהשירות';
   const amountNum = Number(exp.amount);
   const toggleSplit = (id) =>
     set({ splitBetween: exp.splitBetween.includes(id) ? exp.splitBetween.filter((x) => x !== id) : [...exp.splitBetween, id] });
@@ -58,7 +63,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
     const { missingRate: _m, ...clean } = exp;
     onSave(
       { ...clean, title: exp.title.trim(), amount: amountNum, currency, rateDate, shared, splitBetween: shared ? exp.splitBetween : [] },
-      !isIls && !exactRate ? { date: rateDate, currency, rate: rateToUse } : null
+      !isIls && (!exactRate || rateToUse !== exactRate) ? { date: rateDate, currency, rate: rateToUse } : null
     );
   };
 
@@ -113,27 +118,46 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
           <input type="number" inputMode="decimal" min="0" step="any" value={exp.amount} onChange={(e) => set({ amount: e.target.value })} className={fieldClass} />
         </Field>
         <Field label="מטבע">
-          <select value={currency} onChange={(e) => set({ currency: e.target.value })} className={fieldClass}>
+          <select value={currency} onChange={(e) => { set({ currency: e.target.value }); setRateText(''); }} className={fieldClass}>
             {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{currencyLabel(c.code)}</option>)}
           </select>
         </Field>
       </div>
 
       {!isIls && (
-        <div className="rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-900">
-          {exactRate ? (
-            <>שער ליום זה: <b>{exactRate}</b> ₪ ל-{currency}. אפשר לשנות אותו במסך ההוצאות של היום.</>
-          ) : fetchedHere?.rate ? (
-            <>שער עדכני: <b>{fetchedHere.rate}</b> ₪ ל-{currency}. יישמר כשער של היום הזה ויחול גם על הוצאות אחרות בו.</>
-          ) : fetchedHere?.failed ? (
-            <>
-              <span className="font-semibold text-rose-700">לא הצלחנו להביא שער עדכני. אפשר להקליד שער ידנית:</span>
-              <input type="number" inputMode="decimal" min="0" step="any" value={manualRate} onChange={(e) => setManualRate(e.target.value)} className={fieldClass} placeholder={`כמה שקלים שווה 1 ${currency}`} />
-            </>
-          ) : (
-            <>מביא שער עדכני...</>
-          )}
-          {rateToUse > 0 && amountNum > 0 && <div className="mt-1 font-bold">שווה בערך {formatMoney(amountNum * rateToUse)}</div>}
+        <div className="space-y-1.5 rounded-xl bg-sky-50 px-3 py-2 text-xs text-sky-900">
+          <div className="flex items-center gap-2">
+            <span className="font-bold">שער: 1 {currency} =</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              value={rateShown}
+              onChange={(e) => setRateText(e.target.value)}
+              placeholder={fetchedHere?.failed ? 'הקלידו שער' : '...'}
+              className="w-24 rounded-lg border border-sky-300 bg-white px-2 py-1 text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
+              aria-label={`שער ${currency}`}
+            />
+            <span className="font-bold">₪</span>
+            {overridden && (
+              <button type="button" onClick={() => setRateText('')} className="ms-auto text-xs font-bold text-sky-700 hover:underline">
+                אפס לשער המחושב
+              </button>
+            )}
+          </div>
+          <div>
+            {overridden ? (
+              <>שער ידני. השינוי יישמר ליום הזה ויחול גם על הוצאות אחרות באותו מטבע ביום הזה.</>
+            ) : baseRate ? (
+              <>{baseSource}. אפשר לשנות את השער בשדה.</>
+            ) : fetchedHere?.failed ? (
+              <span className="font-semibold text-rose-700">לא הצלחנו להביא שער עדכני. הקלידו שער ידנית.</span>
+            ) : (
+              <>מביא שער עדכני...</>
+            )}
+          </div>
+          {rateToUse > 0 && amountNum > 0 && <div className="font-bold">שווה בערך {formatMoney(amountNum * rateToUse)}</div>}
         </div>
       )}
 
@@ -201,68 +225,9 @@ export function ExpenseLine({ expense, trip, onEdit }) {
   );
 }
 
-// שער יום למטבע אחד: ידני או עדכני מהשירות. השער חל על כל ההוצאות באותו מטבע באותו יום
-function RateRow({ trip, currency, date, onSaveRate }) {
-  const stored = getExactRate(trip, currency, date);
-  const [draft, setDraft] = useState(stored ? String(stored) : '');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-
-  const loadLive = async () => {
-    setBusy(true);
-    setError(false);
-    try {
-      const rate = await fetchRateToIls(currency, date);
-      setDraft(String(rate));
-      await onSaveRate(date, currency, rate);
-    } catch {
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const draftNum = Number(draft);
-  const changed = draftNum > 0 && draftNum !== stored;
-
-  return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
-      <span className="font-bold text-slate-800">1 {currency} =</span>
-      <input
-        type="number"
-        inputMode="decimal"
-        min="0"
-        step="any"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm focus:border-sky-500 focus:outline-none"
-        aria-label={`שער ${currency}`}
-      />
-      <span className="font-bold text-slate-800">₪</span>
-      {changed && (
-        <button type="button" onClick={() => onSaveRate(date, currency, draftNum)} className="rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-sky-700">
-          שמור
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={loadLive}
-        disabled={busy}
-        className="ms-auto inline-flex items-center gap-1 rounded-lg border border-sky-300 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-50 disabled:opacity-50"
-      >
-        <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} /> שער עדכני
-      </button>
-      {error && <span className="w-full text-xs font-semibold text-rose-600">לא הצלחנו להביא שער. אפשר להקליד ידנית.</span>}
-    </div>
-  );
-}
-
-// רשימת ההוצאות של מקום בטיול: סך הכל, שערים (אם ביקשו), רשימה וכפתור הוספה
-export function ExpensesBlock({ trip, expenses, rateDate, showRates, onAdd, onEdit, onSaveRate, disabledAddHint }) {
+// רשימת ההוצאות של מקום בטיול: סך הכל, רשימה וכפתור הוספה
+export function ExpensesBlock({ trip, expenses, onAdd, onEdit, disabledAddHint }) {
   const total = sumAgorot(trip, expenses);
-  const currencies = useMemo(
-    () => [...new Set(expenses.map((e) => e.currency || 'ILS').filter((c) => c !== 'ILS'))],
-    [expenses]
-  );
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -277,14 +242,6 @@ export function ExpensesBlock({ trip, expenses, rateDate, showRates, onAdd, onEd
         </button>
       </div>
       {disabledAddHint && <p className="text-xs text-slate-500">{disabledAddHint}</p>}
-      {showRates && currencies.length > 0 && (
-        <div className="space-y-1.5">
-          <div className="text-xs font-bold text-slate-500">שער ליום זה (חל על כל ההוצאות באותו מטבע)</div>
-          {currencies.map((c) => (
-            <RateRow key={`${c}:${rateDate}`} trip={trip} currency={c} date={rateDate} onSaveRate={onSaveRate} />
-          ))}
-        </div>
-      )}
       {expenses.length === 0 ? (
         <p className="text-xs text-slate-400">עוד לא נרשמו הוצאות.</p>
       ) : (
@@ -352,7 +309,7 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
       {missing > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>ב-{missing} הוצאות חסר שער המרה, ולכן הן לא נספרות. פתחו את היום שלהן והקישו "שער עדכני".</span>
+          <span>ב-{missing} הוצאות חסר שער המרה, ולכן הן לא נספרות. פתחו את ההוצאה ושמרו אותה, והשער יובא אוטומטית.</span>
         </div>
       )}
 

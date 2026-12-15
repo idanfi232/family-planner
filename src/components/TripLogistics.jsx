@@ -62,7 +62,7 @@ function LegFields({ title, leg, onChange }) {
 }
 
 // הזמנת טיסה: הלוך וחזור במסך אחד
-function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpense, onSaveRate, onClose, onSave, onDelete }) {
+function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
   const [f, setF] = useState(() => ({
     ...initial,
     outbound: initial.outbound || createEmptyLeg('', '', trip.startDate || ''),
@@ -125,11 +125,8 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
         <ExpensesBlock
           trip={trip}
           expenses={expenses}
-          rateDate={f.outbound.depDate || trip.startDate}
-          showRates
           onAdd={() => onAddExpense({ kind: 'flight', id: f.id, date: f.outbound.depDate || trip.startDate })}
           onEdit={onEditExpense}
-          onSaveRate={onSaveRate}
           disabledAddHint={isNew ? 'שמרו את הטיסה כדי להוסיף לה הוצאה.' : ''}
         />
       </div>
@@ -137,7 +134,7 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
   );
 }
 
-function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onSaveRate, onClose, onSave, onDelete }) {
+function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
   const [car, setCar] = useState(initial);
   const set = (patch) => setCar((prev) => ({ ...prev, ...patch }));
   const first = tripDays[0];
@@ -202,11 +199,8 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
         <ExpensesBlock
           trip={trip}
           expenses={expenses}
-          rateDate={car.pickupDate || trip.startDate}
-          showRates
           onAdd={() => onAddExpense({ kind: 'car', id: car.id, date: car.pickupDate || trip.startDate })}
           onEdit={onEditExpense}
-          onSaveRate={onSaveRate}
           disabledAddHint={isNew ? 'שמרו את הרכב כדי להוסיף לו הוצאה.' : ''}
         />
       </div>
@@ -293,7 +287,7 @@ function CarCard({ car, onEdit }) {
 }
 
 // טיסות (רק בחו"ל) ורכבים: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נמצאות בתוך הטופס שלהם
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onAddExpense, onEditExpense, onSaveRate }) {
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onAddExpense, onEditExpense }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null); // { car, isNew }
   const tripRef = doc(familyRef, 'trips', trip.id);
@@ -401,7 +395,6 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           expenses={scoped({ kind: 'flight', id: flightForm.flight.id })}
           onAddExpense={onAddExpense}
           onEditExpense={onEditExpense}
-          onSaveRate={onSaveRate}
           onClose={() => setFlightForm(null)}
           onSave={saveFlight}
           onDelete={flightForm.isNew ? null : () => deleteFlight(flightForm.flight)}
@@ -416,7 +409,6 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           expenses={scoped({ kind: 'car', id: carForm.car.id })}
           onAddExpense={onAddExpense}
           onEditExpense={onEditExpense}
-          onSaveRate={onSaveRate}
           onClose={() => setCarForm(null)}
           onSave={saveCar}
           onDelete={carForm.isNew ? null : () => deleteCar(carForm.car)}

@@ -331,32 +331,48 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
     }, 'שגיאה במחיקת הפריט.');
   };
 
+  // טבלה: וי | שם הפריט | עריכה | כמות | אחראי | מחיר. העמודות קבועות כדי שהכול יישר
+  const hasPrice = items.some((i) => Number(i.price) > 0);
+  const gridCols = hasPrice
+    ? 'grid-cols-[1.5rem_minmax(0,1fr)_1.75rem_2.25rem_4.25rem_4rem]'
+    : 'grid-cols-[1.5rem_minmax(0,1fr)_1.75rem_2.25rem_4.5rem]';
+
   const renderRow = (item) => {
     const counted = item.isBought && Number(item.price) > 0 && item.assignedTo;
     return (
-      <div key={item.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-        <button type="button" onClick={() => toggle(item)} aria-label={item.isBought ? 'סמן כלא נקנה' : 'סמן כנקנה'} className="shrink-0">
+      <div key={item.id} className={`grid ${gridCols} items-center gap-x-1.5 border-b border-slate-100 px-2 py-2 last:border-b-0`}>
+        <button type="button" onClick={() => toggle(item)} aria-label={item.isBought ? 'סמן כלא נקנה' : 'סמן כנקנה'} className="flex justify-center">
           {item.isBought ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5 text-slate-300" />}
         </button>
-        <div className="min-w-0 flex-1">
-          <div className={`break-words text-sm font-bold ${item.isBought ? 'text-slate-400 line-through' : 'text-slate-900'}`}>
-            {item.title}
-            {item.quantity && <span className="ms-2 text-xs font-semibold text-slate-500">{item.quantity}</span>}
-          </div>
-          {(item.assignedTo || Number(item.price) > 0) && (
-            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
-              {item.assignedTo && <span className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-800">{partyName(trip, item.assignedTo)}</span>}
-              {Number(item.price) > 0 && <span className="font-semibold">{formatMoney(item.price, item.currency || 'ILS')}</span>}
-              {counted && <span className="font-semibold text-emerald-600">נספר בהוצאות</span>}
-            </div>
-          )}
+        <div className={`truncate text-sm font-bold ${item.isBought ? 'text-slate-400 line-through' : 'text-slate-900'}`} title={item.title}>
+          {item.title}
         </div>
-        <button type="button" onClick={() => setEditing({ ...item })} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פריט">
+        <button type="button" onClick={() => setEditing({ ...item })} className="flex justify-center rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פריט">
           <Pencil className="h-3.5 w-3.5" />
         </button>
+        <div className="text-center text-sm font-bold text-slate-700">{item.quantity || '1'}</div>
+        <div className="truncate text-center text-[11px] font-semibold text-sky-800" title={item.assignedTo ? partyName(trip, item.assignedTo) : ''}>
+          {item.assignedTo ? partyName(trip, item.assignedTo) : <span className="text-slate-300">—</span>}
+        </div>
+        {hasPrice && (
+          <div className={`text-center text-[11px] font-semibold ${counted ? 'text-emerald-600' : 'text-slate-500'}`} title={counted ? 'נספר בהוצאות' : ''}>
+            {Number(item.price) > 0 ? formatMoney(item.price, item.currency || 'ILS') : ''}
+          </div>
+        )}
       </div>
     );
   };
+
+  const header = (
+    <div className={`grid ${gridCols} items-center gap-x-1.5 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-bold text-slate-500`}>
+      <span />
+      <span>פריט</span>
+      <span />
+      <span className="text-center">כמות</span>
+      <span className="text-center">אחראי</span>
+      {hasPrice && <span className="text-center">מחיר</span>}
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -391,11 +407,12 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
           <p className="mt-2 text-sm font-semibold text-slate-700">רשימת הקניות לטיול ריקה</p>
         </div>
       ) : (
-        <div className="space-y-1.5">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {header}
           {open.map(renderRow)}
           {bought.length > 0 && (
             <>
-              <div className="px-1 pt-2 text-xs font-bold text-slate-400">נקנה ({bought.length})</div>
+              <div className="border-y border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-400">נקנה ({bought.length})</div>
               {bought.map(renderRow)}
             </>
           )}

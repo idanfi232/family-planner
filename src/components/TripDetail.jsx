@@ -39,7 +39,7 @@ const compareActivities = (a, b) => {
   return a.id.localeCompare(b.id);
 };
 
-function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onSaveRate, onClose, onSave, onDelete }) {
+function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
   const [hotel, setHotel] = useState(initial);
   const set = (patch) => setHotel((prev) => ({ ...prev, ...patch }));
   const datesInvalid = hotel.checkIn && hotel.checkOut && hotel.checkOut <= hotel.checkIn;
@@ -97,11 +97,8 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
         <ExpensesBlock
           trip={trip}
           expenses={expenses}
-          rateDate={hotel.checkIn || trip.startDate}
-          showRates
           onAdd={() => onAddExpense({ kind: 'hotel', id: hotel.id, date: hotel.checkIn || trip.startDate })}
           onEdit={onEditExpense}
-          onSaveRate={onSaveRate}
           disabledAddHint={isNew ? 'שמרו את המלון כדי להוסיף לו הוצאה.' : ''}
         />
       </div>
@@ -579,11 +576,8 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
             <ExpensesBlock
               trip={trip}
               expenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date: activeDay }))}
-              rateDate={activeDay}
-              showRates
               onAdd={() => openNewExpense({ kind: 'day', date: activeDay })}
               onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
-              onSaveRate={saveRate}
             />
           </div>
         </div>
@@ -597,7 +591,6 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         expenses={expenses}
         onAddExpense={openNewExpense}
         onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
-        onSaveRate={saveRate}
       />
 
       {lodging ? (
@@ -716,7 +709,6 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotelForm.hotel.id }))}
           onAddExpense={openNewExpense}
           onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
-          onSaveRate={saveRate}
           onClose={() => setHotelForm(null)}
           onSave={saveHotel}
           onDelete={hotelForm.isNew ? null : () => deleteHotel(hotelForm.hotel)}
