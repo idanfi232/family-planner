@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot } from 'firebase/firestore';
+import { useState, useEffect, useMemo } from 'react';
+import { collection, deleteDoc, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 
 // מנוי לתת-אוסף של טיול (פעילויות, הוצאות, ציוד, קניות). מתעדכן בזמן אמת
@@ -66,4 +66,27 @@ export function useSharedTrips(uid) {
     trips: pointers ? pointers.map((p) => tripsById[p.tripId]).filter(Boolean) : [],
     loading: Boolean(uid) && pointers === null,
   };
+}
+
+// הוצאות אישיות: כל משפחה רואה רק את שלה, ולכן קוראים לפי משפחה (הכללים לא מאפשרים לקרוא את כל האוסף)
+export function usePersonalExpenses(familyRef, tripId, familyIds) {
+  const [byFamily, setByFamily] = useState({});
+  const key = familyIds.join('|');
+
+  useEffect(() => {
+    const ids = key ? key.split('|') : [];
+    const unsubs = ids.map((id) =>
+      onSnapshot(
+        query(collection(familyRef, 'trips', tripId, 'personalExpenses'), where('paidBy', '==', id)),
+        (snap) => setByFamily((prev) => ({ ...prev, [id]: snap.docs.map((d) => ({ id: d.id, ...d.data() })) })),
+        (error) => console.error('Error fetching personal expenses:', error)
+      )
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [familyRef, tripId, key]);
+
+  return useMemo(
+    () => (key ? key.split('|') : []).flatMap((id) => byFamily[id] || []),
+    [byFamily, key]
+  );
 }

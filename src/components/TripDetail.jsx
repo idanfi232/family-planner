@@ -12,7 +12,7 @@ import TripFamilySetup from './TripFamilySetup';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
-import { useTripCollection } from '../utils/tripData';
+import { useTripCollection, usePersonalExpenses } from '../utils/tripData';
 import {
   createEmptyHotel,
   createEmptyActivity,
@@ -31,6 +31,7 @@ import {
   scopeLink,
   getParties,
   getMyFamilyId,
+  canManageFamily,
   activityToScheduleEvent,
 } from '../utils/trips';
 
@@ -316,7 +317,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const [activityForm, setActivityForm] = useState(null); // { activity, isNew }
   const [noteDate, setNoteDate] = useState(null);
   const [collapsed, setCollapsed] = useState({});
-  const [expenses, setExpenses] = useState([]);
+  const [sharedExpenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
   const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
   const [shareOpen, setShareOpen] = useState(false);
@@ -344,6 +345,31 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   }, [familyRef, trip.id]);
 
   const tripRef = doc(familyRef, 'trips', trip.id);
+
+  // הוצאות אישיות: רק של המשפחה שלי (ושל משפחות שאף משתמש לא תפס, אם אני מנהל הטיול)
+  const parties = getParties(trip);
+  const manageableIds = parties.filter((p) => canManageFamily(trip, p.id, myFamilyId, isGuest)).map((p) => p.id);
+  const personalExpenses = usePersonalExpenses(familyRef, trip.id, manageableIds);
+  const expenses = useMemo(() => [...sharedExpenses, ...personalExpenses], [sharedExpenses, personalExpenses]);
+  const expenseDoc = (e) => doc(familyRef, 'trips', trip.id, e.shared === false ? 'personalExpenses' : 'expenses', e.id);
+
+  // טיול ישן בלי משפחה ראשית: קובעים אותה כדי שהכללים יידעו מי המנהל
+  const needsHome = !isGuest && !trip.homeFamilyId && parties.length > 0;
+  useEffect(() => {
+    if (needsHome) updateDoc(doc(familyRef, 'trips', trip.id), { homeFamilyId: parties[0].id }).catch((err) => console.error('homeFamilyId', err));
+  }, [needsHome, familyRef, trip.id, parties]);
+
+  // הוצאות אישיות ישנות ישבו באוסף ההוצאות המשותפות. עוברים לאוסף האישי כדי שאחרים לא יראו אותן
+  const legacyPersonal = sharedExpenses.filter((e) => e.shared === false && canManageFamily(trip, e.paidBy, myFamilyId, isGuest));
+  const legacyKey = legacyPersonal.map((e) => e.id).join('|');
+  useEffect(() => {
+    legacyPersonal.forEach((e) => {
+      setDoc(doc(familyRef, 'trips', trip.id, 'personalExpenses', e.id), e)
+        .then(() => deleteDoc(doc(familyRef, 'trips', trip.id, 'expenses', e.id)))
+        .catch((err) => console.error('move personal expense', err));
+    });
+    // eslint-disable-next-line
+  }, [legacyKey]);
   const days = useMemo(() => getTripDays(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
   const activeDay = viewDay && days.includes(viewDay) ? viewDay : null;
   const hotels = useMemo(
@@ -383,7 +409,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
     }
     if (!window.confirm('הפריט עוד לא נשמר. ההוצאות שהוספתם לו יימחקו. לסגור בכל זאת?')) return;
     guard(async () => {
-      await Promise.all(list.map((e) => deleteDoc(doc(familyRef, 'trips', trip.id, 'expenses', e.id))));
+      await Promise.all(list.map((e) => deleteDoc(expenseDoc(e))));
       close();
     }, 'שגיאה בניקוי ההוצאות.');
   };
@@ -451,6 +477,15 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
       'שגיאה בשמירת השער.'
     );
 
+  // אפשר לערוך רק הוצאות של המשפחה שלי (מנהל הטיול גם של משפחות שאף משתמש לא תפס)
+  const editExpense = (e) => {
+    if (!canManageFamily(trip, e.paidBy, myFamilyId, isGuest)) {
+      alert('אפשר לערוך רק הוצאות של המשפחה שלכם.');
+      return;
+    }
+    setExpenseForm({ expense: { ...e }, isNew: false });
+  };
+
   const openNewExpense = (scope) => {
     if (!getParties(trip).length) {
       alert('כדי לרשום הוצאות צריך קודם להגדיר משפחה בטיול (כפתור העריכה בראש המסך).');
@@ -461,7 +496,10 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
 
   const saveExpense = (expense, rateToSave) =>
     guard(async () => {
-      await setDoc(doc(familyRef, 'trips', trip.id, 'expenses', expense.id), expense);
+      await setDoc(expenseDoc(expense), expense);
+      // הוצאה שעברה בין משותפת לאישית: מוחקים את העותק מהאוסף הקודם
+      const before = expenseForm?.expense;
+      if (before && !expenseForm.isNew && (before.shared === false) !== (expense.shared === false)) await deleteDoc(expenseDoc(before));
       if (rateToSave) await saveRate(rateToSave.date, rateToSave.currency, rateToSave.rate);
       setExpenseForm(null);
     }, 'שגיאה בשמירת ההוצאה.');
@@ -469,7 +507,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const deleteExpense = (expense) => {
     if (!window.confirm('למחוק את ההוצאה?')) return;
     guard(async () => {
-      await deleteDoc(doc(familyRef, 'trips', trip.id, 'expenses', expense.id));
+      await deleteDoc(expenseDoc(expense));
       setExpenseForm(null);
     }, 'שגיאה במחיקת ההוצאה.');
   };
@@ -484,7 +522,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
     if (!window.confirm(`למחוק את הטיול "${trip.title}" עם כל הפעילויות שלו?`)) return;
     guard(async () => {
       await deleteShareInvite(trip.shareCode);
-      await deleteTripCascade(db, familyRef, trip.id);
+      await deleteTripCascade(db, familyRef, trip.id, manageableIds);
       onBack();
     }, 'שגיאה במחיקת הטיול.');
   };
@@ -594,7 +632,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           expenses={expenses}
           shoppingItems={shoppingItems}
           activities={activities}
-          onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          onEdit={editExpense}
         />
       ) : (
       <>
@@ -654,7 +692,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
         showFlights={trip.tripType === 'abroad'}
         expenses={expenses}
         onAddExpense={openNewExpense}
-        onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+        onEditExpense={editExpense}
         onCloseNew={closeNewItem}
       />
 
@@ -775,7 +813,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           tripDays={days}
           expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotelForm.hotel.id }))}
           onAddExpense={openNewExpense}
-          onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          onEditExpense={editExpense}
           onClose={() => (hotelForm.isNew ? closeNewItem({ kind: 'hotel', id: hotelForm.hotel.id }, () => setHotelForm(null)) : setHotelForm(null))}
           onSave={saveHotel}
           onDelete={hotelForm.isNew ? null : () => deleteHotel(hotelForm.hotel)}
@@ -789,7 +827,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           trip={trip}
           expenses={expenses.filter((e) => expenseInScope(e, { kind: 'activity', id: activityForm.activity.id }))}
           onAddExpense={openNewExpense}
-          onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          onEditExpense={editExpense}
           canSchedule={!isGuest}
           onSchedule={scheduleActivity}
           onUnschedule={unscheduleActivity}
@@ -807,7 +845,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
             trip={trip}
             expenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date: daySheet }))}
             onAdd={() => openNewExpense({ kind: 'day', date: daySheet })}
-            onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+            onEdit={editExpense}
           />
         </TripSheet>
       )}

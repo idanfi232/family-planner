@@ -25,6 +25,17 @@ service cloud.firestore {
     function tripAccess(familyId, tripId) {
       return isMember(familyId) || isTripGuest(familyId, tripId);
     }
+    // האם המשתמש רשאי לפעול בשם משפחה בטיול (paidBy = מזהה המשפחה). אורח: רק המשפחה שבחר (guests/{uid}.familyId).
+    // חבר משפחת הבעלים (מנהל הטיול): המשפחה הראשית, ומשפחות שאף אורח עוד לא תפס (claimedFamilyIds).
+    function actsForFamily(familyId, tripId, famId) {
+      return famId is string && famId != '' && (
+        isTripGuest(familyId, tripId)
+          ? get(/databases/$(database)/documents/families/$(familyId)/trips/$(tripId)/guests/$(request.auth.uid)).data.get('familyId', '') == famId
+          : (isMember(familyId) && (
+              famId == get(/databases/$(database)/documents/families/$(familyId)/trips/$(tripId)).data.get('homeFamilyId', '') ||
+              !(famId in get(/databases/$(database)/documents/families/$(familyId)/trips/$(tripId)).data.get('claimedFamilyIds', []))))
+      );
+    }
 
     // פרופיל אישי: כל אחד רק את שלו
     match /users/{uid} {
@@ -91,7 +102,30 @@ service cloud.firestore {
 
         match /{sub}/{docId} {
           allow read, write: if tripAccess(familyId, tripId) &&
-            sub in ['activities', 'expenses', 'packing', 'shopping'];
+            sub in ['activities', 'packing', 'shopping'];
+        }
+
+        // הוצאות משותפות: כולם קוראים, אבל כותבים ומוחקים רק הוצאה של המשפחה שלי
+        match /expenses/{docId} {
+          allow read: if tripAccess(familyId, tripId);
+          allow create: if tripAccess(familyId, tripId) &&
+            actsForFamily(familyId, tripId, request.resource.data.paidBy);
+          allow update: if tripAccess(familyId, tripId) &&
+            actsForFamily(familyId, tripId, resource.data.paidBy) &&
+            actsForFamily(familyId, tripId, request.resource.data.paidBy);
+          allow delete: if tripAccess(familyId, tripId) &&
+            actsForFamily(familyId, tripId, resource.data.paidBy);
+        }
+
+        // הוצאות אישיות: רק המשפחה שרשמה אותן רואה ומשנה (גם מנהל הטיול לא רואה של אחרים)
+        match /personalExpenses/{docId} {
+          allow read, delete: if tripAccess(familyId, tripId) &&
+            actsForFamily(familyId, tripId, resource.data.paidBy);
+          allow create: if tripAccess(familyId, tripId) &&
+            actsForFamily(familyId, tripId, request.resource.data.paidBy);
+          allow update: if tripAccess(familyId, tripId) &&
+            actsForFamily(familyId, tripId, resource.data.paidBy) &&
+            actsForFamily(familyId, tripId, request.resource.data.paidBy);
         }
 
         // אורחים: כל אחד מצטרף בעצמו עם קוד תקף, ואפשר להסיר אורח או לעזוב
@@ -100,6 +134,9 @@ service cloud.firestore {
           allow create: if signedIn() && request.auth.uid == uid &&
             get(/databases/$(database)/documents/tripInvites/$(request.resource.data.code)).data.tripId == tripId &&
             get(/databases/$(database)/documents/tripInvites/$(request.resource.data.code)).data.familyId == familyId;
+          // האורח בוחר משפחה: מעדכן רק את familyId במסמך שלו
+          allow update: if signedIn() && request.auth.uid == uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']);
           allow delete: if isMember(familyId) || (signedIn() && request.auth.uid == uid);
         }
       }

@@ -14,6 +14,8 @@ import {
   getTripDays,
   getParties,
   getMyFamilyId,
+  canManageFamily,
+  isFamilyClaimed,
 } from '../utils/trips';
 
 const TYPE_BADGE = {
@@ -93,12 +95,29 @@ const withFamilies = (trip, uid) => {
 };
 
 // משפחה אחת בטופס הטיול: שם, מספר אנשים והמשתתפים שלה
-function FamilyBlock({ family, isMine, canRemove, members, participants, onChange, onParticipants, onRemove }) {
+function FamilyBlock({ family, isMine, editable, claimed, canRemove, members, participants, onChange, onParticipants, onRemove }) {
+  // משפחה של מישהו אחר: רק צפייה. אי אפשר לשנות את המשתתפים שלה
+  if (!editable) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="font-bold text-slate-800">{family.name}</span>
+          <span className="text-xs font-semibold text-slate-500">{Number(family.memberCount) > 0 ? `${family.memberCount} אנשים` : ''}</span>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {participants.map((p) => (
+            <span key={p.id} className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-800">{p.name}</span>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-slate-400">המשפחה מנוהלת על ידי חבריה. רק הם יכולים לשנות אותה.</p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
       <div className="flex items-end gap-2">
         <label className="block min-w-0 flex-1 text-xs font-semibold text-slate-600">
-          שם המשפחה{isMine ? ' (שלכם)' : ''}
+          שם המשפחה{isMine ? ' (שלכם)' : !claimed ? ' (ממתינה להצטרפות)' : ''}
           <input
             value={family.name}
             onChange={(e) => onChange({ name: e.target.value })}
@@ -143,7 +162,13 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
 
   const effectiveEnd = isDay ? trip.startDate : trip.endDate;
   const rangeInvalid = trip.startDate && effectiveEnd && effectiveEnd < trip.startDate;
-  const familiesValid = trip.families.length > 0 && trip.families.every((f) => f.name.trim());
+  // המשפחה שלי חייבת מספר אנשים ולפחות משתתף אחד; משפחות שמחכות להצטרפות צריכות רק שם
+  const myParticipants = trip.participants.filter((p) => p.familyId === myFamilyId);
+  const myFamily = trip.families.find((f) => f.id === myFamilyId);
+  const familiesValid =
+    trip.families.length > 0 &&
+    trip.families.every((f) => f.name.trim()) &&
+    (!myFamily || (Number(myFamily.memberCount) > 0 && myParticipants.length > 0));
   const canSave = trip.title.trim() && trip.startDate && effectiveEnd && !rangeInvalid && familiesValid;
 
   const updateFamily = (id, patch) => set({ families: trip.families.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
@@ -235,7 +260,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
             <div className="text-sm font-semibold text-slate-700">משפחות ומשתתפים</div>
             <p className="text-xs text-slate-500">
               קודם מגדירים משפחה, ומתחתיה את המשתתפים שלה. הוצאות והתחשבנות הן תמיד לפי משפחות, ואפשר לחלק לפי מספר האנשים בכל משפחה.
-              משפחה אחרת מצטרפת בעצמה דרך קישור שיתוף.
+              משפחה אחרת מצטרפת דרך קישור שיתוף ובוחרת משפחה שהגדרתם כאן. כל משפחה מנהלת רק את המשתתפים וההוצאות של עצמה.
             </p>
           </div>
           {trip.families.map((f) => (
@@ -243,7 +268,9 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
               key={f.id}
               family={f}
               isMine={f.id === myFamilyId}
-              canRemove={f.id !== myFamilyId && trip.families.length > 1}
+              editable={canManageFamily(trip, f.id, myFamilyId, isGuest)}
+              claimed={isFamilyClaimed(trip, f.id)}
+              canRemove={!isGuest && f.id !== myFamilyId && !isFamilyClaimed(trip, f.id) && trip.families.length > 1}
               members={members}
               participants={trip.participants.filter((p) => p.familyId === f.id)}
               onChange={(patch) => updateFamily(f.id, patch)}
@@ -251,6 +278,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
               onRemove={() => removeFamily(f.id)}
             />
           ))}
+          {!isGuest && (
           <button
             type="button"
             onClick={() => set({ families: [...trip.families, { id: `fam_${Date.now()}`, name: '', memberCount: '', uids: [] }] })}
@@ -258,6 +286,10 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
           >
             <Plus className="h-3.5 w-3.5" /> הוסף משפחה
           </button>
+          )}
+          {myFamily && !familiesValid && trip.families.every((f) => f.name.trim()) && (
+            <p className="text-xs font-semibold text-rose-600">חובה להזין מספר אנשים ולפחות משתתף אחד במשפחה שלכם.</p>
+          )}
         </div>
       </TripSheet>
     </form>

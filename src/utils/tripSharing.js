@@ -52,6 +52,7 @@ export async function joinTripByCode(user, rawCode, ownFamilyId) {
     await setDoc(guestRef, {
       uid: user.uid,
       code,
+      familyId: '',
       email: user.email || '',
       displayName: user.displayName || '',
       joinedAt: serverTimestamp(),

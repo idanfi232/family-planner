@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr } from './dates';
 import { DAYS_OF_WEEK } from '../types/models';
 
@@ -11,7 +11,8 @@ export const TRIP_TYPES = [
 export const getTripTypeName = (id) => TRIP_TYPES.find((t) => t.id === id)?.name || '';
 
 // תת-אוספים של טיול (נמחקים יחד עם הטיול)
-export const TRIP_SUBCOLLECTIONS = ['activities', 'expenses', 'packing', 'shopping', 'guests'];
+// expenses = הוצאות משותפות (כולם רואים), personalExpenses = הוצאות אישיות (רק המשפחה שרשמה אותן)
+export const TRIP_SUBCOLLECTIONS = ['activities', 'expenses', 'personalExpenses', 'packing', 'shopping', 'guests'];
 
 export const hasLodging = (trip) => trip?.tripType !== 'domestic_day';
 
@@ -299,6 +300,14 @@ export const getMyFamilyId = (trip, uid, isGuest) => {
   return (parties.some((p) => p.id === trip.homeFamilyId) ? trip.homeFamilyId : parties[0]?.id) || '';
 };
 
+// משפחה "נתפסה" אם משתמש מחובר שייך אליה (אורח שבחר אותה). את המשפחה הראשית מנהל הטיול
+export const isFamilyClaimed = (trip, familyId) =>
+  (trip.claimedFamilyIds || []).includes(familyId) || (getParties(trip).find((p) => p.id === familyId)?.uids || []).length > 0;
+
+// מי רשאי לשנות משפחה (משתתפים והוצאות שלה): המשפחה עצמה. מנהל הטיול רק במשפחות שאף משתמש עוד לא תפס
+export const canManageFamily = (trip, familyId, myFamilyId, isGuest) =>
+  Boolean(familyId) && (familyId === myFamilyId || (!isGuest && !isFamilyClaimed(trip, familyId)));
+
 // משקל משפחה בחלוקה לפי מספר האנשים (ברירת מחדל 1)
 export const familyWeight = (party) => Math.max(1, Math.round(Number(party?.memberCount) || 1));
 
@@ -583,11 +592,23 @@ export const getTripStatus = (trip, todayStr = getTodayStr()) => {
 };
 
 // מחיקת טיול כולל כל תתי-האוספים שלו (Firestore לא מוחק אותם אוטומטית)
-export const deleteTripCascade = async (db, familyRef, tripId) => {
+export const deleteTripCascade = async (db, familyRef, tripId, personalFamilyIds = []) => {
   const refs = [];
   for (const sub of TRIP_SUBCOLLECTIONS) {
-    const snap = await getDocs(collection(familyRef, 'trips', tripId, sub));
-    snap.forEach((d) => refs.push(d.ref));
+    try {
+      // הוצאות אישיות נקראות רק לפי משפחה (הכללים לא מאפשרים לקרוא את כולן)
+      if (sub === 'personalExpenses') {
+        for (const id of personalFamilyIds) {
+          const snap = await getDocs(query(collection(familyRef, 'trips', tripId, sub), where('paidBy', '==', id)));
+          snap.forEach((d) => refs.push(d.ref));
+        }
+      } else {
+        const snap = await getDocs(collection(familyRef, 'trips', tripId, sub));
+        snap.forEach((d) => refs.push(d.ref));
+      }
+    } catch (err) {
+      console.error(`Could not list ${sub} for deletion:`, err);
+    }
   }
   refs.push(doc(familyRef, 'trips', tripId));
   for (let i = 0; i < refs.length; i += 400) {
