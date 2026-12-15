@@ -164,7 +164,7 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
       }
     >
       <Field label="חברת השכרה / דגם">
-        <input value={car.company} onChange={(e) => set({ company: e.target.value })} className={fieldClass} autoFocus />
+        <input value={car.company} onChange={(e) => set({ company: e.target.value })} className={fieldClass} autoFocus={isNew} />
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="מקום איסוף">

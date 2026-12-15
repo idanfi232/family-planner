@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck,
+  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -70,7 +70,7 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
       }
     >
       <Field label="שם המלון / המקום">
-        <input value={hotel.name} onChange={(e) => set({ name: e.target.value })} className={fieldClass} autoFocus />
+        <input value={hotel.name} onChange={(e) => set({ name: e.target.value })} className={fieldClass} autoFocus={isNew} />
       </Field>
       <Field label="יעד / עיר">
         <input value={hotel.destination} onChange={(e) => set({ destination: e.target.value })} className={fieldClass} />
@@ -135,7 +135,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
       }
     >
       <Field label="מה עושים?">
-        <input value={act.title} onChange={(e) => set({ title: e.target.value })} placeholder="למשל: סיור בסירמיונה" className={fieldClass} autoFocus />
+        <input value={act.title} onChange={(e) => set({ title: e.target.value })} placeholder="למשל: סיור בסירמיונה" className={fieldClass} autoFocus={isNew} />
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="יום">
@@ -254,13 +254,24 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
             יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
           </div>
         )}
-        <button
-          type="button"
-          onClick={() => onEditNote(date)}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-800"
-        >
-          <StickyNote className="h-3.5 w-3.5" /> {note ? 'ערוך הערה' : 'הערה'}
-        </button>
+        <div className="flex items-center gap-0.5">
+          {onOpenDay && (
+            <button
+              type="button"
+              onClick={() => onOpenDay(date)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-white"
+            >
+              <Wallet className="h-3.5 w-3.5" /> הוצאות
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onEditNote(date)}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-800"
+          >
+            <StickyNote className="h-3.5 w-3.5" /> {note ? 'ערוך הערה' : 'הערה'}
+          </button>
+        </div>
       </div>
       {note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
       {logistics.length > 0 && (
@@ -300,7 +311,8 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const [collapsed, setCollapsed] = useState({});
   const [expenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
-  const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה)
+  const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
+  const [daySheet, setDaySheet] = useState(null); // יום שנפתח כחלון קופץ מהסקירה (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
 
@@ -458,7 +470,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         note={dayNotes[date]}
         logistics={getDayLogistics(trip, date)}
         activities={activitiesByDate[date] || []}
-        onOpenDay={activeDay ? null : setViewDay}
+        onOpenDay={activeDay ? null : setDaySheet}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -729,6 +741,26 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           onSave={saveActivity}
           onDelete={activityForm.isNew ? null : () => deleteActivity(activityForm.activity)}
         />
+      )}
+      {daySheet && (
+        <TripSheet title={`${formatDayLabel(daySheet)} · הוצאות`} onClose={() => setDaySheet(null)}>
+          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(daySheet)) && (
+            <p className="text-xs font-semibold text-slate-500">לינה: {hotels.find((h) => (byHotel[h.id] || []).includes(daySheet)).name}</p>
+          )}
+          <ExpensesBlock
+            trip={trip}
+            expenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date: daySheet }))}
+            onAdd={() => openNewExpense({ kind: 'day', date: daySheet })}
+            onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          />
+          <button
+            type="button"
+            onClick={() => { setViewDay(daySheet); setDaySheet(null); }}
+            className="w-full rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-800 hover:bg-sky-100"
+          >
+            פתח את היום במסך מלא
+          </button>
+        </TripSheet>
       )}
       {expenseForm && (
         <ExpenseForm

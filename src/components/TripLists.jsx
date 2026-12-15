@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Minus, Trash2, Pencil, CheckCircle2, Circle, Backpack, ShoppingBasket } from 'lucide-react';
+import { Plus, Minus, Trash2, CheckCircle2, Circle, Backpack, ShoppingBasket } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import { getParties, partyName, getExactRate, fetchRateToIls, CURRENCIES, currencyLabel, formatMoney } from '../utils/trips';
@@ -51,7 +51,7 @@ function PackingForm({ initial, trip, onClose, onSave, onDelete }) {
           <button
             type="button"
             disabled={!item.title.trim()}
-            onClick={() => onSave({ ...item, title: item.title.trim(), category: item.category.trim() })}
+            onClick={() => onSave({ ...item, title: item.title.trim(), quantity: String(item.quantity || '').trim(), category: (item.category || '').trim() })}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -60,19 +60,24 @@ function PackingForm({ initial, trip, onClose, onSave, onDelete }) {
       }
     >
       <Field label="פריט">
-        <input value={item.title} onChange={(e) => set({ title: e.target.value })} className={fieldClass} autoFocus />
+        <input value={item.title} onChange={(e) => set({ title: e.target.value })} className={fieldClass} />
       </Field>
-      <Field label="של מי?">
-        <select value={item.assignedTo || SHARED} onChange={(e) => set({ assignedTo: e.target.value })} className={fieldClass}>
-          <option value={SHARED}>משותף</option>
-          {participants.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          {item.assignedTo && item.assignedTo !== SHARED && !participants.some((p) => p.id === item.assignedTo) && (
-            <option value={item.assignedTo}>משתתף שהוסר</option>
-          )}
-        </select>
-      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="כמות">
+          <input type="number" inputMode="numeric" min="1" value={item.quantity || ''} onChange={(e) => set({ quantity: e.target.value })} placeholder="1" className={fieldClass} />
+        </Field>
+        <Field label="של מי?">
+          <select value={item.assignedTo || SHARED} onChange={(e) => set({ assignedTo: e.target.value })} className={fieldClass}>
+            <option value={SHARED}>משותף</option>
+            {participants.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {item.assignedTo && item.assignedTo !== SHARED && !participants.some((p) => p.id === item.assignedTo) && (
+              <option value={item.assignedTo}>משתתף שהוסר</option>
+            )}
+          </select>
+        </Field>
+      </div>
       <Field label="קטגוריה (אופציונלי)">
-        <input list="trip-pack-categories" value={item.category} onChange={(e) => set({ category: e.target.value })} className={fieldClass} />
+        <input list="trip-pack-categories" value={item.category || ''} onChange={(e) => set({ category: e.target.value })} className={fieldClass} />
         <datalist id="trip-pack-categories">
           {PACKING_CATEGORIES.map((c) => <option key={c} value={c} />)}
         </datalist>
@@ -81,11 +86,42 @@ function PackingForm({ initial, trip, onClose, onSave, onDelete }) {
   );
 }
 
-// ציוד מהבית: רשימת אריזה אחת לכל הטיול
+// שורה בטבלה שלחיצה עליה פותחת עריכה (הוי בתוכה לא פותח עריכה)
+function TableRow({ gridCols, onOpen, children }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target === e.currentTarget) onOpen();
+      }}
+      className={`grid ${gridCols} cursor-pointer items-center gap-x-1.5 border-b border-slate-100 px-2 py-2 last:border-b-0 hover:bg-slate-50`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function CheckCell({ checked, onToggle, labelOn, labelOff }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      aria-label={checked ? labelOn : labelOff}
+      className="flex justify-center"
+    >
+      {checked ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5 text-slate-300" />}
+    </button>
+  );
+}
+
+// ציוד מהבית: רשימת אריזה אחת לכל הטיול, באותה תצוגה של קניות הטיול
 export function PackingList({ trip, familyRef }) {
   const items = useTripCollection(familyRef, trip.id, 'packing');
   const [title, setTitle] = useState('');
   const [owner, setOwner] = useState(SHARED);
+  const [quantity, setQuantity] = useState(1);
   const [editing, setEditing] = useState(null);
   const participants = trip.participants || [];
 
@@ -103,9 +139,11 @@ export function PackingList({ trip, familyRef }) {
     const text = title.trim();
     if (!text) return;
     const id = newId('pack');
+    const qty = quantity > 1 ? String(quantity) : '';
     setTitle('');
+    setQuantity(1);
     guard(
-      () => setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: text, category: '', assignedTo: owner, isPacked: false, created_at: Date.now() }),
+      () => setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: text, quantity: qty, category: '', assignedTo: owner, isPacked: false, created_at: Date.now() }),
       'שגיאה בהוספת הפריט.'
     );
   };
@@ -127,24 +165,31 @@ export function PackingList({ trip, familyRef }) {
     }, 'שגיאה במחיקת הפריט.');
   };
 
-  const renderRow = (item) => (
-    <div key={item.id} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-      <button type="button" onClick={() => toggle(item)} aria-label={item.isPacked ? 'סמן כלא ארוז' : 'סמן כארוז'} className="shrink-0">
-        {item.isPacked ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5 text-slate-300" />}
-      </button>
-      <div className="min-w-0 flex-1">
-        <div className={`break-words text-sm font-bold ${item.isPacked ? 'text-slate-400 line-through' : 'text-slate-900'}`}>{item.title}</div>
-        {(item.category || (item.assignedTo && item.assignedTo !== SHARED)) && (
-          <div className="text-[11px] text-slate-500">
-            {item.assignedTo && item.assignedTo !== SHARED ? partyOrParticipant(trip, item.assignedTo) : ''}
-            {item.assignedTo && item.assignedTo !== SHARED && item.category ? ' · ' : ''}
-            {item.category}
-          </div>
-        )}
-      </div>
-      <button type="button" onClick={() => setEditing({ ...item, category: item.category || '' })} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פריט">
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
+  // טבלה: וי | שם הפריט | כמות | של מי. לחיצה על שורה פותחת עריכה
+  const gridCols = 'grid-cols-[1.5rem_minmax(0,1fr)_2.25rem_4.5rem]';
+  const renderRow = (item) => {
+    const own = item.assignedTo && item.assignedTo !== SHARED;
+    return (
+      <TableRow key={item.id} gridCols={gridCols} onOpen={() => setEditing({ ...item })}>
+        <CheckCell checked={item.isPacked} onToggle={() => toggle(item)} labelOn="סמן כלא ארוז" labelOff="סמן כארוז" />
+        <div className="min-w-0">
+          <div className={`truncate text-sm font-bold ${item.isPacked ? 'text-slate-400 line-through' : 'text-slate-900'}`} title={item.title}>{item.title}</div>
+          {item.category && <div className="truncate text-[11px] text-slate-500">{item.category}</div>}
+        </div>
+        <div className="text-center text-sm font-bold text-slate-700">{item.quantity || '1'}</div>
+        <div className="truncate text-center text-[11px] font-semibold text-sky-800">
+          {own ? partyOrParticipant(trip, item.assignedTo) : <span className="text-slate-400">משותף</span>}
+        </div>
+      </TableRow>
+    );
+  };
+
+  const header = (
+    <div className={`grid ${gridCols} items-center gap-x-1.5 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-bold text-slate-500`}>
+      <span />
+      <span>פריט</span>
+      <span className="text-center">כמות</span>
+      <span className="text-center">של מי</span>
     </div>
   );
 
@@ -152,23 +197,24 @@ export function PackingList({ trip, familyRef }) {
     <div className="space-y-3">
       {items.length > 0 && <ProgressBar done={done} total={items.length} />}
 
-      <form onSubmit={addItem} className="flex gap-1.5">
+      <form onSubmit={addItem} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="הוסף פריט לאריזה"
-          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+          placeholder="הוסף פריט לאריזה..."
+          className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
         />
         <select
           value={owner}
           onChange={(e) => setOwner(e.target.value)}
           aria-label="של מי הפריט"
-          className="w-24 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-2 py-2 text-sm font-semibold text-slate-700"
+          className="w-20 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-1.5 py-2 text-xs font-semibold text-slate-700 sm:w-28 sm:text-sm"
         >
           <option value={SHARED}>משותף</option>
           {participants.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <button type="submit" disabled={!title.trim()} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-300" aria-label="הוסף">
+        <QtyStepper qty={quantity} setQty={setQuantity} />
+        <button type="submit" disabled={!title.trim()} title="הוסף לרשימת הציוד" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-300" aria-label="הוסף">
           <Plus className="h-4 w-4" />
         </button>
       </form>
@@ -177,14 +223,15 @@ export function PackingList({ trip, familyRef }) {
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <Backpack className="mx-auto h-8 w-8 text-slate-300" />
           <p className="mt-2 text-sm font-semibold text-slate-700">רשימת הציוד ריקה</p>
-          <p className="mt-1 text-xs text-slate-500">הוסיפו פריטים לאריזה, ואפשר לבחור לכל פריט של מי הוא.</p>
+          <p className="mt-1 text-xs text-slate-500">הוסיפו פריטים לאריזה, עם כמות ושל מי הם.</p>
         </div>
       ) : (
-        <div className="space-y-1.5">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+          {header}
           {open.map(renderRow)}
           {packed.length > 0 && (
             <>
-              <div className="px-1 pt-2 text-xs font-bold text-slate-400">ארוז ({packed.length})</div>
+              <div className="border-y border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-400">ארוז ({packed.length})</div>
               {packed.map(renderRow)}
             </>
           )}
@@ -236,7 +283,7 @@ function ShoppingForm({ initial, trip, onClose, onSave, onDelete }) {
       }
     >
       <Field label="פריט">
-        <input value={item.title} onChange={(e) => set({ title: e.target.value })} className={fieldClass} autoFocus />
+        <input value={item.title} onChange={(e) => set({ title: e.target.value })} className={fieldClass} />
       </Field>
       <Field label="כמות">
         <input value={item.quantity || ''} onChange={(e) => set({ quantity: e.target.value })} className={fieldClass} />
@@ -331,25 +378,20 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
     }, 'שגיאה במחיקת הפריט.');
   };
 
-  // טבלה: וי | שם הפריט | עריכה | כמות | אחראי | מחיר. העמודות קבועות כדי שהכול יישר
+  // טבלה: וי | שם הפריט | כמות | אחראי | מחיר. העמודות קבועות כדי שהכול יישר. לחיצה על שורה פותחת עריכה
   const hasPrice = items.some((i) => Number(i.price) > 0);
   const gridCols = hasPrice
-    ? 'grid-cols-[1.5rem_minmax(0,1fr)_1.75rem_2.25rem_4.25rem_4rem]'
-    : 'grid-cols-[1.5rem_minmax(0,1fr)_1.75rem_2.25rem_4.5rem]';
+    ? 'grid-cols-[1.5rem_minmax(0,1fr)_2.25rem_4.25rem_4rem]'
+    : 'grid-cols-[1.5rem_minmax(0,1fr)_2.25rem_4.5rem]';
 
   const renderRow = (item) => {
     const counted = item.isBought && Number(item.price) > 0 && item.assignedTo;
     return (
-      <div key={item.id} className={`grid ${gridCols} items-center gap-x-1.5 border-b border-slate-100 px-2 py-2 last:border-b-0`}>
-        <button type="button" onClick={() => toggle(item)} aria-label={item.isBought ? 'סמן כלא נקנה' : 'סמן כנקנה'} className="flex justify-center">
-          {item.isBought ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5 text-slate-300" />}
-        </button>
+      <TableRow key={item.id} gridCols={gridCols} onOpen={() => setEditing({ ...item })}>
+        <CheckCell checked={item.isBought} onToggle={() => toggle(item)} labelOn="סמן כלא נקנה" labelOff="סמן כנקנה" />
         <div className={`truncate text-sm font-bold ${item.isBought ? 'text-slate-400 line-through' : 'text-slate-900'}`} title={item.title}>
           {item.title}
         </div>
-        <button type="button" onClick={() => setEditing({ ...item })} className="flex justify-center rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פריט">
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
         <div className="text-center text-sm font-bold text-slate-700">{item.quantity || '1'}</div>
         <div className="truncate text-center text-[11px] font-semibold text-sky-800" title={item.assignedTo ? partyName(trip, item.assignedTo) : ''}>
           {item.assignedTo ? partyName(trip, item.assignedTo) : <span className="text-slate-300">—</span>}
@@ -359,7 +401,7 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
             {Number(item.price) > 0 ? formatMoney(item.price, item.currency || 'ILS') : ''}
           </div>
         )}
-      </div>
+      </TableRow>
     );
   };
 
@@ -367,7 +409,6 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
     <div className={`grid ${gridCols} items-center gap-x-1.5 border-b border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-bold text-slate-500`}>
       <span />
       <span>פריט</span>
-      <span />
       <span className="text-center">כמות</span>
       <span className="text-center">אחראי</span>
       {hasPrice && <span className="text-center">מחיר</span>}

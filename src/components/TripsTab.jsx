@@ -120,7 +120,7 @@ function TripForm({ initial, members, onClose, onSave }) {
             onChange={(e) => set({ title: e.target.value })}
             placeholder="למשל: חופשה בצפון איטליה"
             className={fieldClass}
-            autoFocus
+            autoFocus={!initial.title}
           />
         </Field>
 

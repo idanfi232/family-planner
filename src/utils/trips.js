@@ -236,19 +236,47 @@ export const resolveExpense = (trip, e) => {
 
 const rateCache = new Map();
 
-// שער עדכני מול השקל (Frankfurter, שערי בנקים מרכזיים). לתאריך עתידי מחזיר את השער האחרון
+// בקשה עם הגבלת זמן, כדי שמסך לא יישאר תקוע על "מביא שער" אם הרשת איטית או חסומה
+const fetchJson = async (url, ms = 7000) => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`request failed: ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+// שער עדכני מול השקל. מקור ראשי: Frankfurter (שערי בנקים מרכזיים). אם נכשל: מאגר currency-api דרך jsDelivr.
+// לתאריך עתידי מחזיר את השער האחרון
 export const fetchRateToIls = async (currency, date) => {
   if (!currency || currency === 'ILS') return 1;
   const useDate = date && date <= getTodayStr() ? date : '';
   const key = `${currency}:${useDate}`;
   if (rateCache.has(key)) return rateCache.get(key);
-  const res = await fetch(`https://api.frankfurter.dev/v2/rate/${encodeURIComponent(currency)}/ILS${useDate ? `?date=${useDate}` : ''}`);
-  if (!res.ok) throw new Error(`rate request failed: ${res.status}`);
-  const data = await res.json();
-  const rate = Math.round(Number(data.rate) * 10000) / 10000;
-  if (!(rate > 0)) throw new Error('rate missing in response');
-  rateCache.set(key, rate);
-  return rate;
+
+  const sources = [
+    async () => (await fetchJson(`https://api.frankfurter.dev/v2/rate/${encodeURIComponent(currency)}/ILS${useDate ? `?date=${useDate}` : ''}`)).rate,
+    async () => {
+      const data = await fetchJson(`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${useDate || 'latest'}/v1/currencies/${currency.toLowerCase()}.json`);
+      return data?.[currency.toLowerCase()]?.ils;
+    },
+  ];
+  let lastError = new Error('no rate source');
+  for (const source of sources) {
+    try {
+      const rate = Math.round(Number(await source()) * 10000) / 10000;
+      if (rate > 0) {
+        rateCache.set(key, rate);
+        return rate;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
 };
 
 // ---------- משתתפי ההוצאות (נפרדים ממשתתפי הטיול, למשל משפחות) ----------

@@ -25,6 +25,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const [exp, setExp] = useState({ ...initial, amount: initial.amount === '' ? '' : String(initial.amount) });
   const [fetched, setFetched] = useState({ key: '', rate: 0, failed: false });
   const [rateText, setRateText] = useState(''); // שער שהוקלד ידנית (דריסה)
+  const [attempt, setAttempt] = useState(0); // מספר ניסיונות להביא שער (לכפתור "נסה שוב")
   const set = (patch) => setExp((prev) => ({ ...prev, ...patch }));
   const parties = getParties(trip);
   const currency = exp.currency || 'ILS';
@@ -43,7 +44,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
       .then((rate) => { if (!cancelled) setFetched({ key, rate, failed: false }); })
       .catch(() => { if (!cancelled) setFetched({ key, rate: 0, failed: true }); });
     return () => { cancelled = true; };
-  }, [needsFetch, currency, rateDate, key]);
+  }, [needsFetch, currency, rateDate, key, attempt]);
 
   const baseRate = exactRate || legacyRate || fetchedHere?.rate || 0; // השער המחושב
   const rateShown = rateText !== '' ? rateText : baseRate ? String(baseRate) : '';
@@ -110,7 +111,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
       </div>
 
       <Field label="על מה שילמתם?">
-        <input value={exp.title} onChange={(e) => set({ title: e.target.value })} placeholder="למשל: כרטיסים לפארק" className={fieldClass} autoFocus />
+        <input value={exp.title} onChange={(e) => set({ title: e.target.value })} placeholder="למשל: כרטיסים לפארק" className={fieldClass} autoFocus={isNew} />
       </Field>
 
       <div className="grid grid-cols-2 gap-2">
@@ -152,7 +153,12 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
             ) : baseRate ? (
               <>{baseSource}. אפשר לשנות את השער בשדה.</>
             ) : fetchedHere?.failed ? (
-              <span className="font-semibold text-rose-700">לא הצלחנו להביא שער עדכני. הקלידו שער ידנית.</span>
+              <span className="font-semibold text-rose-700">
+                לא הצלחנו להביא שער עדכני. הקלידו שער ידנית או{' '}
+                <button type="button" onClick={() => { setFetched({ key: '', rate: 0, failed: false }); setAttempt((n) => n + 1); }} className="font-bold text-sky-700 underline">
+                  נסו שוב
+                </button>
+              </span>
             ) : (
               <>מביא שער עדכני...</>
             )}
