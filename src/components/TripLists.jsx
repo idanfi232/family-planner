@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Trash2, Pencil, CheckCircle2, Circle, Backpack, ShoppingBasket } from 'lucide-react';
+import { Plus, Minus, Trash2, Pencil, CheckCircle2, Circle, Backpack, ShoppingBasket } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import { getParties, partyName, getExactRate, fetchRateToIls, CURRENCIES, currencyLabel, formatMoney } from '../utils/trips';
 import { getTodayStr } from '../utils/dates';
 import { useTripCollection } from '../utils/tripData';
 
+const SHARED = 'shared';
 const PACKING_CATEGORIES = ['בגדים', 'מסמכים', 'אלקטרוניקה', 'תרופות והיגיינה', 'ילדים', 'אחר'];
 
 const newId = (prefix) => `${prefix}_${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
@@ -19,6 +20,9 @@ const guard = async (fn, message) => {
   }
 };
 
+// שם משתתף בטיול לפי מזהה
+const partyOrParticipant = (trip, id) => (trip.participants || []).find((p) => p.id === id)?.name || 'משתתף שהוסר';
+
 function ProgressBar({ done, total }) {
   const pct = total ? Math.round((done / total) * 100) : 0;
   return (
@@ -31,9 +35,10 @@ function ProgressBar({ done, total }) {
   );
 }
 
-function PackingForm({ initial, onClose, onSave, onDelete }) {
+function PackingForm({ initial, trip, onClose, onSave, onDelete }) {
   const [item, setItem] = useState(initial);
   const set = (patch) => setItem((prev) => ({ ...prev, ...patch }));
+  const participants = trip.participants || [];
   return (
     <TripSheet
       title="עריכת פריט"
@@ -57,6 +62,15 @@ function PackingForm({ initial, onClose, onSave, onDelete }) {
       <Field label="פריט">
         <input value={item.title} onChange={(e) => set({ title: e.target.value })} className={fieldClass} autoFocus />
       </Field>
+      <Field label="של מי?">
+        <select value={item.assignedTo || SHARED} onChange={(e) => set({ assignedTo: e.target.value })} className={fieldClass}>
+          <option value={SHARED}>משותף</option>
+          {participants.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {item.assignedTo && item.assignedTo !== SHARED && !participants.some((p) => p.id === item.assignedTo) && (
+            <option value={item.assignedTo}>משתתף שהוסר</option>
+          )}
+        </select>
+      </Field>
       <Field label="קטגוריה (אופציונלי)">
         <input list="trip-pack-categories" value={item.category} onChange={(e) => set({ category: e.target.value })} className={fieldClass} />
         <datalist id="trip-pack-categories">
@@ -71,7 +85,9 @@ function PackingForm({ initial, onClose, onSave, onDelete }) {
 export function PackingList({ trip, familyRef }) {
   const items = useTripCollection(familyRef, trip.id, 'packing');
   const [title, setTitle] = useState('');
+  const [owner, setOwner] = useState(SHARED);
   const [editing, setEditing] = useState(null);
+  const participants = trip.participants || [];
 
   const done = items.filter((i) => i.isPacked).length;
   const { open, packed } = useMemo(() => {
@@ -89,7 +105,7 @@ export function PackingList({ trip, familyRef }) {
     const id = newId('pack');
     setTitle('');
     guard(
-      () => setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: text, category: '', isPacked: false, created_at: Date.now() }),
+      () => setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: text, category: '', assignedTo: owner, isPacked: false, created_at: Date.now() }),
       'שגיאה בהוספת הפריט.'
     );
   };
@@ -118,7 +134,13 @@ export function PackingList({ trip, familyRef }) {
       </button>
       <div className="min-w-0 flex-1">
         <div className={`break-words text-sm font-bold ${item.isPacked ? 'text-slate-400 line-through' : 'text-slate-900'}`}>{item.title}</div>
-        {item.category && <div className="text-[11px] text-slate-500">{item.category}</div>}
+        {(item.category || (item.assignedTo && item.assignedTo !== SHARED)) && (
+          <div className="text-[11px] text-slate-500">
+            {item.assignedTo && item.assignedTo !== SHARED ? partyOrParticipant(trip, item.assignedTo) : ''}
+            {item.assignedTo && item.assignedTo !== SHARED && item.category ? ' · ' : ''}
+            {item.category}
+          </div>
+        )}
       </div>
       <button type="button" onClick={() => setEditing({ ...item, category: item.category || '' })} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פריט">
         <Pencil className="h-3.5 w-3.5" />
@@ -137,7 +159,16 @@ export function PackingList({ trip, familyRef }) {
           placeholder="הוסף פריט לאריזה"
           className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
         />
-        <button type="submit" disabled={!title.trim()} className="inline-flex shrink-0 items-center rounded-xl bg-sky-600 px-3 text-white hover:bg-sky-700 disabled:bg-slate-300" aria-label="הוסף">
+        <select
+          value={owner}
+          onChange={(e) => setOwner(e.target.value)}
+          aria-label="של מי הפריט"
+          className="w-24 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-2 py-2 text-sm font-semibold text-slate-700"
+        >
+          <option value={SHARED}>משותף</option>
+          {participants.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <button type="submit" disabled={!title.trim()} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-300" aria-label="הוסף">
           <Plus className="h-4 w-4" />
         </button>
       </form>
@@ -146,7 +177,7 @@ export function PackingList({ trip, familyRef }) {
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <Backpack className="mx-auto h-8 w-8 text-slate-300" />
           <p className="mt-2 text-sm font-semibold text-slate-700">רשימת הציוד ריקה</p>
-          <p className="mt-1 text-xs text-slate-500">הוסיפו פריטים לאריזה, ואפשר לשייך לכל פריט קטגוריה.</p>
+          <p className="mt-1 text-xs text-slate-500">הוסיפו פריטים לאריזה, ואפשר לבחור לכל פריט של מי הוא.</p>
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -160,7 +191,22 @@ export function PackingList({ trip, familyRef }) {
         </div>
       )}
 
-      {editing && <PackingForm initial={editing} onClose={() => setEditing(null)} onSave={saveEdit} onDelete={removeEdit} />}
+      {editing && <PackingForm initial={editing} trip={trip} onClose={() => setEditing(null)} onSave={saveEdit} onDelete={removeEdit} />}
+    </div>
+  );
+}
+
+// בורר כמות קטן, כמו בלשונית הקניות הרגילה
+function QtyStepper({ qty, setQty }) {
+  return (
+    <div className="flex shrink-0 items-center rounded-xl border border-slate-300 bg-slate-50 p-0.5">
+      <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="הפחת כמות" className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900">
+        <Minus className="h-3 w-3" />
+      </button>
+      <span className="min-w-[1.4rem] text-center text-xs font-bold text-slate-900 sm:text-sm">{qty}</span>
+      <button type="button" onClick={() => setQty((q) => q + 1)} aria-label="הוסף כמות" className="flex h-7 w-6 items-center justify-center rounded-lg text-slate-600 hover:bg-white hover:text-slate-900">
+        <Plus className="h-3 w-3" />
+      </button>
     </div>
   );
 }
@@ -219,7 +265,7 @@ function ShoppingForm({ initial, trip, onClose, onSave, onDelete }) {
 // רשימת קניות לטיול: נפרדת מהקניות הרגילות של הבית. פריט שנקנה עם מחיר ואחראי נספר בהוצאות
 export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
   const [title, setTitle] = useState('');
-  const [quantity, setQuantity] = useState('');
+  const [quantity, setQuantity] = useState(1);
   const [assignTo, setAssignTo] = useState('');
   const [editing, setEditing] = useState(null);
   const parties = getParties(trip);
@@ -251,9 +297,9 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
     const text = title.trim();
     if (!text) return;
     const id = newId('shop');
-    const qty = quantity.trim();
+    const qty = quantity > 1 ? String(quantity) : '';
     setTitle('');
-    setQuantity('');
+    setQuantity(1);
     guard(
       () => setDoc(itemRef(id), { id, title: text, quantity: qty, assignedTo: assignTo, price: '', currency: 'ILS', isBought: false, created_at: Date.now() }),
       'שגיאה בהוספת הפריט.'
@@ -317,33 +363,26 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
       <p className="text-xs text-slate-500">קניות לטיול בלבד (מזון, מתנות, ציוד שחסר). הרשימה הזו לא מתערבבת עם קניות הבית.</p>
       {items.length > 0 && <ProgressBar done={bought.length} total={items.length} />}
 
-      <form onSubmit={addItem} className="space-y-1.5">
+      <form onSubmit={addItem} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="מה צריך לקנות?"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+          placeholder="הוסף מוצר לקנייה..."
+          className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
         />
-        <div className="flex gap-1.5">
-          <input
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-            placeholder="כמות"
-            className="w-20 shrink-0 rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-          />
-          <select
-            value={assignTo}
-            onChange={(e) => setAssignTo(e.target.value)}
-            aria-label="מי אחראי"
-            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-700"
-          >
-            <option value="">מי אחראי? (אופציונלי)</option>
-            {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <button type="submit" disabled={!title.trim()} className="inline-flex shrink-0 items-center rounded-xl bg-sky-600 px-3 text-white hover:bg-sky-700 disabled:bg-slate-300" aria-label="הוסף">
-            <Plus className="h-4 w-4" />
-          </button>
-        </div>
+        <select
+          value={assignTo}
+          onChange={(e) => setAssignTo(e.target.value)}
+          aria-label="מי אחראי"
+          className="w-20 shrink-0 rounded-xl border border-slate-300 bg-slate-50 px-1.5 py-2 text-xs font-semibold text-slate-700 sm:w-28 sm:text-sm"
+        >
+          <option value="">מי?</option>
+          {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <QtyStepper qty={quantity} setQty={setQuantity} />
+        <button type="submit" disabled={!title.trim()} title="הוסף לרשימת קניות" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-300" aria-label="הוסף">
+          <Plus className="h-4 w-4" />
+        </button>
       </form>
 
       {items.length === 0 ? (

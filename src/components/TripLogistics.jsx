@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Plane, Car, Plus, Pencil, Trash2, ExternalLink } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass } from './TripSheet';
-import { ExpenseTotalButton } from './TripExpenses';
+import { ExpensesBlock } from './TripExpenses';
 import {
   createEmptyFlight,
   createEmptyLeg,
@@ -10,7 +10,7 @@ import {
   normalizeFlights,
   getFlightLegs,
   legHasContent,
-  hasCar,
+  getCars,
   safeUrl,
   formatFlightRoute,
   formatShortDate,
@@ -62,7 +62,7 @@ function LegFields({ title, leg, onChange }) {
 }
 
 // הזמנת טיסה: הלוך וחזור במסך אחד
-function FlightForm({ initial, isNew, trip, onClose, onSave, onDelete }) {
+function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpense, onSaveRate, onClose, onSave, onDelete }) {
   const [f, setF] = useState(() => ({
     ...initial,
     outbound: initial.outbound || createEmptyLeg('', '', trip.startDate || ''),
@@ -121,11 +121,23 @@ function FlightForm({ initial, isNew, trip, onClose, onSave, onDelete }) {
       <Field label="הערות">
         <textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+        <ExpensesBlock
+          trip={trip}
+          expenses={expenses}
+          rateDate={f.outbound.depDate || trip.startDate}
+          showRates
+          onAdd={() => onAddExpense({ kind: 'flight', id: f.id, date: f.outbound.depDate || trip.startDate })}
+          onEdit={onEditExpense}
+          onSaveRate={onSaveRate}
+          disabledAddHint={isNew ? 'שמרו את הטיסה כדי להוסיף לה הוצאה.' : ''}
+        />
+      </div>
     </TripSheet>
   );
 }
 
-function CarForm({ initial, tripDays, onClose, onSave, onDelete }) {
+function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onSaveRate, onClose, onSave, onDelete }) {
   const [car, setCar] = useState(initial);
   const set = (patch) => setCar((prev) => ({ ...prev, ...patch }));
   const first = tripDays[0];
@@ -140,7 +152,7 @@ function CarForm({ initial, tripDays, onClose, onSave, onDelete }) {
         <>
           {onDelete ? (
             <button type="button" onClick={onDelete} className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold text-rose-600 hover:bg-rose-50">
-              <Trash2 className="h-4 w-4" /> הסר רכב
+              <Trash2 className="h-4 w-4" /> מחק רכב
             </button>
           ) : <span />}
           <button
@@ -186,11 +198,23 @@ function CarForm({ initial, tripDays, onClose, onSave, onDelete }) {
       <Field label="הערות">
         <textarea value={car.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+        <ExpensesBlock
+          trip={trip}
+          expenses={expenses}
+          rateDate={car.pickupDate || trip.startDate}
+          showRates
+          onAdd={() => onAddExpense({ kind: 'car', id: car.id, date: car.pickupDate || trip.startDate })}
+          onEdit={onEditExpense}
+          onSaveRate={onSaveRate}
+          disabledAddHint={isNew ? 'שמרו את הרכב כדי להוסיף לו הוצאה.' : ''}
+        />
+      </div>
     </TripSheet>
   );
 }
 
-function FlightCard({ flight, onEdit, expensesButton }) {
+function FlightCard({ flight, onEdit }) {
   const url = safeUrl(flight.link);
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
@@ -226,12 +250,11 @@ function FlightCard({ flight, onEdit, expensesButton }) {
           <Pencil className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="mt-1">{expensesButton}</div>
     </div>
   );
 }
 
-function CarCard({ car, onEdit, expensesButton }) {
+function CarCard({ car, onEdit }) {
   const url = safeUrl(car.link);
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
@@ -265,15 +288,14 @@ function CarCard({ car, onEdit, expensesButton }) {
           <Pencil className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="mt-1">{expensesButton}</div>
     </div>
   );
 }
 
-// טיסות (רק בחו"ל) ורכב: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נפתחות מתוך הכרטיס שלהם
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onOpenExpenses }) {
+// טיסות (רק בחו"ל) ורכבים: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נמצאות בתוך הטופס שלהם
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onAddExpense, onEditExpense, onSaveRate }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
-  const [carForm, setCarForm] = useState(null);
+  const [carForm, setCarForm] = useState(null); // { car, isNew }
   const tripRef = doc(familyRef, 'trips', trip.id);
 
   const flights = useMemo(
@@ -284,7 +306,10 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
       }),
     [trip.flights]
   );
-  const carExists = hasCar(trip);
+  const cars = useMemo(
+    () => [...getCars(trip)].sort((a, b) => (a.pickupDate || '').localeCompare(b.pickupDate || '')),
+    [trip]
+  );
 
   const guard = async (fn, message) => {
     try {
@@ -311,27 +336,24 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
     }, 'שגיאה במחיקת הטיסה.');
   };
 
+  // הרשימה נשמרת תמיד במערך cars (גם אם הרכב הראשון נשמר פעם בשדה הישן car)
   const saveCar = (car) =>
     guard(async () => {
-      await updateDoc(tripRef, { car });
+      const list = getCars(trip);
+      const next = list.some((x) => x.id === car.id) ? list.map((x) => (x.id === car.id ? car : x)) : [...list, car];
+      await updateDoc(tripRef, { cars: next });
       setCarForm(null);
     }, 'שגיאה בשמירת הרכב.');
 
-  const deleteCar = () => {
-    if (!window.confirm('להסיר את הרכב מהטיול?')) return;
+  const deleteCar = (car) => {
+    if (!window.confirm('למחוק את הרכב?')) return;
     guard(async () => {
-      await updateDoc(tripRef, { car: {} });
+      await updateDoc(tripRef, { cars: getCars(trip).filter((x) => x.id !== car.id) });
       setCarForm(null);
-    }, 'שגיאה בהסרת הרכב.');
+    }, 'שגיאה במחיקת הרכב.');
   };
 
-  const flightScope = (flight) => ({
-    kind: 'flight',
-    id: flight.id,
-    date: getFlightLegs(flight)[0]?.depDate || trip.startDate,
-    title: 'הוצאות טיסה',
-  });
-  const carScope = { kind: 'car', id: 'car', date: trip.car?.pickupDate || trip.startDate, title: 'הוצאות רכב' };
+  const scoped = (scope) => expenses.filter((e) => expenseInScope(e, scope));
 
   return (
     <section className="space-y-2">
@@ -349,46 +371,23 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
               <Plus className="h-3.5 w-3.5" /> טיסה
             </button>
           )}
-          {!carExists && (
-            <button
-              type="button"
-              onClick={() => setCarForm({ car: createEmptyCar() })}
-              className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
-            >
-              <Plus className="h-3.5 w-3.5" /> רכב
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setCarForm({ car: createEmptyCar(), isNew: true })}
+            className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> רכב
+          </button>
         </div>
       </div>
 
       {showFlights && flights.map((f) => (
-        <FlightCard
-          key={f.id}
-          flight={f}
-          onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })}
-          expensesButton={
-            <ExpenseTotalButton
-              trip={trip}
-              expenses={expenses.filter((e) => expenseInScope(e, { kind: 'flight', id: f.id }))}
-              onClick={() => onOpenExpenses(flightScope(f))}
-            />
-          }
-        />
+        <FlightCard key={f.id} flight={f} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />
       ))}
-      {carExists && (
-        <CarCard
-          car={trip.car}
-          onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...trip.car } })}
-          expensesButton={
-            <ExpenseTotalButton
-              trip={trip}
-              expenses={expenses.filter((e) => expenseInScope(e, { kind: 'car' }))}
-              onClick={() => onOpenExpenses(carScope)}
-            />
-          }
-        />
-      )}
-      {!carExists && (!showFlights || flights.length === 0) && (
+      {cars.map((c) => (
+        <CarCard key={c.id} car={c} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />
+      ))}
+      {cars.length === 0 && (!showFlights || flights.length === 0) && (
         <p className="px-1 text-xs text-slate-400">
           {showFlights ? 'עוד לא הוספתם טיסות או רכב.' : 'עוד לא הוספתם רכב.'}
         </p>
@@ -399,6 +398,10 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           initial={flightForm.flight}
           isNew={flightForm.isNew}
           trip={trip}
+          expenses={scoped({ kind: 'flight', id: flightForm.flight.id })}
+          onAddExpense={onAddExpense}
+          onEditExpense={onEditExpense}
+          onSaveRate={onSaveRate}
           onClose={() => setFlightForm(null)}
           onSave={saveFlight}
           onDelete={flightForm.isNew ? null : () => deleteFlight(flightForm.flight)}
@@ -407,10 +410,16 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
       {carForm && (
         <CarForm
           initial={carForm.car}
+          isNew={carForm.isNew}
+          trip={trip}
           tripDays={tripDays}
+          expenses={scoped({ kind: 'car', id: carForm.car.id })}
+          onAddExpense={onAddExpense}
+          onEditExpense={onEditExpense}
+          onSaveRate={onSaveRate}
           onClose={() => setCarForm(null)}
           onSave={saveCar}
-          onDelete={carExists ? deleteCar : null}
+          onDelete={carForm.isNew ? null : () => deleteCar(carForm.car)}
         />
       )}
     </section>

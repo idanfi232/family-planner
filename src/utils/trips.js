@@ -91,6 +91,7 @@ export const legHasContent = (leg) => !!(leg && (leg.airline || leg.flightNumber
 // ---------- רכב שכור ----------
 
 export const createEmptyCar = () => ({
+  id: `car_${Date.now()}`,
   company: '',
   pickupLocation: '',
   pickupDate: '',
@@ -103,8 +104,12 @@ export const createEmptyCar = () => ({
   notes: '',
 });
 
-// האם נשמר רכב בטיול (אובייקט עם תוכן)
-export const hasCar = (trip) => !!(trip?.car && (trip.car.company || trip.car.pickupDate || trip.car.notes || trip.car.link));
+// רכבים שכורים בטיול (כמו מלונות, אפשר כמה). טיול ישן שמר רכב אחד באובייקט car, והוא נקרא כרכב אחד
+export const getCars = (trip) => {
+  if (Array.isArray(trip?.cars)) return trip.cars;
+  const car = trip?.car;
+  return car && (car.company || car.pickupDate || car.notes || car.link) ? [{ id: 'car', ...car }] : [];
+};
 
 // קישור מותר רק ל-http/https (כדי שלא יוכנס javascript: וכד')
 export const safeUrl = (url) => {
@@ -157,15 +162,15 @@ export const getDayLogistics = (trip, date) => {
       }
     });
   });
-  const car = trip.car;
-  if (car) {
+  getCars(trip).forEach((car) => {
+    const name = car.company ? ` ${car.company}` : '';
     if (car.pickupDate === date) {
-      lines.push({ key: 'car_pickup', icon: 'car', time: car.pickupTime, text: `איסוף רכב${car.pickupLocation ? ` · ${car.pickupLocation}` : ''}` });
+      lines.push({ key: `${car.id}_pickup`, icon: 'car', time: car.pickupTime, text: `איסוף רכב${name}${car.pickupLocation ? ` · ${car.pickupLocation}` : ''}` });
     }
     if (car.dropoffDate === date) {
-      lines.push({ key: 'car_dropoff', icon: 'car', time: car.dropoffTime, text: `החזרת רכב${car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}` });
+      lines.push({ key: `${car.id}_dropoff`, icon: 'car', time: car.dropoffTime, text: `החזרת רכב${name}${car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}` });
     }
-  }
+  });
   return lines.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 };
 
@@ -248,8 +253,8 @@ export const fetchRateToIls = async (currency, date) => {
 
 // ---------- משתתפי ההוצאות (נפרדים ממשתתפי הטיול, למשל משפחות) ----------
 
-export const getParties = (trip) =>
-  trip.expenseParties && trip.expenseParties.length ? trip.expenseParties : trip.participants || [];
+// המשתתפים בהוצאות מוגדרים ידנית בלבד (לא נלקחים אוטומטית ממשתתפי הטיול)
+export const getParties = (trip) => trip.expenseParties || [];
 
 export const partyName = (trip, id) =>
   getParties(trip).find((p) => p.id === id)?.name ||
@@ -265,6 +270,7 @@ export const createEmptyExpense = (trip, link = {}) => {
     title: '',
     amount: '',
     currency: 'ILS',
+    shared: true,
     paidBy: parties[0]?.id || '',
     splitBetween: parties.map((p) => p.id),
     dayDate: '',
@@ -278,6 +284,9 @@ export const createEmptyExpense = (trip, link = {}) => {
   };
 };
 
+// הוצאה משותפת נכנסת להתחשבנות; הוצאה לא משותפת היא אישית ומוצגת בנפרד
+export const isSharedExpense = (e) => e.shared !== false;
+
 // לאיזה "מקום" בטיול שייכת ההוצאה: יום, פעילות, מלון, טיסה או רכב
 export const expenseInScope = (e, scope) => {
   switch (scope.kind) {
@@ -285,7 +294,7 @@ export const expenseInScope = (e, scope) => {
     case 'activity': return e.activityId === scope.id;
     case 'hotel': return e.hotelId === scope.id;
     case 'flight': return e.flightId === scope.id;
-    case 'car': return !!e.carId;
+    case 'car': return e.carId === scope.id;
     default: return false;
   }
 };
@@ -297,7 +306,7 @@ export const scopeLink = (trip, scope) => {
     case 'activity': return { dayDate: scope.date, activityId: scope.id, rateDate: scope.date };
     case 'hotel': return { hotelId: scope.id, rateDate: scope.date || trip.startDate || '' };
     case 'flight': return { flightId: scope.id, rateDate: scope.date || trip.startDate || '' };
-    case 'car': return { carId: 'car', rateDate: scope.date || trip.startDate || '' };
+    case 'car': return { carId: scope.id, rateDate: scope.date || trip.startDate || '' };
     default: return {};
   }
 };
@@ -341,7 +350,10 @@ export const expenseGroup = (trip, e) => {
     return { key: `hotel:${e.hotelId}`, order: 1, label: `לינה${h ? `: ${h.name}` : ''}` };
   }
   if (e.flightId) return { key: 'flights', order: 2, label: 'טיסות' };
-  if (e.carId) return { key: 'car', order: 3, label: 'רכב' };
+  if (e.carId) {
+    const car = getCars(trip).find((x) => x.id === e.carId);
+    return { key: `car:${e.carId}`, order: 3, label: `רכב${car?.company ? `: ${car.company}` : ''}` };
+  }
   if (e.fromShopping) return { key: 'shopping', order: 4, label: 'קניות לטיול' };
   if (e.dayDate) return { key: e.dayDate, order: 5, label: formatDayLabel(e.dayDate), date: e.dayDate };
   return { key: 'general', order: 0, label: 'הוצאות כלליות' };
@@ -357,6 +369,7 @@ export const computeBalances = (expenses, participants) => {
   const ensure = (id) => (rows[id] = rows[id] || { id, paid: 0, share: 0 });
   participants.forEach((p) => ensure(p.id));
   expenses.forEach((e) => {
+    if (!isSharedExpense(e)) return;
     const total = expenseAgorot(e);
     if (!total) return;
     const everyone = participants.map((p) => p.id);
@@ -385,6 +398,34 @@ export const computeSettlements = (balances) => {
     c.left -= amount;
   }
   return transfers;
+};
+
+// אירוע לו"ז (חד-פעמי) שנוצר מפעילות בטיול
+export const activityToScheduleEvent = (trip, activity) => {
+  const names = (trip.participants || []).filter((p) => p.memberId).map((p) => p.name);
+  const assignees = names.length ? names : ['משפחה'];
+  const id = `trip_event_${activity.id}`;
+  return {
+    id,
+    title: activity.title,
+    category: 'event',
+    day_of_week: parseLocalDateStr(activity.date).getDay(),
+    date: activity.date,
+    time: activity.time || '',
+    end_time: '',
+    location: '',
+    assignee: assignees.join(', '),
+    assignees,
+    affected_members: [],
+    type: 'one-off',
+    status: 'active',
+    is_modified: false,
+    template_id: null,
+    notes: [`טיול: ${trip.title}`, activity.notes, activity.link].filter(Boolean).join('\n'),
+    schedule_lessons: [],
+    stages: [],
+    trip_id: trip.id,
+  };
 };
 
 export const createEmptyActivity = (date) => ({

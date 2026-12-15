@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Trash2, Receipt, ArrowLeft, Wallet, Info, Plus, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Trash2, Receipt, ArrowLeft, Info, Plus, RefreshCw, AlertTriangle, User } from 'lucide-react';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import {
   CURRENCIES,
@@ -17,22 +17,8 @@ import {
   expenseGroup,
   shoppingAsExpenses,
   sumAgorot,
+  isSharedExpense,
 } from '../utils/trips';
-
-// כפתור קטן עם סך ההוצאות של מקום בטיול (יום, מלון, טיסה, רכב). לחיצה פותחת את ההוצאות שלו
-export function ExpenseTotalButton({ trip, expenses, onClick }) {
-  const total = sumAgorot(trip, expenses);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-white"
-    >
-      <Wallet className="h-3.5 w-3.5" />
-      {expenses.length > 0 ? `הוצאות · ${formatAgorot(total)}` : 'הוצאות'}
-    </button>
-  );
-}
 
 // טופס הוצאה. השער נקבע ברמת היום ולא כאן: כאן רק רואים אותו, ואם אין שער ליום מביאים שער עדכני
 export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave, onDelete }) {
@@ -62,7 +48,8 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const amountNum = Number(exp.amount);
   const toggleSplit = (id) =>
     set({ splitBetween: exp.splitBetween.includes(id) ? exp.splitBetween.filter((x) => x !== id) : [...exp.splitBetween, id] });
-  const canSave = exp.title.trim() && amountNum > 0 && exp.paidBy && exp.splitBetween.length > 0 && rateToUse > 0;
+  const shared = isSharedExpense(exp);
+  const canSave = exp.title.trim() && amountNum > 0 && exp.paidBy && (!shared || exp.splitBetween.length > 0) && rateToUse > 0;
 
   const group = expenseGroup(trip, exp);
   const activityTitle = exp.activityId ? activities.find((a) => a.id === exp.activityId)?.title : '';
@@ -70,7 +57,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const handleSave = () => {
     const { missingRate: _m, ...clean } = exp;
     onSave(
-      { ...clean, title: exp.title.trim(), amount: amountNum, currency, rateDate },
+      { ...clean, title: exp.title.trim(), amount: amountNum, currency, rateDate, shared, splitBetween: shared ? exp.splitBetween : [] },
       !isIls && !exactRate ? { date: rateDate, currency, rate: rateToUse } : null
     );
   };
@@ -100,6 +87,22 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
       <p className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
         משויכת ל: {group.label}{activityTitle ? ` · ${activityTitle}` : ''}
       </p>
+
+      <div className="grid grid-cols-2 gap-1.5">
+        {[{ v: true, name: 'הוצאה משותפת', hint: 'נכנסת להתחשבנות' }, { v: false, name: 'הוצאה אישית', hint: 'לא נכנסת להתחשבנות' }].map((o) => (
+          <button
+            key={String(o.v)}
+            type="button"
+            onClick={() => set({ shared: o.v })}
+            className={`rounded-xl border px-2 py-1.5 text-center ${
+              shared === o.v ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <div className="text-sm font-bold">{o.name}</div>
+            <div className="text-[11px] opacity-80">{o.hint}</div>
+          </button>
+        ))}
+      </div>
 
       <Field label="על מה שילמתם?">
         <input value={exp.title} onChange={(e) => set({ title: e.target.value })} placeholder="למשל: כרטיסים לפארק" className={fieldClass} autoFocus />
@@ -134,13 +137,14 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
         </div>
       )}
 
-      <Field label="מי שילם?">
+      <Field label={shared ? 'מי שילם?' : 'של מי ההוצאה?'}>
         <select value={exp.paidBy} onChange={(e) => set({ paidBy: e.target.value })} className={fieldClass}>
           {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           {exp.paidBy && !parties.some((p) => p.id === exp.paidBy) && <option value={exp.paidBy}>{partyName(trip, exp.paidBy)}</option>}
         </select>
       </Field>
 
+      {shared && (
       <div>
         <div className="flex items-center justify-between text-sm font-semibold text-slate-700">
           <span>מתחלקת בין</span>
@@ -168,6 +172,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
         </div>
         <p className="mt-1 text-xs text-slate-500">חלוקה שווה בין המסומנים.</p>
       </div>
+      )}
     </TripSheet>
   );
 }
@@ -182,7 +187,10 @@ export function ExpenseLine({ expense, trip, onEdit }) {
       onClick={() => onEdit(expense)}
       className="flex w-full items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-start text-xs text-emerald-900 hover:bg-emerald-100"
     >
-      <span className="min-w-0 flex-1 break-words font-semibold">{e.title}</span>
+      <span className="min-w-0 flex-1 break-words font-semibold">
+        {e.title}
+        {!isSharedExpense(e) && <span className="ms-1.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-800">אישית</span>}
+      </span>
       <span className="shrink-0 font-bold">
         {formatMoney(e.amount, e.currency)}
         {foreign && !e.missingRate && <span className="font-normal text-emerald-700"> ({formatAgorot(expenseAgorot(e))})</span>}
@@ -288,14 +296,6 @@ export function ExpensesBlock({ trip, expenses, rateDate, showRates, onAdd, onEd
   );
 }
 
-export function ExpensesSheet({ title, trip, expenses, rateDate, onClose, onAdd, onEdit, onSaveRate }) {
-  return (
-    <TripSheet title={title} onClose={onClose}>
-      <ExpensesBlock trip={trip} expenses={expenses} rateDate={rateDate} showRates onAdd={onAdd} onEdit={onEdit} onSaveRate={onSaveRate} />
-    </TripSheet>
-  );
-}
-
 const signed = (agorot) => (agorot > 0 ? '+' : agorot < 0 ? '−' : '') + formatAgorot(Math.abs(agorot));
 
 // לשונית ההוצאות וההתחשבנות: תצוגה בלבד. הוספת הוצאות נעשית מתוך יום, פעילות, מלון, טיסה או רכב
@@ -305,21 +305,29 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
     () => [...expenses, ...shoppingAsExpenses(shoppingItems)].map((e) => resolveExpense(trip, e)),
     [expenses, shoppingItems, trip]
   );
-  const balances = useMemo(() => computeBalances(resolved, parties), [resolved, parties]);
+  const sharedList = useMemo(() => resolved.filter(isSharedExpense), [resolved]);
+  const personalList = useMemo(() => resolved.filter((e) => !isSharedExpense(e)), [resolved]);
+  const balances = useMemo(() => computeBalances(sharedList, parties), [sharedList, parties]);
   const transfers = useMemo(() => computeSettlements(balances), [balances]);
-  const totalAgorot = useMemo(() => resolved.reduce((sum, e) => sum + expenseAgorot(e), 0), [resolved]);
+  const totalAgorot = useMemo(() => sharedList.reduce((sum, e) => sum + expenseAgorot(e), 0), [sharedList]);
+  const personalTotal = useMemo(() => personalList.reduce((sum, e) => sum + expenseAgorot(e), 0), [personalList]);
+  const personalByParty = useMemo(() => {
+    const map = {};
+    personalList.forEach((e) => { (map[e.paidBy] = map[e.paidBy] || { id: e.paidBy, total: 0, items: [] }); map[e.paidBy].total += expenseAgorot(e); map[e.paidBy].items.push(e); });
+    return Object.values(map);
+  }, [personalList]);
   const missing = resolved.filter((e) => e.missingRate).length;
   const [groupFilter, setGroupFilter] = useState('all');
 
   const groups = useMemo(() => {
     const map = {};
-    resolved.forEach((e) => {
+    sharedList.forEach((e) => {
       const g = expenseGroup(trip, e);
       (map[g.key] = map[g.key] || { ...g, items: [] }).items.push(e);
     });
     Object.values(map).forEach((g) => g.items.sort((a, b) => (a.created_at || 0) - (b.created_at || 0)));
     return Object.values(map).sort((a, b) => a.order - b.order || (a.date || a.label).localeCompare(b.date || b.label));
-  }, [resolved, trip]);
+  }, [sharedList, trip]);
   const visibleGroups = groupFilter === 'all' ? groups : groups.filter((g) => g.key === groupFilter);
   const activityTitle = (id) => activities.find((a) => a.id === id)?.title;
   const nameOf = (id) => partyName(trip, id);
@@ -349,8 +357,9 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div className="text-xs font-semibold text-slate-500">סך כל ההוצאות</div>
+        <div className="text-xs font-semibold text-slate-500">סך ההוצאות המשותפות</div>
         <div className="text-2xl font-bold text-slate-900">{formatAgorot(totalAgorot)}</div>
+        {personalTotal > 0 && <div className="mt-0.5 text-xs text-slate-500">בנוסף הוצאות אישיות (לא בהתחשבנות): {formatAgorot(personalTotal)}</div>}
       </div>
 
       <section className="rounded-2xl border border-slate-200 bg-white shadow-2xs">
@@ -435,6 +444,41 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
           </div>
         ))}
       </section>
+
+      {personalByParty.length > 0 && (
+        <section className="space-y-2">
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <User className="h-4 w-4 text-violet-600" /> הוצאות אישיות (לא נכנסות להתחשבנות)
+          </h3>
+          {personalByParty.map((g) => (
+            <div key={g.id} className="rounded-2xl border border-violet-200 bg-white p-2.5">
+              <div className="flex items-center justify-between px-1 pb-1.5 text-xs font-bold text-violet-800">
+                <span>{nameOf(g.id)}</span>
+                <span>{formatAgorot(g.total)}</span>
+              </div>
+              <div className="space-y-1.5">
+                {g.items.map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => onEdit(expenses.find((x) => x.id === e.id) || e)}
+                    className="flex w-full items-start gap-2 rounded-xl border border-slate-100 px-3 py-2 text-start hover:bg-slate-50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words text-sm font-bold text-slate-900">{e.title}</div>
+                      <div className="text-xs text-slate-500">{expenseGroup(trip, e).label}</div>
+                    </div>
+                    <div className="shrink-0 text-end">
+                      <div className="text-sm font-bold text-slate-900">{formatMoney(e.amount, e.currency)}</div>
+                      {e.currency !== 'ILS' && <div className="text-[11px] text-slate-500">{e.missingRate ? 'חסר שער' : formatAgorot(expenseAgorot(e))}</div>}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

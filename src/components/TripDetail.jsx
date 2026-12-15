@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car,
+  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripLogistics from './TripLogistics';
-import { ExpenseForm, ExpensesOverview, ExpensesSheet, ExpensesBlock, ExpenseTotalButton } from './TripExpenses';
+import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
 import { useTripCollection } from '../utils/tripData';
 import {
@@ -27,6 +27,7 @@ import {
   expenseInScope,
   scopeLink,
   getParties,
+  activityToScheduleEvent,
 } from '../utils/trips';
 
 const mapsUrl = (query) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
@@ -38,7 +39,7 @@ const compareActivities = (a, b) => {
   return a.id.localeCompare(b.id);
 };
 
-function HotelForm({ initial, tripDays, onClose, onSave, onDelete }) {
+function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onSaveRate, onClose, onSave, onDelete }) {
   const [hotel, setHotel] = useState(initial);
   const set = (patch) => setHotel((prev) => ({ ...prev, ...patch }));
   const datesInvalid = hotel.checkIn && hotel.checkOut && hotel.checkOut <= hotel.checkIn;
@@ -92,11 +93,23 @@ function HotelForm({ initial, tripDays, onClose, onSave, onDelete }) {
       <Field label="הערות">
         <textarea value={hotel.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
+        <ExpensesBlock
+          trip={trip}
+          expenses={expenses}
+          rateDate={hotel.checkIn || trip.startDate}
+          showRates
+          onAdd={() => onAddExpense({ kind: 'hotel', id: hotel.id, date: hotel.checkIn || trip.startDate })}
+          onEdit={onEditExpense}
+          onSaveRate={onSaveRate}
+          disabledAddHint={isNew ? 'שמרו את המלון כדי להוסיף לו הוצאה.' : ''}
+        />
+      </div>
     </TripSheet>
   );
 }
 
-function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
+function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, onEditExpense, onSchedule, onUnschedule, onClose, onSave, onDelete }) {
   const [act, setAct] = useState(initial);
   const set = (patch) => setAct((prev) => ({ ...prev, ...patch }));
   const first = tripDays[0];
@@ -141,6 +154,39 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
       <Field label="הערות">
         <textarea value={act.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
+      <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
+        <div className="text-sm font-bold text-slate-800">לו״ז המשפחה</div>
+        {act.scheduleEventId ? (
+          <>
+            <p className="text-xs text-slate-600">הפעילות מופיעה בלו״ז. שמירה של הפעילות מעדכנת גם את האירוע שם.</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                disabled={!act.title.trim() || !act.date}
+                onClick={() => onSchedule({ ...act, title: act.title.trim() })}
+                className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+              >
+                <CalendarCheck className="h-3.5 w-3.5" /> עדכן בלו״ז
+              </button>
+              <button type="button" onClick={() => onUnschedule(act)} className="rounded-xl px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50">
+                הסר מהלו״ז
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-xs text-slate-600">יוצר אירוע חד-פעמי בלו״ז באותו יום ובאותה שעה, ושומר את הפעילות.</p>
+            <button
+              type="button"
+              disabled={!act.title.trim() || !act.date}
+              onClick={() => onSchedule({ ...act, title: act.title.trim() })}
+              className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
+            >
+              <CalendarCheck className="h-3.5 w-3.5" /> הוסף ללו״ז
+            </button>
+          </>
+        )}
+      </div>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
         <ExpensesBlock
           trip={trip}
@@ -197,13 +243,20 @@ function ActivityRow({ activity, onEdit }) {
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, trip, dayExpenses = [], onAddActivity, onEditActivity, onEditNote, onOpenExpenses }) {
+function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onEditNote, onOpenDay }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-sm font-bold text-slate-800">
-          יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
-        </div>
+        {onOpenDay ? (
+          <button type="button" onClick={() => onOpenDay(date)} className="inline-flex items-center gap-1 text-sm font-bold text-slate-800 hover:text-sky-700">
+            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
+            <ChevronLeft className="h-4 w-4 text-slate-400" />
+          </button>
+        ) : (
+          <div className="text-sm font-bold text-slate-800">
+            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => onEditNote(date)}
@@ -237,7 +290,6 @@ function DayBlock({ date, index, note, logistics = [], activities, trip, dayExpe
         >
           <Plus className="h-3.5 w-3.5" /> הוסף פעילות
         </button>
-        <ExpenseTotalButton trip={trip} expenses={dayExpenses} onClick={() => onOpenExpenses({ kind: 'day', date, title: `הוצאות · ${formatDayLabel(date)}` })} />
       </div>
     </div>
   );
@@ -251,7 +303,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const [collapsed, setCollapsed] = useState({});
   const [expenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
-  const [expensesScope, setExpensesScope] = useState(null); // { kind, id?, date, title }
+  const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
 
@@ -275,6 +327,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
 
   const tripRef = doc(familyRef, 'trips', trip.id);
   const days = useMemo(() => getTripDays(trip.startDate, trip.endDate), [trip.startDate, trip.endDate]);
+  const activeDay = viewDay && days.includes(viewDay) ? viewDay : null;
   const hotels = useMemo(
     () => [...(trip.hotels || [])].sort((a, b) => (a.checkIn || '').localeCompare(b.checkIn || '')),
     [trip.hotels]
@@ -319,16 +372,38 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
     }, 'שגיאה במחיקת מקום הלינה.');
   };
 
+  const activityRef = (activity) => doc(familyRef, 'trips', trip.id, 'activities', activity.id);
+
+  // פעילות שמקושרת ללו"ז מעדכנת גם את האירוע שלה שם
   const saveActivity = (activity) =>
     guard(async () => {
-      await setDoc(doc(familyRef, 'trips', trip.id, 'activities', activity.id), activity);
+      await setDoc(activityRef(activity), activity);
+      if (activity.scheduleEventId) await setDoc(doc(familyRef, 'events', activity.scheduleEventId), activityToScheduleEvent(trip, activity));
       setActivityForm(null);
     }, 'שגיאה בשמירת הפעילות.');
 
-  const deleteActivity = (activity) => {
-    if (!window.confirm('למחוק את הפעילות?')) return;
+  const scheduleActivity = (activity) =>
     guard(async () => {
-      await deleteDoc(doc(familyRef, 'trips', trip.id, 'activities', activity.id));
+      const event = activityToScheduleEvent(trip, activity);
+      await setDoc(doc(familyRef, 'events', event.id), event);
+      await setDoc(activityRef(activity), { ...activity, scheduleEventId: event.id });
+      setActivityForm(null);
+    }, 'שגיאה בהוספה ללו״ז.');
+
+  const unscheduleActivity = (activity) => {
+    if (!window.confirm('להסיר את האירוע מהלו״ז? הפעילות עצמה תישאר בטיול.')) return;
+    guard(async () => {
+      await deleteDoc(doc(familyRef, 'events', activity.scheduleEventId));
+      await setDoc(activityRef(activity), { ...activity, scheduleEventId: '' });
+      setActivityForm(null);
+    }, 'שגיאה בהסרה מהלו״ז.');
+  };
+
+  const deleteActivity = (activity) => {
+    if (!window.confirm(activity.scheduleEventId ? 'למחוק את הפעילות? גם האירוע שלה בלו״ז יימחק.' : 'למחוק את הפעילות?')) return;
+    guard(async () => {
+      await deleteDoc(activityRef(activity));
+      if (activity.scheduleEventId) await deleteDoc(doc(familyRef, 'events', activity.scheduleEventId));
       setActivityForm(null);
     }, 'שגיאה במחיקת הפעילות.');
   };
@@ -342,7 +417,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
 
   const openNewExpense = (scope) => {
     if (!getParties(trip).length) {
-      alert('כדי לרשום הוצאות צריך להגדיר משתתפים בטיול או משתתפים בהוצאות (כפתור העריכה בראש המסך).');
+      alert('כדי לרשום הוצאות צריך קודם להגדיר "משתתפים בהוצאות" (כפתור העריכה בראש המסך).');
       return;
     }
     setExpenseForm({ expense: createEmptyExpense(trip, scopeLink(trip, scope)), isNew: true });
@@ -386,9 +461,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         note={dayNotes[date]}
         logistics={getDayLogistics(trip, date)}
         activities={activitiesByDate[date] || []}
-        trip={trip}
-        dayExpenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date }))}
-        onOpenExpenses={setExpensesScope}
+        onOpenDay={activeDay ? null : setViewDay}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -460,13 +533,71 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         />
       ) : (
       <>
+      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" aria-label="ניווט בין ימי הטיול">
+        {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
+          <button
+            key={p.key}
+            type="button"
+            onClick={() => setViewDay(p.day)}
+            className={`shrink-0 rounded-xl border px-3 py-1 text-center ${
+              (activeDay || null) === p.day ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <span className="block text-xs font-bold">{p.top}</span>
+            {p.bottom && <span className="block text-[10px] opacity-75">{p.bottom}</span>}
+          </button>
+        ))}
+      </div>
+
+      {activeDay ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              disabled={days.indexOf(activeDay) === 0}
+              onClick={() => setViewDay(days[days.indexOf(activeDay) - 1])}
+              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
+            >
+              <ChevronRight className="h-4 w-4" /> היום הקודם
+            </button>
+            <span className="text-xs font-semibold text-slate-500">יום {days.indexOf(activeDay) + 1} מתוך {days.length}</span>
+            <button
+              type="button"
+              disabled={days.indexOf(activeDay) === days.length - 1}
+              onClick={() => setViewDay(days[days.indexOf(activeDay) + 1])}
+              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
+            >
+              היום הבא <ChevronLeft className="h-4 w-4" />
+            </button>
+          </div>
+          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(activeDay)) && (
+            <p className="px-1 text-xs font-semibold text-slate-500">לינה: {hotels.find((h) => (byHotel[h.id] || []).includes(activeDay)).name}</p>
+          )}
+          {renderDays([activeDay])}
+          <div className="rounded-2xl border border-emerald-200 bg-white p-3">
+            <div className="mb-1.5 text-sm font-bold text-slate-900">הוצאות היום</div>
+            <ExpensesBlock
+              trip={trip}
+              expenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date: activeDay }))}
+              rateDate={activeDay}
+              showRates
+              onAdd={() => openNewExpense({ kind: 'day', date: activeDay })}
+              onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+              onSaveRate={saveRate}
+            />
+          </div>
+        </div>
+      ) : (
+      <>
       <TripLogistics
         trip={trip}
         familyRef={familyRef}
         tripDays={days}
         showFlights={trip.tripType === 'abroad'}
         expenses={expenses}
-        onOpenExpenses={setExpensesScope}
+        onAddExpense={openNewExpense}
+        onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+        onSaveRate={saveRate}
       />
 
       {lodging ? (
@@ -515,13 +646,6 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
-                </div>
-                <div className="px-2 pb-1">
-                  <ExpenseTotalButton
-                    trip={trip}
-                    expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotel.id }))}
-                    onClick={() => setExpensesScope({ kind: 'hotel', id: hotel.id, date: hotel.checkIn, title: `הוצאות · ${hotel.name}` })}
-                  />
                 </div>
                 {(hotel.address || bookingUrl || hotel.notes) && !isCollapsed && (
                   <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
@@ -580,11 +704,19 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
       )}
       </>
       )}
+      </>
+      )}
 
       {hotelForm && (
         <HotelForm
           initial={hotelForm.hotel}
+          isNew={hotelForm.isNew}
+          trip={trip}
           tripDays={days}
+          expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotelForm.hotel.id }))}
+          onAddExpense={openNewExpense}
+          onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          onSaveRate={saveRate}
           onClose={() => setHotelForm(null)}
           onSave={saveHotel}
           onDelete={hotelForm.isNew ? null : () => deleteHotel(hotelForm.hotel)}
@@ -599,21 +731,11 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           expenses={expenses.filter((e) => expenseInScope(e, { kind: 'activity', id: activityForm.activity.id }))}
           onAddExpense={openNewExpense}
           onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          onSchedule={scheduleActivity}
+          onUnschedule={unscheduleActivity}
           onClose={() => setActivityForm(null)}
           onSave={saveActivity}
           onDelete={activityForm.isNew ? null : () => deleteActivity(activityForm.activity)}
-        />
-      )}
-      {expensesScope && (
-        <ExpensesSheet
-          title={expensesScope.title}
-          trip={trip}
-          expenses={expenses.filter((e) => expenseInScope(e, expensesScope))}
-          rateDate={expensesScope.date || trip.startDate}
-          onClose={() => setExpensesScope(null)}
-          onAdd={() => openNewExpense(expensesScope)}
-          onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
-          onSaveRate={saveRate}
         />
       )}
       {expenseForm && (

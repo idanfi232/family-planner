@@ -167,7 +167,7 @@ function TripForm({ initial, members, onClose, onSave }) {
 
         <PeoplePicker
           label="משתתפים בהוצאות"
-          hint="מי משלם ומי מתחשבן. אפשר לבחור משפחות או אנשים, והרשימה יכולה להיות שונה ממשתתפי הטיול. אם לא תבחרו, ישמשו משתתפי הטיול."
+          hint="מי משלם ומי מתחשבן. אפשר לבחור משפחות או אנשים, והרשימה יכולה להיות שונה ממשתתפי הטיול. הרשימה לא נוצרת אוטומטית: בלי לבחור כאן אי אפשר לרשום הוצאות."
           members={members}
           value={trip.expenseParties || []}
           onChange={(expenseParties) => set({ expenseParties })}
