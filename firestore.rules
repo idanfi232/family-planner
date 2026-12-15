@@ -57,6 +57,15 @@ service cloud.firestore {
                   'shopping_items', 'product_catalog', 'product_categories', 'personal_assets',
                   'timetables', 'timetable_overrides', 'settings'];
       }
+
+      // טיולים: מסמך הטיול ותתי-האוספים שלו (פעילויות, הוצאות, ציוד, קניות)
+      match /trips/{tripId} {
+        allow read, write: if isMember(familyId);
+        match /{sub}/{docId} {
+          allow read, write: if isMember(familyId) &&
+            sub in ['activities', 'expenses', 'packing', 'shopping'];
+        }
+      }
     }
 
     match /{document=**} {

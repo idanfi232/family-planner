@@ -198,6 +198,14 @@ export default function SettingsModal({ isOpen, onClose, settings, onChange, mem
               />
             </Row>
 
+            <Row label="לשונית טיולים" hint="מוצגת בשורת הלשוניות הראשית. ההגדרה חלה על כל המשפחה">
+              <Toggle
+                checked={familySettings?.showTripsTab !== false}
+                onChange={(v) => onFamilySettingChange?.({ showTripsTab: v })}
+                label="הצג לשונית טיולים"
+              />
+            </Row>
+
             <Row label="אירועים שבוטלו" hint="מכווץ: רואים רק את שם האירוע ואייקון ביטול, ולחיצה פותחת את הפרטים">
               <Toggle checked={settings.collapseCancelled} onChange={(v) => set('collapseCancelled', v)} label="הצג מכווץ" />
             </Row>

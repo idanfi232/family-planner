@@ -1,0 +1,299 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X } from 'lucide-react';
+import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
+import TripSheet, { Field, fieldClass } from './TripSheet';
+import TripDetail from './TripDetail';
+import {
+  TRIP_TYPES,
+  createEmptyTrip,
+  getTripTypeName,
+  getTripStatus,
+  formatTripRange,
+  getTripDays,
+} from '../utils/trips';
+
+const TYPE_BADGE = {
+  abroad: 'bg-sky-100 text-sky-800',
+  domestic_overnight: 'bg-emerald-100 text-emerald-800',
+  domestic_day: 'bg-amber-100 text-amber-800',
+};
+
+function TripForm({ initial, members, onClose, onSave }) {
+  const [trip, setTrip] = useState(initial);
+  const [externalName, setExternalName] = useState('');
+  const isDay = trip.tripType === 'domestic_day';
+  const set = (patch) => setTrip((prev) => ({ ...prev, ...patch }));
+
+  const memberParticipantId = (m) => `p_${m.id}`;
+  const isMemberSelected = (m) => trip.participants.some((p) => p.id === memberParticipantId(m));
+  const toggleMember = (m) => {
+    if (isMemberSelected(m)) {
+      set({ participants: trip.participants.filter((p) => p.id !== memberParticipantId(m)) });
+    } else {
+      set({ participants: [...trip.participants, { id: memberParticipantId(m), name: m.name, memberId: m.id }] });
+    }
+  };
+  const externals = trip.participants.filter((p) => !p.memberId);
+  const addExternal = () => {
+    const name = externalName.trim();
+    if (!name) return;
+    set({ participants: [...trip.participants, { id: `p_ext_${Date.now()}`, name }] });
+    setExternalName('');
+  };
+  const removeParticipant = (id) => set({ participants: trip.participants.filter((p) => p.id !== id) });
+
+  const effectiveEnd = isDay ? trip.startDate : trip.endDate;
+  const rangeInvalid = trip.startDate && effectiveEnd && effectiveEnd < trip.startDate;
+  const canSave = trip.title.trim() && trip.startDate && effectiveEnd && !rangeInvalid;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!canSave) return;
+    onSave({ ...trip, title: trip.title.trim(), endDate: effectiveEnd });
+  };
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <TripSheet
+        title={initial.created_at && initial.title ? 'עריכת טיול' : 'טיול חדש'}
+        onClose={onClose}
+        footer={
+          <>
+            <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">
+              ביטול
+            </button>
+            <button
+              type="submit"
+              disabled={!canSave}
+              className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
+            >
+              שמור
+            </button>
+          </>
+        }
+      >
+        <Field label="שם הטיול">
+          <input
+            value={trip.title}
+            onChange={(e) => set({ title: e.target.value })}
+            placeholder="למשל: חופשה בצפון איטליה"
+            className={fieldClass}
+            autoFocus
+          />
+        </Field>
+
+        <div>
+          <div className="text-sm font-semibold text-slate-700">סוג הטיול</div>
+          <div className="mt-1 grid grid-cols-3 gap-1.5">
+            {TRIP_TYPES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => set({ tripType: t.id })}
+                className={`rounded-xl border px-2 py-2 text-center text-sm font-bold ${
+                  trip.tripType === t.id
+                    ? 'border-sky-500 bg-sky-50 text-sky-800'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">{TRIP_TYPES.find((t) => t.id === trip.tripType)?.hint}</p>
+        </div>
+
+        <div className={`grid gap-2 ${isDay ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          <Field label={isDay ? 'תאריך' : 'תאריך התחלה'}>
+            <input type="date" value={trip.startDate} onChange={(e) => set({ startDate: e.target.value })} className={fieldClass} />
+          </Field>
+          {!isDay && (
+            <Field label="תאריך סיום">
+              <input type="date" value={trip.endDate} min={trip.startDate || undefined} onChange={(e) => set({ endDate: e.target.value })} className={fieldClass} />
+            </Field>
+          )}
+        </div>
+        {rangeInvalid && <p className="text-xs font-semibold text-rose-600">תאריך הסיום לפני תאריך ההתחלה</p>}
+
+        <div>
+          <div className="text-sm font-semibold text-slate-700">משתתפים</div>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {members.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => toggleMember(m)}
+                className={`rounded-full border px-3 py-1 text-sm font-semibold ${
+                  isMemberSelected(m)
+                    ? 'border-sky-500 bg-sky-100 text-sky-800'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {m.name}
+              </button>
+            ))}
+            {externals.map((p) => (
+              <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-violet-50 px-3 py-1 text-sm font-semibold text-violet-800">
+                {p.name}
+                <button type="button" onClick={() => removeParticipant(p.id)} aria-label={`הסר את ${p.name}`}>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            <input
+              value={externalName}
+              onChange={(e) => setExternalName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); addExternal(); }
+              }}
+              placeholder="חבר או קרוב שמצטרף לטיול"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+            />
+            <button type="button" onClick={addExternal} className="shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              הוסף
+            </button>
+          </div>
+        </div>
+      </TripSheet>
+    </form>
+  );
+}
+
+function TripCard({ trip, onOpen }) {
+  const { status, daysUntil } = getTripStatus(trip);
+  const dayCount = getTripDays(trip.startDate, trip.endDate).length;
+  const statusText =
+    status === 'ongoing' ? 'מתרחש עכשיו' : status === 'upcoming' && daysUntil !== null
+      ? (daysUntil === 1 ? 'מחר' : `בעוד ${daysUntil} ימים`)
+      : status === 'past' ? 'הסתיים' : '';
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(trip.id)}
+      className={`flex w-full items-center gap-3 rounded-2xl border bg-white p-3.5 text-start shadow-2xs hover:border-sky-300 ${
+        status === 'past' ? 'border-slate-200 opacity-75' : 'border-slate-200'
+      }`}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-base font-bold text-slate-900">{trip.title}</span>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TYPE_BADGE[trip.tripType] || 'bg-slate-100 text-slate-700'}`}>
+            {getTripTypeName(trip.tripType)}
+          </span>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatTripRange(trip)}{dayCount > 1 ? ` · ${dayCount} ימים` : ''}</span>
+          {trip.participants?.length > 0 && (
+            <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" />{trip.participants.length}</span>
+          )}
+        </div>
+      </div>
+      {statusText && (
+        <span className={`shrink-0 text-xs font-bold ${status === 'ongoing' ? 'text-emerald-600' : 'text-sky-700'}`}>{statusText}</span>
+      )}
+      <ChevronLeft className="h-4 w-4 shrink-0 text-slate-400" />
+    </button>
+  );
+}
+
+export default function TripsTab({ members, familyRef }) {
+  const [trips, setTrips] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState(null);
+  const [formTrip, setFormTrip] = useState(null);
+
+  useEffect(() => {
+    const unsubscribe = onSnapshot(
+      collection(familyRef, 'trips'),
+      (snapshot) => {
+        setTrips(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setIsLoading(false);
+      },
+      (error) => {
+        console.error('Error fetching trips:', error);
+        setIsLoading(false);
+      }
+    );
+    return () => unsubscribe();
+  }, [familyRef]);
+
+  const { upcoming, past } = useMemo(() => {
+    const withStatus = trips.map((t) => ({ trip: t, status: getTripStatus(t).status }));
+    return {
+      upcoming: withStatus.filter((x) => x.status !== 'past').map((x) => x.trip).sort((a, b) => (a.startDate || '').localeCompare(b.startDate || '')),
+      past: withStatus.filter((x) => x.status === 'past').map((x) => x.trip).sort((a, b) => (b.startDate || '').localeCompare(a.startDate || '')),
+    };
+  }, [trips]);
+
+  const handleSaveTrip = async (trip) => {
+    try {
+      await setDoc(doc(familyRef, 'trips', trip.id), trip);
+      setFormTrip(null);
+    } catch (err) {
+      console.error('Error saving trip:', err);
+      alert('שגיאה בשמירת הטיול.');
+    }
+  };
+
+  const selected = trips.find((t) => t.id === selectedId);
+
+  if (selected) {
+    return (
+      <>
+        <TripDetail
+          trip={selected}
+          members={members}
+          familyRef={familyRef}
+          onBack={() => setSelectedId(null)}
+          onEdit={() => setFormTrip({ ...selected })}
+        />
+        {formTrip && <TripForm initial={formTrip} members={members} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
+      </>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4 py-3">
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
+          <Plane className="h-5 w-5 text-sky-600" /> טיולים
+        </h2>
+        <button
+          type="button"
+          onClick={() => setFormTrip(createEmptyTrip())}
+          className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-sky-700"
+        >
+          <Plus className="h-4 w-4" /> טיול חדש
+        </button>
+      </div>
+
+      {isLoading ? (
+        <div className="flex h-32 items-center justify-center text-sm text-slate-500">טוען...</div>
+      ) : trips.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <MapPin className="mx-auto h-8 w-8 text-slate-300" />
+          <p className="mt-2 text-sm font-semibold text-slate-700">עוד לא הוספתם טיולים</p>
+          <p className="mt-1 text-xs text-slate-500">פתחו טיול חדש כדי לתכנן מלונות, ימים ופעילויות.</p>
+        </div>
+      ) : (
+        <>
+          {upcoming.length > 0 && (
+            <div className="space-y-2">
+              {upcoming.map((t) => <TripCard key={t.id} trip={t} onOpen={setSelectedId} />)}
+            </div>
+          )}
+          {past.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="px-1 text-xs font-bold text-slate-500">טיולים שהסתיימו</h3>
+              {past.map((t) => <TripCard key={t.id} trip={t} onOpen={setSelectedId} />)}
+            </div>
+          )}
+        </>
+      )}
+
+      {formTrip && <TripForm initial={formTrip} members={members} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
+    </div>
+  );
+}

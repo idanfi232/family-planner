@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
@@ -27,10 +27,12 @@ markTiming('code_ready');
 const loadTaskTracker = () => import('./components/TaskTrackerTab');
 const loadShopping = () => import('./components/ShoppingAndPantryTab');
 const loadAssets = () => import('./components/PersonalAssetsTab');
+const loadTrips = () => import('./components/TripsTab');
 const loadTimetable = () => import('./components/TimetableModal');
 const TaskTrackerTab = lazy(loadTaskTracker);
 const ShoppingAndPantryTab = lazy(loadShopping);
 const PersonalAssetsTab = lazy(loadAssets);
+const TripsTab = lazy(loadTrips);
 const TimetableModal = lazy(loadTimetable);
 
 // המשתמש האחרון והמשפחה שלו: מאפשר להציג את האפליקציה מיד בפתיחה, בלי לחכות לאימות המלא מול גוגל (שלוקח כשנייה).
@@ -257,6 +259,13 @@ export default function App() {
   const [isTimetableOpen, setIsTimetableOpen] = useState(false);
   // הגדרות ברמת המשפחה (מסונכרנות בין מכשירים), בניגוד להגדרות האישיות של המכשיר
   const [familySettings, setFamilySettings] = useState({});
+  // לשונית טיולים: מוצגת כברירת מחדל, וכבויה לפי הגדרת המשפחה
+  const showTripsTab = familySettings.showTripsTab !== false;
+  // עם חמש לשוניות הטקסט קטן מעט והאייקון מוסתר בטלפון כדי שהכול ייכנס בשורה אחת
+  const tabBase = `flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg px-0.5 sm:px-1.5 py-1.5 ${
+    showTripsTab ? 'text-xs leading-4' : 'text-[13px] leading-[17px]'
+  } sm:text-base sm:leading-5 font-bold whitespace-nowrap transition-all`;
+  const tabIcon = `${showTripsTab ? 'hidden sm:block ' : ''}h-3 w-3 sm:h-4 sm:w-4 shrink-0`;
   const [editingTask, setEditingTask] = useState(null);
   const [modalMode, setModalMode] = useState('edit'); // 'edit' | 'duplicate'
 
@@ -1328,55 +1337,69 @@ export default function App() {
 
           {/* שורה 2: טאבים ראשיים */}
           <nav aria-label="ניווט ראשי" className="mt-2.5">
-            <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+            <div className={`grid ${showTripsTab ? 'grid-cols-5' : 'grid-cols-4'} gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1`}>
               <button
                 type="button"
                 onClick={() => setActiveTab('schedule')}
-                className={`flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg px-0.5 sm:px-1.5 py-1.5 text-[13px] leading-[17px] sm:text-base sm:leading-5 font-bold whitespace-nowrap transition-all ${
+                className={`${tabBase} ${
                   activeTab === 'schedule'
                     ? 'bg-white text-blue-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <CalendarIcon className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" />
+                <CalendarIcon className={tabIcon} />
                 <span>לו״ז</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('todos')}
-                className={`flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg px-0.5 sm:px-1.5 py-1.5 text-[13px] leading-[17px] sm:text-base sm:leading-5 font-bold whitespace-nowrap transition-all ${
+                className={`${tabBase} ${
                   activeTab === 'todos'
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <CheckSquare className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" />
+                <CheckSquare className={tabIcon} />
                 <span>משימות</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('shopping')}
-                className={`flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg px-0.5 sm:px-1.5 py-1.5 text-[13px] leading-[17px] sm:text-base sm:leading-5 font-bold whitespace-nowrap transition-all ${
+                className={`${tabBase} ${
                   activeTab === 'shopping'
                     ? 'bg-white text-emerald-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <ShoppingCart className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" />
+                <ShoppingCart className={tabIcon} />
                 <span>קניות ומלאי</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('assets')}
-                className={`flex items-center justify-center gap-0.5 sm:gap-1 rounded-lg px-0.5 sm:px-1.5 py-1.5 text-[13px] leading-[17px] sm:text-base sm:leading-5 font-bold whitespace-nowrap transition-all ${
+                className={`${tabBase} ${
                   activeTab === 'assets'
                     ? 'bg-white text-violet-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Shield className="h-3 w-3 sm:h-4 sm:w-4 shrink-0" />
+                <Shield className={tabIcon} />
                 <span>פיננסי</span>
               </button>
+              {showTripsTab && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('trips')}
+                  className={`${tabBase} ${
+                    activeTab === 'trips'
+                      ? 'bg-white text-sky-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Plane className={tabIcon} />
+                  <span>טיולים</span>
+                </button>
+              )}
             </div>
           </nav>
 
@@ -1791,6 +1814,10 @@ export default function App() {
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
             <ShoppingAndPantryTab familyRef={familyRef} />
           </Suspense>
+        ) : activeTab === 'trips' && showTripsTab ? (
+          <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
+            <TripsTab members={members} familyRef={familyRef} />
+          </Suspense>
         ) : (
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
             <PersonalAssetsTab members={members} familyRef={familyRef} />
@@ -1849,11 +1876,12 @@ export default function App() {
         familyRef={familyRef}
         holidayCatalog={holidayCatalog}
         familySettings={familySettings}
-        onFamilySettingChange={(patch) =>
-          setDoc(doc(familyRef, 'settings', 'general'), patch, { merge: true }).catch(() =>
+        onFamilySettingChange={(patch) => {
+          if (patch.showTripsTab === false && activeTab === 'trips') setActiveTab('schedule');
+          return setDoc(doc(familyRef, 'settings', 'general'), patch, { merge: true }).catch(() =>
             showToast('שמירת ההגדרה נכשלה', { tone: 'error' })
-          )
-        }
+          );
+        }}
         onLeaveFamily={handleLeaveFamily}
         onOpenMembers={() => { setIsSettingsOpen(false); setIsMembersModalOpen(true); }}
       />
