@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X } from 'lucide-react';
+import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X, Share2 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
+import { db } from '../firebase';
+import { useSharedTrips } from '../utils/tripData';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripDetail from './TripDetail';
 import {
@@ -208,6 +210,8 @@ function TripCard({ trip, onOpen }) {
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TYPE_BADGE[trip.tripType] || 'bg-slate-100 text-slate-700'}`}>
             {getTripTypeName(trip.tripType)}
           </span>
+          {trip._familyId && <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">שותף איתכם</span>}
+          {!trip._familyId && trip.shareCode && <Share2 className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-label="הטיול משותף" />}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatTripRange(trip)}{dayCount > 1 ? ` · ${dayCount} ימים` : ''}</span>
@@ -224,22 +228,27 @@ function TripCard({ trip, onOpen }) {
   );
 }
 
-export default function TripsTab({ members, familyRef }) {
-  const [trips, setTrips] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+// familyRef = null: משתמש בלי משפחה שרואה רק טיולים ששותפו איתו (userUid)
+export default function TripsTab({ members, familyRef, userUid }) {
+  const [ownTrips, setTrips] = useState([]);
+  const shared = useSharedTrips(userUid);
+  const trips = useMemo(() => [...ownTrips, ...shared.trips], [ownTrips, shared.trips]);
+  const [isLoadingOwn, setIsLoadingOwn] = useState(Boolean(familyRef));
+  const isLoading = isLoadingOwn || shared.loading;
   const [selectedId, setSelectedId] = useState(null);
   const [formTrip, setFormTrip] = useState(null);
 
   useEffect(() => {
+    if (!familyRef) return undefined;
     const unsubscribe = onSnapshot(
       collection(familyRef, 'trips'),
       (snapshot) => {
         setTrips(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
-        setIsLoading(false);
+        setIsLoadingOwn(false);
       },
       (error) => {
         console.error('Error fetching trips:', error);
-        setIsLoading(false);
+        setIsLoadingOwn(false);
       }
     );
     return () => unsubscribe();
@@ -253,9 +262,18 @@ export default function TripsTab({ members, familyRef }) {
     };
   }, [trips]);
 
+  const selected = trips.find((t) => t.id === selectedId);
+  // טיול משותף יושב אצל המשפחה הבעלים, לא אצל המשפחה שלנו
+  const selectedFamilyId = selected ? selected._familyId : undefined;
+  const selectedFamilyRef = useMemo(
+    () => (selectedFamilyId ? doc(db, 'families', selectedFamilyId) : familyRef),
+    [selectedFamilyId, familyRef]
+  );
+
   const handleSaveTrip = async (trip) => {
     try {
-      await setDoc(doc(familyRef, 'trips', trip.id), trip);
+      const { _familyId, ...data } = trip;
+      await setDoc(doc(_familyId ? doc(db, 'families', _familyId) : familyRef, 'trips', trip.id), data);
       setFormTrip(null);
     } catch (err) {
       console.error('Error saving trip:', err);
@@ -263,15 +281,14 @@ export default function TripsTab({ members, familyRef }) {
     }
   };
 
-  const selected = trips.find((t) => t.id === selectedId);
-
   if (selected) {
     return (
       <>
         <TripDetail
           trip={selected}
           members={members}
-          familyRef={familyRef}
+          familyRef={selectedFamilyRef}
+          isGuest={Boolean(selected._familyId)}
           onBack={() => setSelectedId(null)}
           onEdit={() => setFormTrip({ ...selected })}
         />
@@ -286,13 +303,15 @@ export default function TripsTab({ members, familyRef }) {
         <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           <Plane className="h-5 w-5 text-sky-600" /> טיולים
         </h2>
-        <button
-          type="button"
-          onClick={() => setFormTrip(createEmptyTrip())}
-          className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-sky-700"
-        >
-          <Plus className="h-4 w-4" /> טיול חדש
-        </button>
+        {familyRef && (
+          <button
+            type="button"
+            onClick={() => setFormTrip(createEmptyTrip())}
+            className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-sky-700"
+          >
+            <Plus className="h-4 w-4" /> טיול חדש
+          </button>
+        )}
       </div>
 
       {isLoading ? (

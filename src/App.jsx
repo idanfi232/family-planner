@@ -5,6 +5,8 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
 import { getUserProfile, leaveFamily } from './utils/families';
 import FamilySetup from './components/FamilySetup';
+import GuestTrips from './components/GuestTrips';
+import { readPendingTripCode, clearPendingTripCode, joinTripByCode, countSharedTrips } from './utils/tripSharing';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask, CANCEL_REASONS, DEFAULT_CANCEL_REASON } from './types/models';
 import { generateWeekSchedule } from './utils/smartMerge';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
@@ -186,6 +188,9 @@ export default function App() {
   const [profileLoading, setProfileLoading] = useState(() => !lastUser);
   const [authError, setAuthError] = useState('');
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [pendingTripCode, setPendingTripCode] = useState(readPendingTripCode); // קוד מקישור שיתוף טיול, עד שמצטרפים
+  const [sharedCount, setSharedCount] = useState(null); // כמה טיולים משותפים יש למשתמש בלי משפחה (null = נבדק)
+  const [showFamilySetup, setShowFamilySetup] = useState(false);
 
   const [settings, setSettings] = useState(loadSettings);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -452,6 +457,45 @@ export default function App() {
     return () => unsubAuth();
   }, []);
 
+  // הצטרפות לטיול משותף מקישור: רק אחרי שהמשתמש מחובר והפרופיל נטען
+  const joiningRef = useRef(false);
+  useEffect(() => {
+    if (!pendingTripCode || !user?.uid || profileLoading || joiningRef.current) return;
+    joiningRef.current = true;
+    joinTripByCode(user, pendingTripCode, familyId)
+      .then((result) => {
+        if (result.own) showToast('הטיול הזה כבר שייך למשפחה שלכם.');
+        else {
+          showToast('הצטרפתם לטיול המשותף.', { tone: 'success' });
+          setSharedCount((n) => (n || 0) + 1);
+          setActiveTab('trips');
+        }
+      })
+      .catch((err) => {
+        console.error('Join trip failed:', err);
+        showToast(
+          err?.message === 'INVALID_CODE' || err?.code === 'permission-denied'
+            ? 'קישור השיתוף לא תקין או שבוטל. בקשו קישור חדש.'
+            : 'ההצטרפות לטיול נכשלה. נסו שוב.',
+          { tone: 'error' }
+        );
+      })
+      .finally(() => {
+        clearPendingTripCode();
+        setPendingTripCode('');
+        joiningRef.current = false;
+      });
+  }, [pendingTripCode, user, profileLoading, familyId, showToast]);
+
+  // משתמש בלי משפחה: האם יש לו טיולים משותפים (אז מראים אותם במקום מסך פתיחת משפחה)
+  const familylessUid = user?.uid && !familyId && !profileLoading ? user.uid : null;
+  useEffect(() => {
+    if (!familylessUid) return;
+    countSharedTrips(familylessUid)
+      .then(setSharedCount)
+      .catch(() => setSharedCount(0));
+  }, [familylessUid]);
+
   const handleGoogleSignIn = async () => {
     setAuthError('');
     setIsSigningIn(true);
@@ -632,9 +676,22 @@ export default function App() {
     );
   }
 
+  if (user && !familyId && (pendingTripCode || sharedCount === null)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">
+        {pendingTripCode ? 'מצטרף לטיול...' : 'בודק התחברות...'}
+      </div>
+    );
+  }
+
+  if (user && !familyId && sharedCount > 0 && !showFamilySetup) {
+    return <GuestTrips user={user} onOpenFamilySetup={() => setShowFamilySetup(true)} onSignOut={handleSignOut} />;
+  }
+
   if (user && !familyId) {
     return (
       <FamilySetup
+        onBack={sharedCount > 0 ? () => setShowFamilySetup(false) : undefined}
         user={user}
         onDone={(id) => {
           setFamilyId(id);
@@ -1816,7 +1873,7 @@ export default function App() {
           </Suspense>
         ) : activeTab === 'trips' && showTripsTab ? (
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>
-            <TripsTab members={members} familyRef={familyRef} />
+            <TripsTab members={members} familyRef={familyRef} userUid={user?.uid} />
           </Suspense>
         ) : (
           <Suspense fallback={<div className="flex h-48 items-center justify-center text-sm text-slate-500">טוען...</div>}>

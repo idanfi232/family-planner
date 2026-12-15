@@ -17,9 +17,30 @@ service cloud.firestore {
         get(/databases/$(database)/documents/families/$(familyId)/memberships/$(request.auth.uid)).data.role == 'owner';
     }
 
+    // אורח בטיול: מסמך families/{familyId}/trips/{tripId}/guests/{uid} (נוצר בהצטרפות עם קישור שיתוף)
+    function isTripGuest(familyId, tripId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/families/$(familyId)/trips/$(tripId)/guests/$(request.auth.uid));
+    }
+    function tripAccess(familyId, tripId) {
+      return isMember(familyId) || isTripGuest(familyId, tripId);
+    }
+
     // פרופיל אישי: כל אחד רק את שלו
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+
+      // טיולים ששותפו איתי (מצביעים לטיולים של משפחות אחרות)
+      match /sharedTrips/{tripId} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // קישור שיתוף לטיול: אפשר לקרוא קוד ידוע (לא לרשום את כולם). יצירה ומחיקה רק לחברי המשפחה שבבעלותה הטיול.
+    match /tripInvites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && isMember(request.resource.data.familyId);
+      allow delete: if signedIn() && isMember(resource.data.familyId);
     }
 
     // קוד הזמנה: אפשר לקרוא קוד ידוע (לא לרשום את כולם). יצירה רק לבעל המשפחה.
@@ -59,11 +80,27 @@ service cloud.firestore {
       }
 
       // טיולים: מסמך הטיול ותתי-האוספים שלו (פעילויות, הוצאות, ציוד, קניות)
+      // חברי המשפחה: הכול. אורח (מקישור שיתוף): קורא וכותב את הטיול ואת תתי-האוספים שלו,
+      // אבל לא יוצר ולא מוחק טיול ולא משנה את קוד השיתוף.
       match /trips/{tripId} {
-        allow read, write: if isMember(familyId);
+        allow read: if tripAccess(familyId, tripId);
+        allow create, delete: if isMember(familyId);
+        allow update: if isMember(familyId) ||
+          (isTripGuest(familyId, tripId) &&
+            request.resource.data.get('shareCode', '') == resource.data.get('shareCode', ''));
+
         match /{sub}/{docId} {
-          allow read, write: if isMember(familyId) &&
+          allow read, write: if tripAccess(familyId, tripId) &&
             sub in ['activities', 'expenses', 'packing', 'shopping'];
+        }
+
+        // אורחים: כל אחד מצטרף בעצמו עם קוד תקף, ואפשר להסיר אורח או לעזוב
+        match /guests/{uid} {
+          allow read: if isMember(familyId) || (signedIn() && request.auth.uid == uid);
+          allow create: if signedIn() && request.auth.uid == uid &&
+            get(/databases/$(database)/documents/tripInvites/$(request.resource.data.code)).data.tripId == tripId &&
+            get(/databases/$(database)/documents/tripInvites/$(request.resource.data.code)).data.familyId == familyId;
+          allow delete: if isMember(familyId) || (signedIn() && request.auth.uid == uid);
         }
       }
     }

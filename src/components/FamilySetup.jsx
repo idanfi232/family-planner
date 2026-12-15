@@ -3,7 +3,7 @@ import { Users, LogOut } from 'lucide-react';
 import { createFamily, joinFamily, normalizeInviteCode } from '../utils/families';
 
 // מסך ראשון למשתמש שעדיין לא שייך למשפחה: פותחים משפחה חדשה או מצטרפים עם קוד הזמנה
-export default function FamilySetup({ user, onDone, onSignOut }) {
+export default function FamilySetup({ user, onDone, onSignOut, onBack }) {
   const [mode, setMode] = useState('create');
   const [familyName, setFamilyName] = useState('');
   const [code, setCode] = useState('');
@@ -96,6 +96,12 @@ export default function FamilySetup({ user, onDone, onSignOut }) {
             {busy ? 'רגע...' : mode === 'create' ? 'פתח משפחה' : 'הצטרף למשפחה'}
           </button>
         </form>
+
+        {onBack && (
+          <button type="button" onClick={onBack} className="block w-full text-xs font-bold text-blue-700 hover:underline">
+            חזרה לטיולים המשותפים
+          </button>
+        )}
 
         <button
           type="button"

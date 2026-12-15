@@ -11,7 +11,7 @@ export const TRIP_TYPES = [
 export const getTripTypeName = (id) => TRIP_TYPES.find((t) => t.id === id)?.name || '';
 
 // תת-אוספים של טיול (נמחקים יחד עם הטיול)
-export const TRIP_SUBCOLLECTIONS = ['activities', 'expenses', 'packing', 'shopping'];
+export const TRIP_SUBCOLLECTIONS = ['activities', 'expenses', 'packing', 'shopping', 'guests'];
 
 export const hasLodging = (trip) => trip?.tripType !== 'domestic_day';
 

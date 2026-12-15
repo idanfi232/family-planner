@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet,
+  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripLogistics from './TripLogistics';
+import TripShare from './TripShare';
+import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
 import { useTripCollection } from '../utils/tripData';
@@ -116,7 +118,7 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
   );
 }
 
-function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, onEditExpense, onSchedule, onUnschedule, onClose, onSave, onDelete }) {
+function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, onEditExpense, onSchedule, onUnschedule, canSchedule = true, onClose, onSave, onDelete }) {
   const [act, setAct] = useState(initial);
   const set = (patch) => setAct((prev) => ({ ...prev, ...patch }));
   const first = tripDays[0];
@@ -161,6 +163,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
       <Field label="הערות">
         <textarea value={act.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
+      {canSchedule && (
       <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
         <div className="text-sm font-bold text-slate-800">לו״ז המשפחה</div>
         {act.scheduleEventId ? (
@@ -194,6 +197,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
           </>
         )}
       </div>
+      )}
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
         <ExpensesBlock
           trip={trip}
@@ -303,7 +307,8 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
   );
 }
 
-export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
+// isGuest: הטיול שותף עם המשפחה הזו מקישור שיתוף. אורח עורך הכול חוץ ממחיקת הטיול, ניהול השיתוף והלו"ז של המשפחה הבעלים
+export default function TripDetail({ trip, familyRef, isGuest = false, onBack, onEdit }) {
   const [activities, setActivities] = useState([]);
   const [hotelForm, setHotelForm] = useState(null); // { hotel, isNew }
   const [activityForm, setActivityForm] = useState(null); // { activity, isNew }
@@ -312,6 +317,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const [expenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
   const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
+  const [shareOpen, setShareOpen] = useState(false);
   const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
@@ -401,7 +407,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const saveActivity = (activity) =>
     guard(async () => {
       await setDoc(activityRef(activity), activity);
-      if (activity.scheduleEventId) await setDoc(doc(familyRef, 'events', activity.scheduleEventId), activityToScheduleEvent(trip, activity));
+      if (activity.scheduleEventId && !isGuest) await setDoc(doc(familyRef, 'events', activity.scheduleEventId), activityToScheduleEvent(trip, activity));
       setActivityForm(null);
     }, 'שגיאה בשמירת הפעילות.');
 
@@ -423,6 +429,10 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   };
 
   const deleteActivity = (activity) => {
+    if (isGuest && activity.scheduleEventId) {
+      alert('הפעילות הזו נמצאת בלו״ז של המשפחה שהזמינה אתכם, ולכן רק היא יכולה למחוק אותה.');
+      return;
+    }
     if (!window.confirm(activity.scheduleEventId ? 'למחוק את הפעילות? גם האירוע שלה בלו״ז יימחק.' : 'למחוק את הפעילות?')) return;
     guard(async () => {
       await deleteDoc(activityRef(activity));
@@ -470,9 +480,18 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const deleteTrip = () => {
     if (!window.confirm(`למחוק את הטיול "${trip.title}" עם כל הפעילויות שלו?`)) return;
     guard(async () => {
+      await deleteShareInvite(trip.shareCode);
       await deleteTripCascade(db, familyRef, trip.id);
       onBack();
     }, 'שגיאה במחיקת הטיול.');
+  };
+
+  const leaveTrip = () => {
+    if (!window.confirm(`לעזוב את הטיול "${trip.title}"? אפשר להצטרף שוב עם הקישור.`)) return;
+    guard(async () => {
+      await leaveSharedTrip(auth.currentUser.uid, familyRef.id, trip.id);
+      onBack();
+    }, 'שגיאה בעזיבת הטיול.');
   };
 
   const renderDays = (list) =>
@@ -503,6 +522,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
             <h2 className="break-words text-xl font-bold text-slate-900">{trip.title}</h2>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
               <span className="font-bold text-sky-700">{getTripTypeName(trip.tripType)}</span>
+              {isGuest && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">שותף איתכם</span>}
               <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatTripRange(trip)}</span>
             </div>
           </div>
@@ -510,9 +530,20 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
             <button type="button" onClick={onEdit} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="עריכת הטיול">
               <Pencil className="h-4 w-4" />
             </button>
-            <button type="button" onClick={deleteTrip} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="מחיקת הטיול">
-              <Trash2 className="h-4 w-4" />
-            </button>
+            {isGuest ? (
+              <button type="button" onClick={leaveTrip} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="עזיבת הטיול" title="עזיבת הטיול">
+                <LogOut className="h-4 w-4" />
+              </button>
+            ) : (
+              <>
+                <button type="button" onClick={() => setShareOpen(true)} className={`rounded-lg p-2 hover:bg-slate-100 ${trip.shareCode ? 'text-sky-600' : 'text-slate-500'}`} aria-label="שיתוף הטיול" title="שיתוף הטיול">
+                  <Share2 className="h-4 w-4" />
+                </button>
+                <button type="button" onClick={deleteTrip} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="מחיקת הטיול">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </>
+            )}
           </div>
         </div>
         {trip.participants?.length > 0 && (
@@ -748,6 +779,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           expenses={expenses.filter((e) => expenseInScope(e, { kind: 'activity', id: activityForm.activity.id }))}
           onAddExpense={openNewExpense}
           onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+          canSchedule={!isGuest}
           onSchedule={scheduleActivity}
           onUnschedule={unscheduleActivity}
           onClose={() => (activityForm.isNew ? closeNewItem({ kind: 'activity', id: activityForm.activity.id }, () => setActivityForm(null)) : setActivityForm(null))}
@@ -779,6 +811,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           onDelete={expenseForm.isNew ? null : () => deleteExpense(expenseForm.expense)}
         />
       )}
+      {shareOpen && <TripShare trip={trip} familyRef={familyRef} onClose={() => setShareOpen(false)} />}
       {noteDate && (
         <DayNoteForm date={noteDate} initialText={dayNotes[noteDate] || ''} onClose={() => setNoteDate(null)} onSave={saveDayNote} />
       )}
