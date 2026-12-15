@@ -23,6 +23,8 @@ export const createEmptyTrip = () => ({
   endDate: '',
   participants: [],
   hotels: [],
+  flights: [],
+  car: {},
   dayNotes: {},
   created_at: Date.now(),
 });
@@ -37,6 +39,89 @@ export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   link: '',
   notes: '',
 });
+
+export const FLIGHT_DIRECTIONS = [
+  { id: 'outbound', name: 'הלוך' },
+  { id: 'return', name: 'חזור' },
+  { id: 'internal', name: 'פנימית' },
+];
+
+export const createEmptyFlight = (date = '') => ({
+  id: `flight_${Date.now()}`,
+  direction: 'outbound',
+  airline: '',
+  flightNumber: '',
+  from: '',
+  to: '',
+  depDate: date,
+  depTime: '',
+  arrDate: date,
+  arrTime: '',
+  bookingRef: '',
+  link: '',
+  notes: '',
+});
+
+export const createEmptyCar = () => ({
+  type: 'rental',
+  company: '',
+  pickupLocation: '',
+  pickupDate: '',
+  pickupTime: '',
+  dropoffLocation: '',
+  dropoffDate: '',
+  dropoffTime: '',
+  bookingRef: '',
+  link: '',
+  notes: '',
+});
+
+// האם נשמר רכב בטיול (אובייקט עם תוכן)
+export const hasCar = (trip) => !!(trip?.car && (trip.car.company || trip.car.pickupDate || trip.car.notes || trip.car.link));
+
+// קישור מותר רק ל-http/https (כדי שלא יוכנס javascript: וכד')
+export const safeUrl = (url) => {
+  const v = String(url || '').trim();
+  if (!v) return '';
+  const withScheme = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+  try {
+    const u = new URL(withScheme);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
+  } catch {
+    return '';
+  }
+};
+
+// מסלול הטיסה במילים, כדי שיוצג נכון גם בטקסט מימין לשמאל
+export const formatFlightRoute = (f) =>
+  f.from && f.to ? `מ-${f.from} ל-${f.to}` : f.from ? `מ-${f.from}` : f.to ? `ל-${f.to}` : '';
+
+// שורות לוגיסטיקה (טיסות ורכב) שחלות על יום מסוים, להצגה בתוך היום
+export const getDayLogistics = (trip, date) => {
+  const lines = [];
+  (trip.flights || [])
+    .filter((f) => f.depDate === date)
+    .sort((a, b) => (a.depTime || '').localeCompare(b.depTime || ''))
+    .forEach((f) => {
+      const route = formatFlightRoute(f);
+      lines.push({
+        key: f.id,
+        icon: 'flight',
+        time: f.depTime,
+        text: ['טיסה', [f.airline, f.flightNumber].filter(Boolean).join(' '), route].filter(Boolean).join(' · '),
+      });
+    });
+  const car = trip.car;
+  if (car && car.type === 'rental') {
+    if (car.pickupDate === date) {
+      lines.push({ key: 'car_pickup', icon: 'car', time: car.pickupTime, text: `איסוף רכב${car.pickupLocation ? ` · ${car.pickupLocation}` : ''}` });
+    }
+    if (car.dropoffDate === date) {
+      lines.push({ key: 'car_dropoff', icon: 'car', time: car.dropoffTime, text: `החזרת רכב${car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}` });
+    }
+  }
+  return lines.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+};
 
 export const createEmptyActivity = (date) => ({
   id: `act_${Date.now()}`,

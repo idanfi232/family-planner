@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Users, CalendarDays,
+  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import TripSheet, { Field, fieldClass } from './TripSheet';
+import TripLogistics from './TripLogistics';
 import {
   createEmptyHotel,
   createEmptyActivity,
@@ -17,20 +18,9 @@ import {
   formatTripRange,
   getTripTypeName,
   deleteTripCascade,
+  safeUrl,
+  getDayLogistics,
 } from '../utils/trips';
-
-// קישור מותר רק ל-http/https (כדי שלא יוכנס javascript: וכד')
-const safeUrl = (url) => {
-  const v = String(url || '').trim();
-  if (!v) return '';
-  const withScheme = /^https?:\/\//i.test(v) ? v : `https://${v}`;
-  try {
-    const u = new URL(withScheme);
-    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : '';
-  } catch {
-    return '';
-  }
-};
 
 const mapsUrl = (query) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 
@@ -191,7 +181,7 @@ function ActivityRow({ activity, onEdit }) {
   );
 }
 
-function DayBlock({ date, index, note, activities, onAddActivity, onEditActivity, onEditNote }) {
+function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onEditNote }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -207,6 +197,17 @@ function DayBlock({ date, index, note, activities, onAddActivity, onEditActivity
         </button>
       </div>
       {note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
+      {logistics.length > 0 && (
+        <div className="mt-1.5 space-y-1">
+          {logistics.map((l) => (
+            <div key={l.key} className="flex items-center gap-1.5 rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-900">
+              {l.icon === 'flight' ? <Plane className="h-3.5 w-3.5 shrink-0" /> : <Car className="h-3.5 w-3.5 shrink-0" />}
+              {l.time && <span className="font-bold">{l.time}</span>}
+              <span className="min-w-0 break-words">{l.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="mt-2 space-y-1.5">
         {activities.map((a) => <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} />)}
       </div>
@@ -318,6 +319,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         date={date}
         index={days.indexOf(date)}
         note={dayNotes[date]}
+        logistics={getDayLogistics(trip, date)}
         activities={activitiesByDate[date] || []}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
@@ -360,6 +362,8 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           </div>
         )}
       </div>
+
+      <TripLogistics trip={trip} familyRef={familyRef} tripDays={days} showFlights={trip.tripType === 'abroad'} />
 
       {lodging ? (
         <section className="space-y-3">
