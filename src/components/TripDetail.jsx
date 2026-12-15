@@ -3,7 +3,7 @@ import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
   ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut,
 } from 'lucide-react';
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripLogistics from './TripLogistics';
@@ -350,7 +350,12 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const parties = getParties(trip);
   const manageableIds = parties.filter((p) => canManageFamily(trip, p.id, myFamilyId, isGuest)).map((p) => p.id);
   const personalExpenses = usePersonalExpenses(familyRef, trip.id, manageableIds);
-  const expenses = useMemo(() => [...sharedExpenses, ...personalExpenses], [sharedExpenses, personalExpenses]);
+  // הוצאות אישיות ישנות עדיין יושבות באוסף המשותף עד שהמשפחה שלהן פותחת את הטיול (אז הן עוברות). של אחרים לא מציגים
+  const expenses = useMemo(() => {
+    const personalIds = new Set(personalExpenses.map((e) => e.id));
+    const legacyMine = sharedExpenses.filter((e) => e.shared === false && !personalIds.has(e.id) && canManageFamily(trip, e.paidBy, myFamilyId, isGuest));
+    return [...sharedExpenses.filter((e) => e.shared !== false), ...personalExpenses, ...legacyMine];
+  }, [sharedExpenses, personalExpenses, trip, myFamilyId, isGuest]);
   const expenseDoc = (e) => doc(familyRef, 'trips', trip.id, e.shared === false ? 'personalExpenses' : 'expenses', e.id);
 
   // טיול ישן בלי משפחה ראשית: קובעים אותה כדי שהכללים יידעו מי המנהל
@@ -358,6 +363,15 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   useEffect(() => {
     if (needsHome) updateDoc(doc(familyRef, 'trips', trip.id), { homeFamilyId: parties[0].id }).catch((err) => console.error('homeFamilyId', err));
   }, [needsHome, familyRef, trip.id, parties]);
+
+  // אורח שהצטרף בגרסה קודמת: מסמך האורח עוד לא מציין את המשפחה שלו, והכללים צריכים אותו כדי לאפשר לו לכתוב הוצאות
+  useEffect(() => {
+    if (!isGuest || !myFamilyId || !auth.currentUser) return;
+    updateDoc(doc(familyRef, 'trips', trip.id, 'guests', auth.currentUser.uid), { familyId: myFamilyId }).catch((err) => console.error('guest family', err));
+    if (!(trip.claimedFamilyIds || []).includes(myFamilyId)) {
+      updateDoc(doc(familyRef, 'trips', trip.id), { claimedFamilyIds: arrayUnion(myFamilyId) }).catch((err) => console.error('claimed family', err));
+    }
+  }, [isGuest, myFamilyId, familyRef, trip.id, trip.claimedFamilyIds]);
 
   // הוצאות אישיות ישנות ישבו באוסף ההוצאות המשותפות. עוברים לאוסף האישי כדי שאחרים לא יראו אותן
   const legacyPersonal = sharedExpenses.filter((e) => e.shared === false && canManageFamily(trip, e.paidBy, myFamilyId, isGuest));
@@ -396,7 +410,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
       await fn();
     } catch (err) {
       console.error(message, err);
-      alert(message);
+      alert(err?.code === 'permission-denied' ? `${message}\nאין הרשאה. ודאו שפרסמתם את הגרסה האחרונה של firestore.rules ב-Firebase.` : message);
     }
   };
 
