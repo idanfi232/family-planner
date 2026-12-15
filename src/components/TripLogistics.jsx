@@ -2,31 +2,89 @@ import React, { useState, useMemo } from 'react';
 import { Plane, Car, Plus, Pencil, Trash2, ExternalLink } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass } from './TripSheet';
+import { ExpenseTotalButton } from './TripExpenses';
 import {
-  FLIGHT_DIRECTIONS,
   createEmptyFlight,
+  createEmptyLeg,
   createEmptyCar,
+  normalizeFlights,
+  getFlightLegs,
+  legHasContent,
   hasCar,
   safeUrl,
   formatFlightRoute,
   formatShortDate,
+  expenseInScope,
 } from '../utils/trips';
-
-const directionName = (id) => FLIGHT_DIRECTIONS.find((d) => d.id === id)?.name || '';
 
 // תאריך ושעה בשורה אחת: "10/07/26 15:00"
 const dateTime = (date, time) => [date ? formatShortDate(date) : '', time || ''].filter(Boolean).join(' ');
 
-function FlightForm({ initial, isNew, tripDays, onClose, onSave, onDelete }) {
-  const [f, setF] = useState(initial);
+// קטע טיסה אחד (הלוך או חזור) בתוך טופס ההזמנה
+function LegFields({ title, leg, onChange }) {
+  const set = (patch) => onChange({ ...leg, ...patch });
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
+      <div className="text-sm font-bold text-slate-800">{title}</div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="חברת תעופה">
+          <input value={leg.airline} onChange={(e) => set({ airline: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="מספר טיסה">
+          <input value={leg.flightNumber} onChange={(e) => set({ flightNumber: e.target.value })} dir="ltr" className={fieldClass} />
+        </Field>
+        <Field label="יציאה מ">
+          <input value={leg.from} onChange={(e) => set({ from: e.target.value })} placeholder="TLV" className={fieldClass} />
+        </Field>
+        <Field label="נחיתה ב">
+          <input value={leg.to} onChange={(e) => set({ to: e.target.value })} placeholder="MXP" className={fieldClass} />
+        </Field>
+        <Field label="תאריך המראה">
+          <input
+            type="date"
+            value={leg.depDate}
+            onChange={(e) => set({ depDate: e.target.value, arrDate: leg.arrDate && leg.arrDate >= e.target.value ? leg.arrDate : e.target.value })}
+            className={fieldClass}
+          />
+        </Field>
+        <Field label="שעת המראה">
+          <input type="time" value={leg.depTime} onChange={(e) => set({ depTime: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="תאריך נחיתה">
+          <input type="date" value={leg.arrDate} min={leg.depDate || undefined} onChange={(e) => set({ arrDate: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="שעת נחיתה">
+          <input type="time" value={leg.arrTime} onChange={(e) => set({ arrTime: e.target.value })} className={fieldClass} />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+// הזמנת טיסה: הלוך וחזור במסך אחד
+function FlightForm({ initial, isNew, trip, onClose, onSave, onDelete }) {
+  const [f, setF] = useState(() => ({
+    ...initial,
+    outbound: initial.outbound || createEmptyLeg('', '', trip.startDate || ''),
+    inbound: initial.inbound || (isNew ? createEmptyLeg('', '', trip.endDate || '') : null),
+  }));
   const set = (patch) => setF((prev) => ({ ...prev, ...patch }));
-  const first = tripDays[0];
-  const last = tripDays[tripDays.length - 1];
-  const canSave = f.depDate && (f.airline.trim() || f.flightNumber.trim() || f.from.trim() || f.to.trim());
+  const hasReturn = !!f.inbound;
+  const toggleReturn = () => {
+    if (hasReturn) {
+      set({ inbound: null });
+    } else {
+      // טיסת חזור מתחילה כהיפוך של ההלוך
+      set({ inbound: { ...createEmptyLeg(f.outbound.to, f.outbound.from, trip.endDate || ''), airline: f.outbound.airline } });
+    }
+  };
+  const outboundOk = f.outbound.depDate && legHasContent(f.outbound);
+  const inboundOk = !hasReturn || (f.inbound.depDate && legHasContent(f.inbound));
+  const canSave = outboundOk && inboundOk;
 
   return (
     <TripSheet
-      title={isNew ? 'טיסה חדשה' : 'עריכת טיסה'}
+      title={isNew ? 'הזמנת טיסה' : 'עריכת הזמנת טיסה'}
       onClose={onClose}
       footer={
         <>
@@ -38,7 +96,7 @@ function FlightForm({ initial, isNew, tripDays, onClose, onSave, onDelete }) {
           <button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ ...f, arrDate: f.arrDate || f.depDate })}
+            onClick={() => onSave({ ...f, outbound: f.outbound, inbound: hasReturn ? f.inbound : null })}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -46,49 +104,14 @@ function FlightForm({ initial, isNew, tripDays, onClose, onSave, onDelete }) {
         </>
       }
     >
-      <div>
-        <div className="text-sm font-semibold text-slate-700">כיוון</div>
-        <div className="mt-1 grid grid-cols-3 gap-1.5">
-          {FLIGHT_DIRECTIONS.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              onClick={() => set({ direction: d.id })}
-              className={`rounded-xl border px-2 py-2 text-sm font-bold ${
-                f.direction === d.id ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {d.name}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="חברת תעופה">
-          <input value={f.airline} onChange={(e) => set({ airline: e.target.value })} className={fieldClass} autoFocus />
-        </Field>
-        <Field label="מספר טיסה">
-          <input value={f.flightNumber} onChange={(e) => set({ flightNumber: e.target.value })} dir="ltr" className={fieldClass} />
-        </Field>
-        <Field label="יציאה מ">
-          <input value={f.from} onChange={(e) => set({ from: e.target.value })} placeholder="TLV" className={fieldClass} />
-        </Field>
-        <Field label="נחיתה ב">
-          <input value={f.to} onChange={(e) => set({ to: e.target.value })} placeholder="MXP" className={fieldClass} />
-        </Field>
-        <Field label="תאריך המראה">
-          <input type="date" value={f.depDate} min={first} max={last} onChange={(e) => set({ depDate: e.target.value, arrDate: f.arrDate && f.arrDate >= e.target.value ? f.arrDate : e.target.value })} className={fieldClass} />
-        </Field>
-        <Field label="שעת המראה">
-          <input type="time" value={f.depTime} onChange={(e) => set({ depTime: e.target.value })} className={fieldClass} />
-        </Field>
-        <Field label="תאריך נחיתה">
-          <input type="date" value={f.arrDate} min={f.depDate || first} max={last} onChange={(e) => set({ arrDate: e.target.value })} className={fieldClass} />
-        </Field>
-        <Field label="שעת נחיתה">
-          <input type="time" value={f.arrTime} onChange={(e) => set({ arrTime: e.target.value })} className={fieldClass} />
-        </Field>
-      </div>
+      <LegFields title="טיסת הלוך" leg={f.outbound} onChange={(outbound) => set({ outbound })} />
+
+      <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+        <input type="checkbox" checked={hasReturn} onChange={toggleReturn} className="h-4 w-4 rounded border-slate-300" />
+        כולל טיסת חזור
+      </label>
+      {hasReturn && <LegFields title="טיסת חזור" leg={f.inbound} onChange={(inbound) => set({ inbound })} />}
+
       <Field label="קוד הזמנה">
         <input value={f.bookingRef} onChange={(e) => set({ bookingRef: e.target.value })} dir="ltr" className={fieldClass} />
       </Field>
@@ -105,14 +128,13 @@ function FlightForm({ initial, isNew, tripDays, onClose, onSave, onDelete }) {
 function CarForm({ initial, tripDays, onClose, onSave, onDelete }) {
   const [car, setCar] = useState(initial);
   const set = (patch) => setCar((prev) => ({ ...prev, ...patch }));
-  const rental = car.type === 'rental';
   const first = tripDays[0];
   const last = tripDays[tripDays.length - 1];
   const canSave = car.company.trim() || car.notes.trim() || car.pickupDate;
 
   return (
     <TripSheet
-      title="רכב בטיול"
+      title="רכב שכור"
       onClose={onClose}
       footer={
         <>
@@ -132,53 +154,35 @@ function CarForm({ initial, tripDays, onClose, onSave, onDelete }) {
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-1.5">
-        {[{ id: 'rental', name: 'רכב שכור' }, { id: 'private', name: 'רכב פרטי' }].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => set({ type: t.id })}
-            className={`rounded-xl border px-2 py-2 text-sm font-bold ${
-              car.type === t.id ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {t.name}
-          </button>
-        ))}
-      </div>
-      <Field label={rental ? 'חברת השכרה / דגם' : 'דגם הרכב'}>
+      <Field label="חברת השכרה / דגם">
         <input value={car.company} onChange={(e) => set({ company: e.target.value })} className={fieldClass} autoFocus />
       </Field>
-      {rental && (
-        <>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="מקום איסוף">
-              <input value={car.pickupLocation} onChange={(e) => set({ pickupLocation: e.target.value })} className={fieldClass} />
-            </Field>
-            <Field label="מקום החזרה">
-              <input value={car.dropoffLocation} onChange={(e) => set({ dropoffLocation: e.target.value })} className={fieldClass} />
-            </Field>
-            <Field label="תאריך איסוף">
-              <input type="date" value={car.pickupDate} min={first} max={last} onChange={(e) => set({ pickupDate: e.target.value })} className={fieldClass} />
-            </Field>
-            <Field label="שעת איסוף">
-              <input type="time" value={car.pickupTime} onChange={(e) => set({ pickupTime: e.target.value })} className={fieldClass} />
-            </Field>
-            <Field label="תאריך החזרה">
-              <input type="date" value={car.dropoffDate} min={car.pickupDate || first} max={last} onChange={(e) => set({ dropoffDate: e.target.value })} className={fieldClass} />
-            </Field>
-            <Field label="שעת החזרה">
-              <input type="time" value={car.dropoffTime} onChange={(e) => set({ dropoffTime: e.target.value })} className={fieldClass} />
-            </Field>
-          </div>
-          <Field label="קוד הזמנה">
-            <input value={car.bookingRef} onChange={(e) => set({ bookingRef: e.target.value })} dir="ltr" className={fieldClass} />
-          </Field>
-          <Field label="קישור להזמנה">
-            <input value={car.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
-          </Field>
-        </>
-      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="מקום איסוף">
+          <input value={car.pickupLocation} onChange={(e) => set({ pickupLocation: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="מקום החזרה">
+          <input value={car.dropoffLocation} onChange={(e) => set({ dropoffLocation: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="תאריך איסוף">
+          <input type="date" value={car.pickupDate} min={first} max={last} onChange={(e) => set({ pickupDate: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="שעת איסוף">
+          <input type="time" value={car.pickupTime} onChange={(e) => set({ pickupTime: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="תאריך החזרה">
+          <input type="date" value={car.dropoffDate} min={car.pickupDate || first} max={last} onChange={(e) => set({ dropoffDate: e.target.value })} className={fieldClass} />
+        </Field>
+        <Field label="שעת החזרה">
+          <input type="time" value={car.dropoffTime} onChange={(e) => set({ dropoffTime: e.target.value })} className={fieldClass} />
+        </Field>
+      </div>
+      <Field label="קוד הזמנה">
+        <input value={car.bookingRef} onChange={(e) => set({ bookingRef: e.target.value })} dir="ltr" className={fieldClass} />
+      </Field>
+      <Field label="קישור להזמנה">
+        <input value={car.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
+      </Field>
       <Field label="הערות">
         <textarea value={car.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
@@ -186,88 +190,98 @@ function CarForm({ initial, tripDays, onClose, onSave, onDelete }) {
   );
 }
 
-function FlightCard({ flight, onEdit }) {
+function FlightCard({ flight, onEdit, expensesButton }) {
   const url = safeUrl(flight.link);
-  const route = formatFlightRoute(flight);
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-      <Plane className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-slate-900">
-          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] text-sky-800">{directionName(flight.direction)}</span>
-          <span>{[flight.airline, flight.flightNumber].filter(Boolean).join(' ')}</span>
-          {route && <span className="text-xs font-semibold text-slate-500">{route}</span>}
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+      <div className="flex items-start gap-2">
+        <Plane className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          {getFlightLegs(flight).map((leg) => (
+            <div key={leg.key}>
+              <div className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-slate-900">
+                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] text-sky-800">{leg.label}</span>
+                <span>{[leg.airline, leg.flightNumber].filter(Boolean).join(' ')}</span>
+                <span className="text-xs font-semibold text-slate-500">{formatFlightRoute(leg)}</span>
+              </div>
+              <div className="text-xs text-slate-600">
+                המראה {dateTime(leg.depDate, leg.depTime)}
+                {(leg.arrDate || leg.arrTime) && <> · נחיתה {dateTime(leg.arrDate, leg.arrTime)}</>}
+              </div>
+            </div>
+          ))}
+          {(flight.bookingRef || url || flight.notes) && (
+            <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
+              {flight.bookingRef && <span dir="ltr" className="font-semibold">{flight.bookingRef}</span>}
+              {url && (
+                <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                  <ExternalLink className="h-3 w-3" /> קישור
+                </a>
+              )}
+              {flight.notes && <span className="whitespace-pre-wrap break-words">{flight.notes}</span>}
+            </div>
+          )}
         </div>
-        <div className="mt-0.5 text-xs text-slate-600">
-          המראה {dateTime(flight.depDate, flight.depTime)}
-          {(flight.arrDate || flight.arrTime) && <> · נחיתה {dateTime(flight.arrDate, flight.arrTime)}</>}
-        </div>
-        {(flight.bookingRef || url || flight.notes) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
-            {flight.bookingRef && <span dir="ltr" className="font-semibold">{flight.bookingRef}</span>}
-            {url && (
-              <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <ExternalLink className="h-3 w-3" /> קישור
-              </a>
-            )}
-            {flight.notes && <span className="whitespace-pre-wrap break-words">{flight.notes}</span>}
-          </div>
-        )}
+        <button type="button" onClick={() => onEdit(flight)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת הזמנת טיסה">
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
       </div>
-      <button type="button" onClick={() => onEdit(flight)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת טיסה">
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
+      <div className="mt-1">{expensesButton}</div>
     </div>
   );
 }
 
-function CarCard({ car, onEdit }) {
+function CarCard({ car, onEdit, expensesButton }) {
   const url = safeUrl(car.link);
-  const rental = car.type === 'rental';
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-      <Car className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-slate-900">
-          {rental ? 'רכב שכור' : 'רכב פרטי'}{car.company ? ` · ${car.company}` : ''}
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+      <div className="flex items-start gap-2">
+        <Car className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold text-slate-900">רכב שכור{car.company ? ` · ${car.company}` : ''}</div>
+          {(car.pickupDate || car.pickupLocation) && (
+            <div className="mt-0.5 text-xs text-slate-600">
+              איסוף {dateTime(car.pickupDate, car.pickupTime)}{car.pickupLocation ? ` · ${car.pickupLocation}` : ''}
+            </div>
+          )}
+          {(car.dropoffDate || car.dropoffLocation) && (
+            <div className="text-xs text-slate-600">
+              החזרה {dateTime(car.dropoffDate, car.dropoffTime)}{car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}
+            </div>
+          )}
+          {(car.bookingRef || url || car.notes) && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
+              {car.bookingRef && <span dir="ltr" className="font-semibold">{car.bookingRef}</span>}
+              {url && (
+                <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                  <ExternalLink className="h-3 w-3" /> קישור
+                </a>
+              )}
+              {car.notes && <span className="whitespace-pre-wrap break-words">{car.notes}</span>}
+            </div>
+          )}
         </div>
-        {rental && (car.pickupDate || car.pickupLocation) && (
-          <div className="mt-0.5 text-xs text-slate-600">
-            איסוף {dateTime(car.pickupDate, car.pickupTime)}{car.pickupLocation ? ` · ${car.pickupLocation}` : ''}
-          </div>
-        )}
-        {rental && (car.dropoffDate || car.dropoffLocation) && (
-          <div className="text-xs text-slate-600">
-            החזרה {dateTime(car.dropoffDate, car.dropoffTime)}{car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}
-          </div>
-        )}
-        {(car.bookingRef || url || car.notes) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
-            {car.bookingRef && <span dir="ltr" className="font-semibold">{car.bookingRef}</span>}
-            {url && (
-              <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <ExternalLink className="h-3 w-3" /> קישור
-              </a>
-            )}
-            {car.notes && <span className="whitespace-pre-wrap break-words">{car.notes}</span>}
-          </div>
-        )}
+        <button type="button" onClick={onEdit} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת רכב">
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
       </div>
-      <button type="button" onClick={onEdit} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת רכב">
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
+      <div className="mt-1">{expensesButton}</div>
     </div>
   );
 }
 
-// טיסות (רק בחו"ל) ורכב: בלוק אחד בתוך מסך הטיול
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights }) {
+// טיסות (רק בחו"ל) ורכב: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נפתחות מתוך הכרטיס שלהם
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onOpenExpenses }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null);
   const tripRef = doc(familyRef, 'trips', trip.id);
 
   const flights = useMemo(
-    () => [...(trip.flights || [])].sort((a, b) => `${a.depDate || ''}${a.depTime || ''}`.localeCompare(`${b.depDate || ''}${b.depTime || ''}`)),
+    () =>
+      normalizeFlights(trip.flights || []).sort((a, b) => {
+        const first = (x) => getFlightLegs(x)[0]?.depDate || '';
+        return first(a).localeCompare(first(b));
+      }),
     [trip.flights]
   );
   const carExists = hasCar(trip);
@@ -283,16 +297,16 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights }
 
   const saveFlight = (flight) =>
     guard(async () => {
-      const list = trip.flights || [];
+      const list = normalizeFlights(trip.flights || []);
       const next = list.some((x) => x.id === flight.id) ? list.map((x) => (x.id === flight.id ? flight : x)) : [...list, flight];
       await updateDoc(tripRef, { flights: next });
       setFlightForm(null);
     }, 'שגיאה בשמירת הטיסה.');
 
   const deleteFlight = (flight) => {
-    if (!window.confirm('למחוק את הטיסה?')) return;
+    if (!window.confirm('למחוק את הזמנת הטיסה?')) return;
     guard(async () => {
-      await updateDoc(tripRef, { flights: (trip.flights || []).filter((x) => x.id !== flight.id) });
+      await updateDoc(tripRef, { flights: normalizeFlights(trip.flights || []).filter((x) => x.id !== flight.id) });
       setFlightForm(null);
     }, 'שגיאה במחיקת הטיסה.');
   };
@@ -311,6 +325,14 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights }
     }, 'שגיאה בהסרת הרכב.');
   };
 
+  const flightScope = (flight) => ({
+    kind: 'flight',
+    id: flight.id,
+    date: getFlightLegs(flight)[0]?.depDate || trip.startDate,
+    title: 'הוצאות טיסה',
+  });
+  const carScope = { kind: 'car', id: 'car', date: trip.car?.pickupDate || trip.startDate, title: 'הוצאות רכב' };
+
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
@@ -321,7 +343,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights }
           {showFlights && (
             <button
               type="button"
-              onClick={() => setFlightForm({ flight: createEmptyFlight(trip.startDate), isNew: true })}
+              onClick={() => setFlightForm({ flight: createEmptyFlight(trip), isNew: true })}
               className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
             >
               <Plus className="h-3.5 w-3.5" /> טיסה
@@ -340,9 +362,32 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights }
       </div>
 
       {showFlights && flights.map((f) => (
-        <FlightCard key={f.id} flight={f} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />
+        <FlightCard
+          key={f.id}
+          flight={f}
+          onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })}
+          expensesButton={
+            <ExpenseTotalButton
+              trip={trip}
+              expenses={expenses.filter((e) => expenseInScope(e, { kind: 'flight', id: f.id }))}
+              onClick={() => onOpenExpenses(flightScope(f))}
+            />
+          }
+        />
       ))}
-      {carExists && <CarCard car={trip.car} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...trip.car } })} />}
+      {carExists && (
+        <CarCard
+          car={trip.car}
+          onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...trip.car } })}
+          expensesButton={
+            <ExpenseTotalButton
+              trip={trip}
+              expenses={expenses.filter((e) => expenseInScope(e, { kind: 'car' }))}
+              onClick={() => onOpenExpenses(carScope)}
+            />
+          }
+        />
+      )}
       {!carExists && (!showFlights || flights.length === 0) && (
         <p className="px-1 text-xs text-slate-400">
           {showFlights ? 'עוד לא הוספתם טיסות או רכב.' : 'עוד לא הוספתם רכב.'}
@@ -353,7 +398,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights }
         <FlightForm
           initial={flightForm.flight}
           isNew={flightForm.isNew}
-          tripDays={tripDays}
+          trip={trip}
           onClose={() => setFlightForm(null)}
           onSave={saveFlight}
           onDelete={flightForm.isNew ? null : () => deleteFlight(flightForm.flight)}

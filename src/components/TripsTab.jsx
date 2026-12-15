@@ -18,29 +18,71 @@ const TYPE_BADGE = {
   domestic_day: 'bg-amber-100 text-amber-800',
 };
 
+// בחירת אנשים: בני משפחה (לחיצה) ושמות חופשיים. משמש גם למשתתפי הטיול וגם למשתתפי ההוצאות
+function PeoplePicker({ label, hint, members, value, onChange, placeholder, extraAction }) {
+  const [name, setName] = useState('');
+  const memberId = (m) => `p_${m.id}`;
+  const isSelected = (m) => value.some((p) => p.id === memberId(m));
+  const toggle = (m) =>
+    onChange(isSelected(m) ? value.filter((p) => p.id !== memberId(m)) : [...value, { id: memberId(m), name: m.name, memberId: m.id }]);
+  const free = value.filter((p) => !p.memberId);
+  const add = () => {
+    const text = name.trim();
+    if (!text) return;
+    onChange([...value, { id: `p_ext_${Date.now()}`, name: text }]);
+    setName('');
+  };
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <div className="text-sm font-semibold text-slate-700">{label}</div>
+        {extraAction}
+      </div>
+      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {members.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => toggle(m)}
+            className={`rounded-full border px-3 py-1 text-sm font-semibold ${
+              isSelected(m) ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            {m.name}
+          </button>
+        ))}
+        {free.map((p) => (
+          <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-violet-50 px-3 py-1 text-sm font-semibold text-violet-800">
+            {p.name}
+            <button type="button" onClick={() => onChange(value.filter((x) => x.id !== p.id))} aria-label={`הסר את ${p.name}`}>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="mt-2 flex gap-1.5">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); add(); }
+          }}
+          placeholder={placeholder}
+          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+        />
+        <button type="button" onClick={add} className="shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">
+          הוסף
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function TripForm({ initial, members, onClose, onSave }) {
   const [trip, setTrip] = useState(initial);
-  const [externalName, setExternalName] = useState('');
   const isDay = trip.tripType === 'domestic_day';
   const set = (patch) => setTrip((prev) => ({ ...prev, ...patch }));
-
-  const memberParticipantId = (m) => `p_${m.id}`;
-  const isMemberSelected = (m) => trip.participants.some((p) => p.id === memberParticipantId(m));
-  const toggleMember = (m) => {
-    if (isMemberSelected(m)) {
-      set({ participants: trip.participants.filter((p) => p.id !== memberParticipantId(m)) });
-    } else {
-      set({ participants: [...trip.participants, { id: memberParticipantId(m), name: m.name, memberId: m.id }] });
-    }
-  };
-  const externals = trip.participants.filter((p) => !p.memberId);
-  const addExternal = () => {
-    const name = externalName.trim();
-    if (!name) return;
-    set({ participants: [...trip.participants, { id: `p_ext_${Date.now()}`, name }] });
-    setExternalName('');
-  };
-  const removeParticipant = (id) => set({ participants: trip.participants.filter((p) => p.id !== id) });
 
   const effectiveEnd = isDay ? trip.startDate : trip.endDate;
   const rangeInvalid = trip.startDate && effectiveEnd && effectiveEnd < trip.startDate;
@@ -115,47 +157,31 @@ function TripForm({ initial, members, onClose, onSave }) {
         </div>
         {rangeInvalid && <p className="text-xs font-semibold text-rose-600">תאריך הסיום לפני תאריך ההתחלה</p>}
 
-        <div>
-          <div className="text-sm font-semibold text-slate-700">משתתפים</div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {members.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => toggleMember(m)}
-                className={`rounded-full border px-3 py-1 text-sm font-semibold ${
-                  isMemberSelected(m)
-                    ? 'border-sky-500 bg-sky-100 text-sky-800'
-                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {m.name}
-              </button>
-            ))}
-            {externals.map((p) => (
-              <span key={p.id} className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-violet-50 px-3 py-1 text-sm font-semibold text-violet-800">
-                {p.name}
-                <button type="button" onClick={() => removeParticipant(p.id)} aria-label={`הסר את ${p.name}`}>
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-1.5">
-            <input
-              value={externalName}
-              onChange={(e) => setExternalName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') { e.preventDefault(); addExternal(); }
-              }}
-              placeholder="חבר או קרוב שמצטרף לטיול"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-            />
-            <button type="button" onClick={addExternal} className="shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">
-              הוסף
+        <PeoplePicker
+          label="משתתפים בטיול"
+          members={members}
+          value={trip.participants}
+          onChange={(participants) => set({ participants })}
+          placeholder="חבר או קרוב שמצטרף לטיול"
+        />
+
+        <PeoplePicker
+          label="משתתפים בהוצאות"
+          hint="מי משלם ומי מתחשבן. אפשר לבחור משפחות או אנשים, והרשימה יכולה להיות שונה ממשתתפי הטיול. אם לא תבחרו, ישמשו משתתפי הטיול."
+          members={members}
+          value={trip.expenseParties || []}
+          onChange={(expenseParties) => set({ expenseParties })}
+          placeholder="למשל: משפחת כהן"
+          extraAction={
+            <button
+              type="button"
+              onClick={() => set({ expenseParties: [...trip.participants] })}
+              className="text-xs font-bold text-sky-700 hover:underline"
+            >
+              העתק ממשתתפי הטיול
             </button>
-          </div>
-        </div>
+          }
+        />
       </TripSheet>
     </form>
   );

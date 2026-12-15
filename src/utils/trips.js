@@ -23,9 +23,11 @@ export const createEmptyTrip = () => ({
   endDate: '',
   participants: [],
   hotels: [],
+  expenseParties: [],
   flights: [],
   car: {},
   dayNotes: {},
+  dayRates: {},
   created_at: Date.now(),
 });
 
@@ -40,30 +42,55 @@ export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   notes: '',
 });
 
-export const FLIGHT_DIRECTIONS = [
-  { id: 'outbound', name: 'הלוך' },
-  { id: 'return', name: 'חזור' },
-  { id: 'internal', name: 'פנימית' },
-];
+// ---------- טיסות: הזמנה אחת עם טיסת הלוך ואופציונלית טיסת חזור ----------
 
-export const createEmptyFlight = (date = '') => ({
-  id: `flight_${Date.now()}`,
-  direction: 'outbound',
+export const createEmptyLeg = (from = '', to = '', date = '') => ({
   airline: '',
   flightNumber: '',
-  from: '',
-  to: '',
+  from,
+  to,
   depDate: date,
   depTime: '',
   arrDate: date,
   arrTime: '',
+});
+
+export const createEmptyFlight = (trip) => ({
+  id: `flight_${Date.now()}`,
+  outbound: createEmptyLeg('', '', trip.startDate || ''),
+  inbound: createEmptyLeg('', '', trip.endDate || ''),
   bookingRef: '',
   link: '',
   notes: '',
 });
 
+// טיסה ישנה נשמרה כקטע בודד עם direction. ממירים אותה להזמנה עם הלוך / חזור
+const legacyFlightToBooking = (f) => {
+  const leg = {
+    airline: f.airline || '', flightNumber: f.flightNumber || '', from: f.from || '', to: f.to || '',
+    depDate: f.depDate || '', depTime: f.depTime || '', arrDate: f.arrDate || f.depDate || '', arrTime: f.arrTime || '',
+  };
+  const isReturn = f.direction === 'return';
+  return {
+    id: f.id, outbound: isReturn ? null : leg, inbound: isReturn ? leg : null,
+    bookingRef: f.bookingRef || '', link: f.link || '', notes: f.notes || '',
+  };
+};
+
+export const normalizeFlights = (flights = []) =>
+  flights.map((f) => (f.outbound !== undefined || f.inbound !== undefined ? f : legacyFlightToBooking(f)));
+
+export const getFlightLegs = (flight) => [
+  flight.outbound ? { ...flight.outbound, label: 'הלוך', key: `${flight.id}_out` } : null,
+  flight.inbound ? { ...flight.inbound, label: 'חזור', key: `${flight.id}_in` } : null,
+].filter(Boolean);
+
+// האם בקטע טיסה יש תוכן כלשהו
+export const legHasContent = (leg) => !!(leg && (leg.airline || leg.flightNumber || leg.from || leg.to || leg.depTime || leg.arrTime));
+
+// ---------- רכב שכור ----------
+
 export const createEmptyCar = () => ({
-  type: 'rental',
   company: '',
   pickupLocation: '',
   pickupDate: '',
@@ -96,23 +123,42 @@ export const safeUrl = (url) => {
 export const formatFlightRoute = (f) =>
   f.from && f.to ? `מ-${f.from} ל-${f.to}` : f.from ? `מ-${f.from}` : f.to ? `ל-${f.to}` : '';
 
+const shortDay = (dateStr) => {
+  const [, m, d] = dateStr.split('-');
+  return `${d}/${m}`;
+};
+
 // שורות לוגיסטיקה (טיסות ורכב) שחלות על יום מסוים, להצגה בתוך היום
 export const getDayLogistics = (trip, date) => {
   const lines = [];
-  (trip.flights || [])
-    .filter((f) => f.depDate === date)
-    .sort((a, b) => (a.depTime || '').localeCompare(b.depTime || ''))
-    .forEach((f) => {
-      const route = formatFlightRoute(f);
-      lines.push({
-        key: f.id,
-        icon: 'flight',
-        time: f.depTime,
-        text: ['טיסה', [f.airline, f.flightNumber].filter(Boolean).join(' '), route].filter(Boolean).join(' · '),
-      });
+  normalizeFlights(trip.flights || []).forEach((flight) => {
+    getFlightLegs(flight).forEach((leg) => {
+      const who = [leg.airline, leg.flightNumber].filter(Boolean).join(' ');
+      const route = formatFlightRoute(leg);
+      if (leg.depDate === date) {
+        const land = leg.arrTime
+          ? `נחיתה ${leg.arrTime}${leg.arrDate && leg.arrDate !== leg.depDate ? ` (${shortDay(leg.arrDate)})` : ''}`
+          : '';
+        lines.push({
+          key: `${leg.key}_dep`,
+          icon: 'flight',
+          time: leg.depTime,
+          text: [`טיסת ${leg.label}`, who, route, leg.depTime ? `המראה ${leg.depTime}` : '', land].filter(Boolean).join(' · '),
+          hideTime: true,
+        });
+      } else if (leg.arrDate === date) {
+        lines.push({
+          key: `${leg.key}_arr`,
+          icon: 'flight',
+          time: leg.arrTime,
+          text: [`טיסת ${leg.label}`, who, route, leg.arrTime ? `נחיתה ${leg.arrTime}` : ''].filter(Boolean).join(' · '),
+          hideTime: true,
+        });
+      }
     });
+  });
   const car = trip.car;
-  if (car && car.type === 'rental') {
+  if (car) {
     if (car.pickupDate === date) {
       lines.push({ key: 'car_pickup', icon: 'car', time: car.pickupTime, text: `איסוף רכב${car.pickupLocation ? ` · ${car.pickupLocation}` : ''}` });
     }
@@ -123,25 +169,140 @@ export const getDayLogistics = (trip, date) => {
   return lines.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 };
 
-export const participantName = (trip, id) =>
-  (trip.participants || []).find((p) => p.id === id)?.name || 'משתתף שהוסר';
+// ---------- מטבעות ושערים ----------
 
-export const CURRENCY_SUGGESTIONS = ['ILS', 'EUR', 'USD', 'GBP', 'CHF', 'CZK', 'HUF', 'THB'];
+export const CURRENCIES = [
+  { code: 'ILS', name: 'שקל' },
+  { code: 'USD', name: 'דולר' },
+  { code: 'EUR', name: 'אירו' },
+  { code: 'GBP', name: 'לירה שטרלינג' },
+  { code: 'CHF', name: 'פרנק שוויצרי' },
+  { code: 'CZK', name: 'קורונה צ׳כית' },
+  { code: 'HUF', name: 'פורינט הונגרי' },
+  { code: 'PLN', name: 'זלוטי פולני' },
+  { code: 'RON', name: 'לאו רומני' },
+  { code: 'SEK', name: 'קרונה שוודית' },
+  { code: 'NOK', name: 'קרונה נורווגית' },
+  { code: 'DKK', name: 'קרונה דנית' },
+];
 
-export const createEmptyExpense = (trip, { dayDate = '', activityId = '' } = {}) => ({
-  id: `exp_${Date.now()}`,
-  title: '',
-  amount: '',
-  currency: 'ILS',
-  rateToIls: 1,
-  paidBy: trip.participants?.[0]?.id || '',
-  splitBetween: (trip.participants || []).map((p) => p.id),
-  dayDate,
-  activityId,
-  created_at: Date.now(),
-});
+export const currencyLabel = (code) => {
+  const c = CURRENCIES.find((x) => x.code === code);
+  return c ? `${c.name} (${c.code})` : code;
+};
 
-// סכום ההוצאה בשקלים, באגורות (מספר שלם, כדי למנוע טעויות עיגול)
+const daysBetweenStr = (a, b) => Math.abs(Math.round((parseLocalDateStr(a) - parseLocalDateStr(b)) / 86400000));
+
+// השער השמור במפורש ליום הזה (או null)
+export const getExactRate = (trip, currency, date) => {
+  if (!currency || currency === 'ILS') return 1;
+  const r = Number(trip.dayRates?.[date]?.[currency]);
+  return r > 0 ? r : null;
+};
+
+// שער ליום: השמור ליום עצמו; אחרת של היום הקרוב ביותר שיש לו שער באותו מטבע; אחרת ברירת המחדל הישנה של הטיול
+export const getRate = (trip, currency, date) => {
+  if (!currency || currency === 'ILS') return 1;
+  const exact = getExactRate(trip, currency, date);
+  if (exact) return exact;
+  const dated = Object.entries(trip.dayRates || {}).filter(([, rates]) => Number(rates?.[currency]) > 0);
+  if (dated.length && date) {
+    dated.sort((x, y) => daysBetweenStr(x[0], date) - daysBetweenStr(y[0], date));
+    return Number(dated[0][1][currency]);
+  }
+  if (dated.length) return Number(dated[0][1][currency]);
+  const legacy = Number(trip.rates?.[currency]);
+  return legacy > 0 ? legacy : null;
+};
+
+// התאריך שלפיו נקבע שער ההוצאה
+export const expenseRateDate = (trip, e) => e.rateDate || e.dayDate || trip.startDate || '';
+
+// הוצאה עם השער האפקטיבי שלה. הוצאות ישנות שנשמר להן שער ממשיכות להשתמש בו כשאין שער ליום
+export const resolveExpense = (trip, e) => {
+  const currency = e.currency || 'ILS';
+  const rateDate = expenseRateDate(trip, e);
+  let rate = 1;
+  if (currency !== 'ILS') {
+    rate = getExactRate(trip, currency, rateDate) || (Number(e.rateToIls) > 0 ? Number(e.rateToIls) : 0) || getRate(trip, currency, rateDate) || 0;
+  }
+  return { ...e, currency, rateDate, rateToIls: rate, missingRate: currency !== 'ILS' && !(rate > 0) };
+};
+
+const rateCache = new Map();
+
+// שער עדכני מול השקל (Frankfurter, שערי בנקים מרכזיים). לתאריך עתידי מחזיר את השער האחרון
+export const fetchRateToIls = async (currency, date) => {
+  if (!currency || currency === 'ILS') return 1;
+  const useDate = date && date <= getTodayStr() ? date : '';
+  const key = `${currency}:${useDate}`;
+  if (rateCache.has(key)) return rateCache.get(key);
+  const res = await fetch(`https://api.frankfurter.dev/v2/rate/${encodeURIComponent(currency)}/ILS${useDate ? `?date=${useDate}` : ''}`);
+  if (!res.ok) throw new Error(`rate request failed: ${res.status}`);
+  const data = await res.json();
+  const rate = Math.round(Number(data.rate) * 10000) / 10000;
+  if (!(rate > 0)) throw new Error('rate missing in response');
+  rateCache.set(key, rate);
+  return rate;
+};
+
+// ---------- משתתפי ההוצאות (נפרדים ממשתתפי הטיול, למשל משפחות) ----------
+
+export const getParties = (trip) =>
+  trip.expenseParties && trip.expenseParties.length ? trip.expenseParties : trip.participants || [];
+
+export const partyName = (trip, id) =>
+  getParties(trip).find((p) => p.id === id)?.name ||
+  (trip.participants || []).find((p) => p.id === id)?.name ||
+  'משתתף שהוסר';
+
+// ---------- הוצאות ----------
+
+export const createEmptyExpense = (trip, link = {}) => {
+  const parties = getParties(trip);
+  return {
+    id: `exp_${Date.now()}`,
+    title: '',
+    amount: '',
+    currency: 'ILS',
+    paidBy: parties[0]?.id || '',
+    splitBetween: parties.map((p) => p.id),
+    dayDate: '',
+    activityId: '',
+    hotelId: '',
+    flightId: '',
+    carId: '',
+    rateDate: '',
+    created_at: Date.now(),
+    ...link,
+  };
+};
+
+// לאיזה "מקום" בטיול שייכת ההוצאה: יום, פעילות, מלון, טיסה או רכב
+export const expenseInScope = (e, scope) => {
+  switch (scope.kind) {
+    case 'day': return e.dayDate === scope.date && !e.hotelId && !e.flightId && !e.carId;
+    case 'activity': return e.activityId === scope.id;
+    case 'hotel': return e.hotelId === scope.id;
+    case 'flight': return e.flightId === scope.id;
+    case 'car': return !!e.carId;
+    default: return false;
+  }
+};
+
+// השדות שנכתבים על הוצאה חדשה לפי המקום שממנו מוסיפים אותה, והתאריך שלפיו נקבע השער
+export const scopeLink = (trip, scope) => {
+  switch (scope.kind) {
+    case 'day': return { dayDate: scope.date, rateDate: scope.date };
+    case 'activity': return { dayDate: scope.date, activityId: scope.id, rateDate: scope.date };
+    case 'hotel': return { hotelId: scope.id, rateDate: scope.date || trip.startDate || '' };
+    case 'flight': return { flightId: scope.id, rateDate: scope.date || trip.startDate || '' };
+    case 'car': return { carId: 'car', rateDate: scope.date || trip.startDate || '' };
+    default: return {};
+  }
+};
+
+// סכום ההוצאה בשקלים, באגורות (מספר שלם, כדי למנוע טעויות עיגול). מצפה להוצאה אחרי resolveExpense
 export const expenseAgorot = (e) => Math.round((Number(e.amount) || 0) * (Number(e.rateToIls) || 1) * 100);
 
 export const formatMoney = (value, currency = 'ILS') => {
@@ -152,10 +313,44 @@ export const formatMoney = (value, currency = 'ILS') => {
 
 export const formatAgorot = (agorot) => formatMoney(agorot / 100, 'ILS');
 
+// סך הוצאות בשקלים, באגורות, לפי השערים של הטיול
+export const sumAgorot = (trip, expenses) =>
+  expenses.reduce((sum, e) => sum + expenseAgorot(resolveExpense(trip, e)), 0);
+
+// פריטי קניות שנקנו, עם מחיר ואחראי, נספרים כהוצאה של האחראי, מחולקת בין כל המשתתפים
+export const shoppingAsExpenses = (items = []) =>
+  items
+    .filter((i) => i.isBought && Number(i.price) > 0 && i.assignedTo)
+    .map((i) => ({
+      id: `shop_${i.id}`,
+      title: `קנייה: ${i.title}`,
+      amount: Number(i.price),
+      currency: i.currency || 'ILS',
+      paidBy: i.assignedTo,
+      splitBetween: [],
+      dayDate: '',
+      rateDate: i.boughtDate || '',
+      created_at: i.created_at || 0,
+      fromShopping: true,
+    }));
+
+// כותרת הקבוצה בפירוט ההוצאות
+export const expenseGroup = (trip, e) => {
+  if (e.hotelId) {
+    const h = (trip.hotels || []).find((x) => x.id === e.hotelId);
+    return { key: `hotel:${e.hotelId}`, order: 1, label: `לינה${h ? `: ${h.name}` : ''}` };
+  }
+  if (e.flightId) return { key: 'flights', order: 2, label: 'טיסות' };
+  if (e.carId) return { key: 'car', order: 3, label: 'רכב' };
+  if (e.fromShopping) return { key: 'shopping', order: 4, label: 'קניות לטיול' };
+  if (e.dayDate) return { key: e.dayDate, order: 5, label: formatDayLabel(e.dayDate), date: e.dayDate };
+  return { key: 'general', order: 0, label: 'הוצאות כלליות' };
+};
+
 /**
- * מאזן לכל משתתף, באגורות: מה ששילם פחות החלק ההוגן שלו.
+ * מאזן לכל משתתף הוצאות, באגורות: מה ששילם פחות החלק ההוגן שלו.
  * חלוקה שווה בין המשתתפים בהוצאה; השארית באגורות מתחלקת לראשונים כך שהסכום מדויק.
- * מוחזרים גם משתתפים שאינם עוד ברשימה (למשל הוסרו מהטיול) אם יש להם הוצאות.
+ * מוחזרים גם משתתפים שאינם עוד ברשימה אם יש להם הוצאות.
  */
 export const computeBalances = (expenses, participants) => {
   const rows = {};
@@ -177,24 +372,17 @@ export const computeBalances = (expenses, participants) => {
 
 // מעט ככל האפשר העברות: תמיד החייב הגדול מול הזכאי הגדול
 export const computeSettlements = (balances) => {
-  const creditors = balances.filter((b) => b.net > 0).map((b) => ({ id: b.id, left: b.net })).sort((a, b) => b.left - a.left);
-  const debtors = balances.filter((b) => b.net < 0).map((b) => ({ id: b.id, left: -b.net })).sort((a, b) => b.left - a.left);
+  const creditors = balances.filter((b) => b.net > 0).map((b) => ({ id: b.id, left: b.net }));
+  const debtors = balances.filter((b) => b.net < 0).map((b) => ({ id: b.id, left: -b.net }));
   const transfers = [];
-  let i = 0;
-  let j = 0;
-  while (i < debtors.length && j < creditors.length) {
-    const amount = Math.min(debtors[i].left, creditors[j].left);
-    if (amount > 0) transfers.push({ from: debtors[i].id, to: creditors[j].id, amount });
-    debtors[i].left -= amount;
-    creditors[j].left -= amount;
-    if (debtors[i].left === 0) i++;
-    if (creditors[j].left === 0) j++;
-    creditors.sort((a, b) => b.left - a.left);
-    debtors.sort((a, b) => b.left - a.left);
-    i = 0;
-    j = 0;
-    while (i < debtors.length && debtors[i].left === 0) i++;
-    while (j < creditors.length && creditors[j].left === 0) j++;
+  for (;;) {
+    const d = debtors.filter((x) => x.left > 0).sort((a, b) => b.left - a.left)[0];
+    const c = creditors.filter((x) => x.left > 0).sort((a, b) => b.left - a.left)[0];
+    if (!d || !c) break;
+    const amount = Math.min(d.left, c.left);
+    transfers.push({ from: d.id, to: c.id, amount });
+    d.left -= amount;
+    c.left -= amount;
   }
   return transfers;
 };
