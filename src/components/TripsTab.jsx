@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X, Share2 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, auth } from '../firebase';
 import { useSharedTrips } from '../utils/tripData';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripDetail from './TripDetail';
@@ -12,6 +12,8 @@ import {
   getTripStatus,
   formatTripRange,
   getTripDays,
+  getParties,
+  getMyFamilyId,
 } from '../utils/trips';
 
 const TYPE_BADGE = {
@@ -81,19 +83,88 @@ function PeoplePicker({ label, hint, members, value, onChange, placeholder, extr
   );
 }
 
-function TripForm({ initial, members, onClose, onSave }) {
-  const [trip, setTrip] = useState(initial);
+// טיול ישן (בלי families) מקבל משפחות מהצדדים להוצאות שהיו לו; משתתפים בלי משפחה שייכים למשפחה הראשית
+const withFamilies = (trip, uid) => {
+  let families = getParties(trip).map((f) => ({ memberCount: '', uids: [], ...f }));
+  if (!families.length) families = [{ id: `fam_${Date.now()}`, name: '', memberCount: '', uids: uid ? [uid] : [] }];
+  const homeFamilyId = families.some((f) => f.id === trip.homeFamilyId) ? trip.homeFamilyId : families[0].id;
+  const participants = (trip.participants || []).map((p) => ({ ...p, familyId: p.familyId || homeFamilyId }));
+  return { ...trip, families, homeFamilyId, participants };
+};
+
+// משפחה אחת בטופס הטיול: שם, מספר אנשים והמשתתפים שלה
+function FamilyBlock({ family, isMine, canRemove, members, participants, onChange, onParticipants, onRemove }) {
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+      <div className="flex items-end gap-2">
+        <label className="block min-w-0 flex-1 text-xs font-semibold text-slate-600">
+          שם המשפחה{isMine ? ' (שלכם)' : ''}
+          <input
+            value={family.name}
+            onChange={(e) => onChange({ name: e.target.value })}
+            placeholder="למשל: משפחת כהן"
+            className={fieldClass}
+          />
+        </label>
+        <label className="block w-24 shrink-0 text-xs font-semibold text-slate-600">
+          כמה אנשים
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            value={family.memberCount}
+            onChange={(e) => onChange({ memberCount: e.target.value })}
+            className={fieldClass}
+          />
+        </label>
+        {canRemove && (
+          <button type="button" onClick={onRemove} className="mb-1 shrink-0 rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="הסר משפחה">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+      <PeoplePicker
+        label="משתתפים"
+        members={isMine ? members : []}
+        value={participants}
+        onChange={onParticipants}
+        placeholder="שם משתתף במשפחה"
+      />
+    </div>
+  );
+}
+
+function TripForm({ initial, members, isGuest, onClose, onSave }) {
+  const uid = auth.currentUser?.uid;
+  const [trip, setTrip] = useState(() => withFamilies(initial, uid));
+  const myFamilyId = getMyFamilyId(trip, uid, isGuest);
   const isDay = trip.tripType === 'domestic_day';
   const set = (patch) => setTrip((prev) => ({ ...prev, ...patch }));
 
   const effectiveEnd = isDay ? trip.startDate : trip.endDate;
   const rangeInvalid = trip.startDate && effectiveEnd && effectiveEnd < trip.startDate;
-  const canSave = trip.title.trim() && trip.startDate && effectiveEnd && !rangeInvalid;
+  const familiesValid = trip.families.length > 0 && trip.families.every((f) => f.name.trim());
+  const canSave = trip.title.trim() && trip.startDate && effectiveEnd && !rangeInvalid && familiesValid;
+
+  const updateFamily = (id, patch) => set({ families: trip.families.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
+  const setFamilyParticipants = (id, list) =>
+    set({ participants: [...trip.participants.filter((p) => p.familyId !== id), ...list.map((p) => ({ ...p, familyId: id }))] });
+  const removeFamily = (id) => {
+    const f = trip.families.find((x) => x.id === id);
+    if (!window.confirm(`להסיר את ${f.name || 'המשפחה'}? המשתתפים שלה יוסרו מהטיול. הוצאות שנרשמו עליה יישארו.`)) return;
+    set({ families: trip.families.filter((x) => x.id !== id), participants: trip.participants.filter((p) => p.familyId !== id) });
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!canSave) return;
-    onSave({ ...trip, title: trip.title.trim(), endDate: effectiveEnd });
+    const { expenseParties: _legacy, ...rest } = trip;
+    onSave({
+      ...rest,
+      title: trip.title.trim(),
+      endDate: effectiveEnd,
+      families: trip.families.map((f) => ({ ...f, name: f.name.trim(), memberCount: Number(f.memberCount) || 0 })),
+    });
   };
 
   return (
@@ -159,31 +230,35 @@ function TripForm({ initial, members, onClose, onSave }) {
         </div>
         {rangeInvalid && <p className="text-xs font-semibold text-rose-600">תאריך הסיום לפני תאריך ההתחלה</p>}
 
-        <PeoplePicker
-          label="משתתפים בטיול"
-          members={members}
-          value={trip.participants}
-          onChange={(participants) => set({ participants })}
-          placeholder="חבר או קרוב שמצטרף לטיול"
-        />
-
-        <PeoplePicker
-          label="משתתפים בהוצאות"
-          hint="מי משלם ומי מתחשבן. אפשר לבחור משפחות או אנשים, והרשימה יכולה להיות שונה ממשתתפי הטיול. הרשימה לא נוצרת אוטומטית: בלי לבחור כאן אי אפשר לרשום הוצאות."
-          members={members}
-          value={trip.expenseParties || []}
-          onChange={(expenseParties) => set({ expenseParties })}
-          placeholder="למשל: משפחת כהן"
-          extraAction={
-            <button
-              type="button"
-              onClick={() => set({ expenseParties: [...trip.participants] })}
-              className="text-xs font-bold text-sky-700 hover:underline"
-            >
-              העתק ממשתתפי הטיול
-            </button>
-          }
-        />
+        <div className="space-y-2">
+          <div>
+            <div className="text-sm font-semibold text-slate-700">משפחות ומשתתפים</div>
+            <p className="text-xs text-slate-500">
+              קודם מגדירים משפחה, ומתחתיה את המשתתפים שלה. הוצאות והתחשבנות הן תמיד לפי משפחות, ואפשר לחלק לפי מספר האנשים בכל משפחה.
+              משפחה אחרת מצטרפת בעצמה דרך קישור שיתוף.
+            </p>
+          </div>
+          {trip.families.map((f) => (
+            <FamilyBlock
+              key={f.id}
+              family={f}
+              isMine={f.id === myFamilyId}
+              canRemove={f.id !== myFamilyId && trip.families.length > 1}
+              members={members}
+              participants={trip.participants.filter((p) => p.familyId === f.id)}
+              onChange={(patch) => updateFamily(f.id, patch)}
+              onParticipants={(list) => setFamilyParticipants(f.id, list)}
+              onRemove={() => removeFamily(f.id)}
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => set({ families: [...trip.families, { id: `fam_${Date.now()}`, name: '', memberCount: '', uids: [] }] })}
+            className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> הוסף משפחה
+          </button>
+        </div>
       </TripSheet>
     </form>
   );
@@ -292,7 +367,7 @@ export default function TripsTab({ members, familyRef, userUid }) {
           onBack={() => setSelectedId(null)}
           onEdit={() => setFormTrip({ ...selected })}
         />
-        {formTrip && <TripForm initial={formTrip} members={members} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
+        {formTrip && <TripForm initial={formTrip} members={members} isGuest={Boolean(selected?._familyId)} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
       </>
     );
   }
@@ -306,7 +381,7 @@ export default function TripsTab({ members, familyRef, userUid }) {
         {familyRef && (
           <button
             type="button"
-            onClick={() => setFormTrip(createEmptyTrip())}
+            onClick={() => setFormTrip(createEmptyTrip(auth.currentUser?.uid))}
             className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-sky-700"
           >
             <Plus className="h-4 w-4" /> טיול חדש
@@ -338,7 +413,7 @@ export default function TripsTab({ members, familyRef, userUid }) {
         </>
       )}
 
-      {formTrip && <TripForm initial={formTrip} members={members} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
+      {formTrip && <TripForm initial={formTrip} members={members} isGuest={Boolean(selected?._familyId)} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
     </div>
   );
 }

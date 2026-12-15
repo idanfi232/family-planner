@@ -15,21 +15,26 @@ export const TRIP_SUBCOLLECTIONS = ['activities', 'expenses', 'packing', 'shoppi
 
 export const hasLodging = (trip) => trip?.tripType !== 'domestic_day';
 
-export const createEmptyTrip = () => ({
+// משפחה אחת (המשפחה של היוצר) מוגדרת מראש; הוצאות והתחשבנות הן תמיד לפי משפחות
+export const createEmptyTrip = (uid = '') => {
+  const familyId = `fam_${Date.now()}`;
+  return {
   id: `trip_${Date.now()}`,
   title: '',
   tripType: 'abroad',
   startDate: '',
   endDate: '',
   participants: [],
+  families: [{ id: familyId, name: '', memberCount: '', uids: uid ? [uid] : [] }],
+  homeFamilyId: familyId,
   hotels: [],
-  expenseParties: [],
   flights: [],
-  car: {},
+  cars: [],
   dayNotes: {},
   dayRates: {},
   created_at: Date.now(),
-});
+  };
+};
 
 export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   id: `hotel_${Date.now()}`,
@@ -282,7 +287,36 @@ export const fetchRateToIls = async (currency, date) => {
 // ---------- משתתפי ההוצאות (נפרדים ממשתתפי הטיול, למשל משפחות) ----------
 
 // המשתתפים בהוצאות מוגדרים ידנית בלבד (לא נלקחים אוטומטית ממשתתפי הטיול)
-export const getParties = (trip) => trip.expenseParties || [];
+// משפחות הטיול הן הצדדים להוצאות ולהתחשבנות. טיולים ישנים שמרו אותן בשם expenseParties
+export const getParties = (trip) => (trip.families && trip.families.length ? trip.families : trip.expenseParties) || [];
+
+// המשפחה של המשתמש הנוכחי בטיול: זו שמופיעה בה ה-uid שלו. בעלי הטיול (לא אורחים) שייכים למשפחה הראשית
+export const getMyFamilyId = (trip, uid, isGuest) => {
+  const parties = getParties(trip);
+  const mine = uid ? parties.find((p) => (p.uids || []).includes(uid)) : null;
+  if (mine) return mine.id;
+  if (isGuest) return '';
+  return (parties.some((p) => p.id === trip.homeFamilyId) ? trip.homeFamilyId : parties[0]?.id) || '';
+};
+
+// משקל משפחה בחלוקה לפי מספר האנשים (ברירת מחדל 1)
+export const familyWeight = (party) => Math.max(1, Math.round(Number(party?.memberCount) || 1));
+
+// מחלק סכום באגורות בין משפחות לפי משקלים; השארית באגורות מתחלקת לראשונים כך שהסכום מדויק
+export const splitShares = (total, ids, weightOf = () => 1) => {
+  const order = ids.slice().sort();
+  let weights = order.map((id) => Math.max(0, Number(weightOf(id)) || 0));
+  if (!weights.some((w) => w > 0)) weights = order.map(() => 1);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const out = {};
+  let given = 0;
+  order.forEach((id, i) => {
+    out[id] = Math.floor((total * weights[i]) / sum);
+    given += out[id];
+  });
+  for (let i = 0, rest = total - given; rest > 0; i = (i + 1) % order.length, rest--) out[order[i]] += 1;
+  return out;
+};
 
 export const partyName = (trip, id) =>
   getParties(trip).find((p) => p.id === id)?.name ||
@@ -291,7 +325,8 @@ export const partyName = (trip, id) =>
 
 // ---------- הוצאות ----------
 
-export const createEmptyExpense = (trip, link = {}) => {
+// paidBy = המשפחה של המשתמש הנוכחי (לא נבחרת ידנית). splitMode: equal = שווה בין המשפחות, members = לפי מספר האנשים (weights = מספר לכל משפחה)
+export const createEmptyExpense = (trip, link = {}, myFamilyId = '') => {
   const parties = getParties(trip);
   return {
     id: `exp_${Date.now()}`,
@@ -299,8 +334,10 @@ export const createEmptyExpense = (trip, link = {}) => {
     amount: '',
     currency: 'ILS',
     shared: true,
-    paidBy: parties[0]?.id || '',
+    paidBy: myFamilyId || parties[0]?.id || '',
     splitBetween: parties.map((p) => p.id),
+    splitMode: 'equal',
+    weights: {},
     dayDate: '',
     activityId: '',
     hotelId: '',
@@ -396,17 +433,18 @@ export const computeBalances = (expenses, participants) => {
   const rows = {};
   const ensure = (id) => (rows[id] = rows[id] || { id, paid: 0, share: 0 });
   participants.forEach((p) => ensure(p.id));
+  const partyById = Object.fromEntries(participants.map((p) => [p.id, p]));
   expenses.forEach((e) => {
     if (!isSharedExpense(e)) return;
     const total = expenseAgorot(e);
     if (!total) return;
     const everyone = participants.map((p) => p.id);
-    const split = (e.splitBetween && e.splitBetween.length ? e.splitBetween : everyone).slice().sort();
+    const split = e.splitBetween && e.splitBetween.length ? e.splitBetween : everyone;
     if (!split.length) return;
     if (e.paidBy) ensure(e.paidBy).paid += total;
-    const base = Math.floor(total / split.length);
-    const rest = total - base * split.length;
-    split.forEach((id, i) => { ensure(id).share += base + (i < rest ? 1 : 0); });
+    const weightOf = (id) => (e.splitMode === 'members' ? (Number(e.weights?.[id]) > 0 ? Number(e.weights[id]) : familyWeight(partyById[id])) : 1);
+    const shares = splitShares(total, split, weightOf);
+    Object.entries(shares).forEach(([id, share]) => { ensure(id).share += share; });
   });
   return Object.values(rows).map((r) => ({ ...r, net: r.paid - r.share }));
 };

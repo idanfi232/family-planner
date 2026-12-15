@@ -8,6 +8,7 @@ import { db, auth } from '../firebase';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import TripLogistics from './TripLogistics';
 import TripShare from './TripShare';
+import TripFamilySetup from './TripFamilySetup';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
@@ -29,6 +30,7 @@ import {
   expenseInScope,
   scopeLink,
   getParties,
+  getMyFamilyId,
   activityToScheduleEvent,
 } from '../utils/trips';
 
@@ -318,6 +320,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
   const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
   const [shareOpen, setShareOpen] = useState(false);
+  const myFamilyId = getMyFamilyId(trip, auth.currentUser?.uid, isGuest);
   const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
@@ -450,10 +453,10 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
 
   const openNewExpense = (scope) => {
     if (!getParties(trip).length) {
-      alert('כדי לרשום הוצאות צריך קודם להגדיר "משתתפים בהוצאות" (כפתור העריכה בראש המסך).');
+      alert('כדי לרשום הוצאות צריך קודם להגדיר משפחה בטיול (כפתור העריכה בראש המסך).');
       return;
     }
-    setExpenseForm({ expense: createEmptyExpense(trip, scopeLink(trip, scope)), isNew: true });
+    setExpenseForm({ expense: createEmptyExpense(trip, scopeLink(trip, scope), myFamilyId), isNew: true });
   };
 
   const saveExpense = (expense, rateToSave) =>
@@ -546,14 +549,22 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
             )}
           </div>
         </div>
-        {trip.participants?.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <Users className="h-4 w-4 text-slate-400" />
-            {trip.participants.map((p) => (
-              <span key={p.id} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${p.memberId ? 'bg-sky-50 text-sky-800' : 'bg-violet-50 text-violet-800'}`}>
-                {p.name}
-              </span>
-            ))}
+        {getParties(trip).length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {getParties(trip).map((f) => {
+              const people = (trip.participants || []).filter((p) => (p.familyId || getParties(trip)[0]?.id) === f.id);
+              return (
+                <div key={f.id} className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <Users className="h-4 w-4 text-slate-400" />
+                  <span className={`rounded-full px-2.5 py-0.5 font-bold ${f.id === myFamilyId ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700'}`}>
+                    {f.name}{Number(f.memberCount) > 0 ? ` · ${f.memberCount}` : ''}
+                  </span>
+                  {people.map((p) => (
+                    <span key={p.id} className="rounded-full bg-violet-50 px-2.5 py-0.5 font-semibold text-violet-800">{p.name}</span>
+                  ))}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -811,6 +822,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           onDelete={expenseForm.isNew ? null : () => deleteExpense(expenseForm.expense)}
         />
       )}
+      {isGuest && !myFamilyId && <TripFamilySetup trip={trip} familyRef={familyRef} onLeave={onBack} />}
       {shareOpen && <TripShare trip={trip} familyRef={familyRef} onClose={() => setShareOpen(false)} />}
       {noteDate && (
         <DayNoteForm date={noteDate} initialText={dayNotes[noteDate] || ''} onClose={() => setNoteDate(null)} onSave={saveDayNote} />

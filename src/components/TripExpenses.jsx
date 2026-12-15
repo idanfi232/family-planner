@@ -18,6 +18,8 @@ import {
   shoppingAsExpenses,
   sumAgorot,
   isSharedExpense,
+  familyWeight,
+  splitShares,
 } from '../utils/trips';
 
 // טופס הוצאה. השער נקבע ברמת היום ולא כאן: כאן רק רואים אותו, ואם אין שער ליום מביאים שער עדכני
@@ -57,13 +59,31 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const shared = isSharedExpense(exp);
   const canSave = exp.title.trim() && amountNum > 0 && exp.paidBy && (!shared || exp.splitBetween.length > 0) && rateToUse > 0;
 
+  // חלוקה בין משפחות: שווה, או לפי מספר האנשים (אפשר לשנות את המספר לכל משפחה בהוצאה הזו)
+  const byMembers = exp.splitMode === 'members';
+  const weightOf = (id) => (Number(exp.weights?.[id]) > 0 ? Number(exp.weights[id]) : familyWeight(parties.find((p) => p.id === id)));
+  const previewShares =
+    shared && amountNum > 0 && rateToUse > 0 && exp.splitBetween.length > 0
+      ? splitShares(Math.round(amountNum * rateToUse * 100), exp.splitBetween, byMembers ? weightOf : () => 1)
+      : null;
+
   const group = expenseGroup(trip, exp);
   const activityTitle = exp.activityId ? activities.find((a) => a.id === exp.activityId)?.title : '';
 
   const handleSave = () => {
     const { missingRate: _m, ...clean } = exp;
     onSave(
-      { ...clean, title: exp.title.trim(), amount: amountNum, currency, rateDate, shared, splitBetween: shared ? exp.splitBetween : [] },
+      {
+        ...clean,
+        title: exp.title.trim(),
+        amount: amountNum,
+        currency,
+        rateDate,
+        shared,
+        splitBetween: shared ? exp.splitBetween : [],
+        splitMode: shared && byMembers ? 'members' : 'equal',
+        weights: shared && byMembers ? Object.fromEntries(exp.splitBetween.map((id) => [id, weightOf(id)])) : {},
+      },
       !isIls && (!exactRate || rateToUse !== exactRate) ? { date: rateDate, currency, rate: rateToUse } : null
     );
   };
@@ -169,12 +189,10 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
         </div>
       )}
 
-      <Field label={shared ? 'מי שילם?' : 'של מי ההוצאה?'}>
-        <select value={exp.paidBy} onChange={(e) => set({ paidBy: e.target.value })} className={fieldClass}>
-          {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          {exp.paidBy && !parties.some((p) => p.id === exp.paidBy) && <option value={exp.paidBy}>{partyName(trip, exp.paidBy)}</option>}
-        </select>
-      </Field>
+      <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm">
+        <span className="font-semibold text-slate-600">{shared ? 'שולם על ידי' : 'הוצאה אישית של'}: </span>
+        <span className="font-bold text-slate-900">{partyName(trip, exp.paidBy)}</span>
+      </div>
 
       {shared && (
       <div>
@@ -202,7 +220,49 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
             </button>
           ))}
         </div>
-        <p className="mt-1 text-xs text-slate-500">חלוקה שווה בין המסומנים.</p>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => set({ splitMode: 'equal' })}
+            className={`rounded-xl border px-2 py-2 text-center text-xs font-bold ${!byMembers ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+          >
+            שווה בין המשפחות
+          </button>
+          <button
+            type="button"
+            onClick={() => set({ splitMode: 'members' })}
+            className={`rounded-xl border px-2 py-2 text-center text-xs font-bold ${byMembers ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
+          >
+            לפי מספר האנשים
+          </button>
+        </div>
+        {exp.splitBetween.length > 0 && (
+          <div className="mt-2 space-y-1">
+            {parties.filter((p) => exp.splitBetween.includes(p.id)).map((p) => (
+              <div key={p.id} className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-sm">
+                <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">{p.name}</span>
+                {byMembers && (
+                  <label className="flex items-center gap-1 text-xs text-slate-500">
+                    אנשים
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min="1"
+                      value={exp.weights?.[p.id] ?? familyWeight(p)}
+                      onChange={(e) => set({ weights: { ...(exp.weights || {}), [p.id]: e.target.value } })}
+                      className="w-14 rounded-lg border border-slate-300 bg-white px-2 py-1 text-center text-sm text-slate-900 focus:border-sky-500 focus:outline-none"
+                      aria-label={`מספר האנשים ב${p.name}`}
+                    />
+                  </label>
+                )}
+                <span className="w-24 shrink-0 text-end text-xs font-bold text-slate-700">{previewShares ? formatAgorot(previewShares[p.id] || 0) : ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="mt-1 text-xs text-slate-500">
+          {byMembers ? 'החלוקה לפי מספר האנשים בכל משפחה. אפשר לשנות את המספר רק להוצאה הזו.' : 'חלוקה שווה בין המשפחות המסומנות.'}
+        </p>
       </div>
       )}
     </TripSheet>
@@ -392,7 +452,7 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
                     <div className="min-w-0 flex-1">
                       <div className="break-words text-sm font-bold text-slate-900">{e.title}</div>
                       <div className="text-xs text-slate-500">
-                        שילם: {nameOf(e.paidBy)} · חלוקה: {everyone ? 'כולם' : split.map(nameOf).join(', ')}
+                        שילם: {nameOf(e.paidBy)} · חלוקה: {everyone ? 'כולם' : split.map(nameOf).join(', ')}{e.splitMode === 'members' ? ' (לפי מספר האנשים)' : ''}
                         {e.activityId && activityTitle(e.activityId) ? ` · ${activityTitle(e.activityId)}` : ''}
                       </div>
                     </div>
