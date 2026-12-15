@@ -123,6 +123,82 @@ export const getDayLogistics = (trip, date) => {
   return lines.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 };
 
+export const participantName = (trip, id) =>
+  (trip.participants || []).find((p) => p.id === id)?.name || 'משתתף שהוסר';
+
+export const CURRENCY_SUGGESTIONS = ['ILS', 'EUR', 'USD', 'GBP', 'CHF', 'CZK', 'HUF', 'THB'];
+
+export const createEmptyExpense = (trip, { dayDate = '', activityId = '' } = {}) => ({
+  id: `exp_${Date.now()}`,
+  title: '',
+  amount: '',
+  currency: 'ILS',
+  rateToIls: 1,
+  paidBy: trip.participants?.[0]?.id || '',
+  splitBetween: (trip.participants || []).map((p) => p.id),
+  dayDate,
+  activityId,
+  created_at: Date.now(),
+});
+
+// סכום ההוצאה בשקלים, באגורות (מספר שלם, כדי למנוע טעויות עיגול)
+export const expenseAgorot = (e) => Math.round((Number(e.amount) || 0) * (Number(e.rateToIls) || 1) * 100);
+
+export const formatMoney = (value, currency = 'ILS') => {
+  const n = Number(value) || 0;
+  const text = n.toLocaleString('he-IL', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return currency === 'ILS' ? `${text} ₪` : `${text} ${currency}`;
+};
+
+export const formatAgorot = (agorot) => formatMoney(agorot / 100, 'ILS');
+
+/**
+ * מאזן לכל משתתף, באגורות: מה ששילם פחות החלק ההוגן שלו.
+ * חלוקה שווה בין המשתתפים בהוצאה; השארית באגורות מתחלקת לראשונים כך שהסכום מדויק.
+ * מוחזרים גם משתתפים שאינם עוד ברשימה (למשל הוסרו מהטיול) אם יש להם הוצאות.
+ */
+export const computeBalances = (expenses, participants) => {
+  const rows = {};
+  const ensure = (id) => (rows[id] = rows[id] || { id, paid: 0, share: 0 });
+  participants.forEach((p) => ensure(p.id));
+  expenses.forEach((e) => {
+    const total = expenseAgorot(e);
+    if (!total) return;
+    const everyone = participants.map((p) => p.id);
+    const split = (e.splitBetween && e.splitBetween.length ? e.splitBetween : everyone).slice().sort();
+    if (!split.length) return;
+    if (e.paidBy) ensure(e.paidBy).paid += total;
+    const base = Math.floor(total / split.length);
+    const rest = total - base * split.length;
+    split.forEach((id, i) => { ensure(id).share += base + (i < rest ? 1 : 0); });
+  });
+  return Object.values(rows).map((r) => ({ ...r, net: r.paid - r.share }));
+};
+
+// מעט ככל האפשר העברות: תמיד החייב הגדול מול הזכאי הגדול
+export const computeSettlements = (balances) => {
+  const creditors = balances.filter((b) => b.net > 0).map((b) => ({ id: b.id, left: b.net })).sort((a, b) => b.left - a.left);
+  const debtors = balances.filter((b) => b.net < 0).map((b) => ({ id: b.id, left: -b.net })).sort((a, b) => b.left - a.left);
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const amount = Math.min(debtors[i].left, creditors[j].left);
+    if (amount > 0) transfers.push({ from: debtors[i].id, to: creditors[j].id, amount });
+    debtors[i].left -= amount;
+    creditors[j].left -= amount;
+    if (debtors[i].left === 0) i++;
+    if (creditors[j].left === 0) j++;
+    creditors.sort((a, b) => b.left - a.left);
+    debtors.sort((a, b) => b.left - a.left);
+    i = 0;
+    j = 0;
+    while (i < debtors.length && debtors[i].left === 0) i++;
+    while (j < creditors.length && creditors[j].left === 0) j++;
+  }
+  return transfers;
+};
+
 export const createEmptyActivity = (date) => ({
   id: `act_${Date.now()}`,
   date,
