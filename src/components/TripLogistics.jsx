@@ -127,7 +127,6 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
           expenses={expenses}
           onAdd={() => onAddExpense({ kind: 'flight', id: f.id, date: f.outbound.depDate || trip.startDate })}
           onEdit={onEditExpense}
-          disabledAddHint={isNew ? 'שמרו את הטיסה כדי להוסיף לה הוצאה.' : ''}
         />
       </div>
     </TripSheet>
@@ -201,7 +200,6 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
           expenses={expenses}
           onAdd={() => onAddExpense({ kind: 'car', id: car.id, date: car.pickupDate || trip.startDate })}
           onEdit={onEditExpense}
-          disabledAddHint={isNew ? 'שמרו את הרכב כדי להוסיף לו הוצאה.' : ''}
         />
       </div>
     </TripSheet>
@@ -287,7 +285,7 @@ function CarCard({ car, onEdit }) {
 }
 
 // טיסות (רק בחו"ל) ורכבים: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נמצאות בתוך הטופס שלהם
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onAddExpense, onEditExpense }) {
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onAddExpense, onEditExpense, onCloseNew }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null); // { car, isNew }
   const tripRef = doc(familyRef, 'trips', trip.id);
@@ -395,7 +393,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           expenses={scoped({ kind: 'flight', id: flightForm.flight.id })}
           onAddExpense={onAddExpense}
           onEditExpense={onEditExpense}
-          onClose={() => setFlightForm(null)}
+          onClose={() => (flightForm.isNew ? onCloseNew({ kind: 'flight', id: flightForm.flight.id }, () => setFlightForm(null)) : setFlightForm(null))}
           onSave={saveFlight}
           onDelete={flightForm.isNew ? null : () => deleteFlight(flightForm.flight)}
         />
@@ -409,7 +407,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           expenses={scoped({ kind: 'car', id: carForm.car.id })}
           onAddExpense={onAddExpense}
           onEditExpense={onEditExpense}
-          onClose={() => setCarForm(null)}
+          onClose={() => (carForm.isNew ? onCloseNew({ kind: 'car', id: carForm.car.id }, () => setCarForm(null)) : setCarForm(null))}
           onSave={saveCar}
           onDelete={carForm.isNew ? null : () => deleteCar(carForm.car)}
         />

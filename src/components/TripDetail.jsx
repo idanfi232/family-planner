@@ -39,6 +39,17 @@ const compareActivities = (a, b) => {
   return a.id.localeCompare(b.id);
 };
 
+// צבע לכל מלון, כדי שיבלוט בין הימים (לפי הסדר ברשימת המלונות). סגול שמור לטיסות ורכב
+const HOTEL_COLORS = [
+  { card: 'border-teal-500', head: 'bg-teal-100', title: 'text-teal-900', chip: 'bg-teal-100 text-teal-900', body: 'bg-teal-50/60' },
+  { card: 'border-orange-500', head: 'bg-orange-100', title: 'text-orange-900', chip: 'bg-orange-100 text-orange-900', body: 'bg-orange-50/60' },
+  { card: 'border-rose-500', head: 'bg-rose-100', title: 'text-rose-900', chip: 'bg-rose-100 text-rose-900', body: 'bg-rose-50/60' },
+  { card: 'border-lime-600', head: 'bg-lime-100', title: 'text-lime-900', chip: 'bg-lime-100 text-lime-900', body: 'bg-lime-50/60' },
+  { card: 'border-cyan-600', head: 'bg-cyan-100', title: 'text-cyan-900', chip: 'bg-cyan-100 text-cyan-900', body: 'bg-cyan-50/60' },
+  { card: 'border-yellow-500', head: 'bg-yellow-100', title: 'text-yellow-900', chip: 'bg-yellow-100 text-yellow-900', body: 'bg-yellow-50/60' },
+];
+const hotelColor = (trip, hotelId) => HOTEL_COLORS[Math.max(0, (trip.hotels || []).findIndex((h) => h.id === hotelId)) % HOTEL_COLORS.length];
+
 function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
   const [hotel, setHotel] = useState(initial);
   const set = (patch) => setHotel((prev) => ({ ...prev, ...patch }));
@@ -99,7 +110,6 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
           expenses={expenses}
           onAdd={() => onAddExpense({ kind: 'hotel', id: hotel.id, date: hotel.checkIn || trip.startDate })}
           onEdit={onEditExpense}
-          disabledAddHint={isNew ? 'שמרו את המלון כדי להוסיף לו הוצאה.' : ''}
         />
       </div>
     </TripSheet>
@@ -190,7 +200,6 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
           expenses={expenses}
           onAdd={() => onAddExpense({ kind: 'activity', id: act.id, date: initial.date })}
           onEdit={onEditExpense}
-          disabledAddHint={isNew ? 'שמרו את הפעילות כדי להוסיף לה הוצאה.' : ''}
         />
       </div>
     </TripSheet>
@@ -240,44 +249,28 @@ function ActivityRow({ activity, onEdit }) {
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onEditNote, onOpenDay }) {
+function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onEditNote, onOpenExpenses }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
-        {onOpenDay ? (
-          <button type="button" onClick={() => onOpenDay(date)} className="inline-flex items-center gap-1 text-sm font-bold text-slate-800 hover:text-sky-700">
-            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
-            <ChevronLeft className="h-4 w-4 text-slate-400" />
-          </button>
-        ) : (
-          <div className="text-sm font-bold text-slate-800">
-            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
-          </div>
-        )}
-        <div className="flex items-center gap-0.5">
-          {onOpenDay && (
-            <button
-              type="button"
-              onClick={() => onOpenDay(date)}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-white"
-            >
-              <Wallet className="h-3.5 w-3.5" /> הוצאות
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => onEditNote(date)}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-white hover:text-slate-800"
-          >
-            <StickyNote className="h-3.5 w-3.5" /> {note ? 'ערוך הערה' : 'הערה'}
-          </button>
+        <div className="text-sm font-bold text-slate-800">
+          יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
         </div>
+        <button
+          type="button"
+          onClick={() => onEditNote(date)}
+          aria-label={note ? 'עריכת הערה' : 'הוספת הערה'}
+          title={note ? 'עריכת הערה' : 'הוספת הערה'}
+          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold hover:bg-white ${note ? 'text-amber-600' : 'text-slate-500 hover:text-slate-800'}`}
+        >
+          <StickyNote className="h-4 w-4" /> {!note && 'הערה'}
+        </button>
       </div>
       {note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
       {logistics.length > 0 && (
         <div className="mt-1.5 space-y-1">
           {logistics.map((l) => (
-            <div key={l.key} className="flex items-center gap-1.5 rounded-lg bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-900">
+            <div key={l.key} className="flex items-center gap-1.5 rounded-lg bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-900">
               {l.icon === 'flight' ? <Plane className="h-3.5 w-3.5 shrink-0" /> : <Car className="h-3.5 w-3.5 shrink-0" />}
               {l.time && !l.hideTime && <span className="font-bold">{l.time}</span>}
               <span className="min-w-0 break-words">{l.text}</span>
@@ -290,13 +283,20 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
           <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} />
         ))}
       </div>
-      <div className="mt-2 flex items-center gap-1">
+      <div className="mt-2 flex items-center justify-between gap-1">
         <button
           type="button"
           onClick={() => onAddActivity(date)}
           className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-sky-700 hover:bg-white"
         >
           <Plus className="h-3.5 w-3.5" /> הוסף פעילות
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenExpenses(date)}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-white"
+        >
+          <Wallet className="h-3.5 w-3.5" /> הוצאות
         </button>
       </div>
     </div>
@@ -312,7 +312,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
   const [expenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
   const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
-  const [daySheet, setDaySheet] = useState(null); // יום שנפתח כחלון קופץ מהסקירה (תאריך)
+  const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
 
@@ -363,6 +363,20 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
       console.error(message, err);
       alert(message);
     }
+  };
+
+  // סגירת טופס של פריט חדש שלא נשמר: ההוצאות שנוספו לו בינתיים נמחקות, כדי שלא יישארו הוצאות יתומות
+  const closeNewItem = (scope, close) => {
+    const list = expenses.filter((e) => expenseInScope(e, scope));
+    if (!list.length) {
+      close();
+      return;
+    }
+    if (!window.confirm('הפריט עוד לא נשמר. ההוצאות שהוספתם לו יימחקו. לסגור בכל זאת?')) return;
+    guard(async () => {
+      await Promise.all(list.map((e) => deleteDoc(doc(familyRef, 'trips', trip.id, 'expenses', e.id))));
+      close();
+    }, 'שגיאה בניקוי ההוצאות.');
   };
 
   const saveHotel = (hotel) =>
@@ -470,7 +484,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         note={dayNotes[date]}
         logistics={getDayLogistics(trip, date)}
         activities={activitiesByDate[date] || []}
-        onOpenDay={activeDay ? null : setDaySheet}
+        onOpenExpenses={setDaySheet}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -579,19 +593,15 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
               היום הבא <ChevronLeft className="h-4 w-4" />
             </button>
           </div>
-          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(activeDay)) && (
-            <p className="px-1 text-xs font-semibold text-slate-500">לינה: {hotels.find((h) => (byHotel[h.id] || []).includes(activeDay)).name}</p>
-          )}
+          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(activeDay)) && (() => {
+            const h = hotels.find((x) => (byHotel[x.id] || []).includes(activeDay));
+            return (
+              <p className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${hotelColor(trip, h.id).chip}`}>
+                <Hotel className="h-3.5 w-3.5" /> לינה: {h.name}
+              </p>
+            );
+          })()}
           {renderDays([activeDay])}
-          <div className="rounded-2xl border border-emerald-200 bg-white p-3">
-            <div className="mb-1.5 text-sm font-bold text-slate-900">הוצאות היום</div>
-            <ExpensesBlock
-              trip={trip}
-              expenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date: activeDay }))}
-              onAdd={() => openNewExpense({ kind: 'day', date: activeDay })}
-              onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
-            />
-          </div>
         </div>
       ) : (
       <>
@@ -603,6 +613,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
         expenses={expenses}
         onAddExpense={openNewExpense}
         onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
+        onCloseNew={closeNewItem}
       />
 
       {lodging ? (
@@ -625,9 +636,10 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
             const nights = nightsBetween(hotel.checkIn, hotel.checkOut);
             const isCollapsed = collapsed[hotel.id];
             const bookingUrl = safeUrl(hotel.link);
+            const color = hotelColor(trip, hotel.id);
             return (
-              <div key={hotel.id} className="rounded-2xl border border-sky-200 bg-white shadow-2xs">
-                <div className="flex items-start gap-2 p-3">
+              <div key={hotel.id} className={`overflow-hidden rounded-2xl border-2 bg-white shadow-2xs ${color.card}`}>
+                <div className={`flex items-start gap-2 p-3 ${color.head}`}>
                   <button
                     type="button"
                     onClick={() => setCollapsed((c) => ({ ...c, [hotel.id]: !c[hotel.id] }))}
@@ -635,7 +647,8 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
                     aria-expanded={!isCollapsed}
                   >
                     <div className="flex items-center gap-1.5">
-                      <span className="break-words text-sm font-bold text-slate-900">{hotel.name}</span>
+                      <Hotel className={`h-4 w-4 shrink-0 ${color.title}`} />
+                      <span className={`break-words text-sm font-bold ${color.title}`}>{hotel.name}</span>
                       {isCollapsed ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500">
@@ -670,7 +683,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
                   </div>
                 )}
                 {!isCollapsed && (
-                  <div className="space-y-2 border-t border-slate-100 p-2.5">
+                  <div className={`space-y-2 border-t border-slate-100 p-2.5 ${color.body}`}>
                     {hotelDays.length > 0 ? renderDays(hotelDays) : (
                       <p className="px-1 text-xs text-slate-400">אין ימים משויכים. בדקו את תאריכי הצ׳ק-אין והצ׳ק-אאוט.</p>
                     )}
@@ -721,7 +734,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotelForm.hotel.id }))}
           onAddExpense={openNewExpense}
           onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
-          onClose={() => setHotelForm(null)}
+          onClose={() => (hotelForm.isNew ? closeNewItem({ kind: 'hotel', id: hotelForm.hotel.id }, () => setHotelForm(null)) : setHotelForm(null))}
           onSave={saveHotel}
           onDelete={hotelForm.isNew ? null : () => deleteHotel(hotelForm.hotel)}
         />
@@ -737,7 +750,7 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
           onEditExpense={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
           onSchedule={scheduleActivity}
           onUnschedule={unscheduleActivity}
-          onClose={() => setActivityForm(null)}
+          onClose={() => (activityForm.isNew ? closeNewItem({ kind: 'activity', id: activityForm.activity.id }, () => setActivityForm(null)) : setActivityForm(null))}
           onSave={saveActivity}
           onDelete={activityForm.isNew ? null : () => deleteActivity(activityForm.activity)}
         />
@@ -753,13 +766,6 @@ export default function TripDetail({ trip, familyRef, onBack, onEdit }) {
             onAdd={() => openNewExpense({ kind: 'day', date: daySheet })}
             onEdit={(e) => setExpenseForm({ expense: { ...e }, isNew: false })}
           />
-          <button
-            type="button"
-            onClick={() => { setViewDay(daySheet); setDaySheet(null); }}
-            className="w-full rounded-xl border border-sky-300 bg-sky-50 px-3 py-2 text-sm font-bold text-sky-800 hover:bg-sky-100"
-          >
-            פתח את היום במסך מלא
-          </button>
         </TripSheet>
       )}
       {expenseForm && (
