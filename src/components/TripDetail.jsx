@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut, AlarmClock,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut, AlarmClock,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -22,7 +22,6 @@ import {
   nightsBetween,
   formatDayLabel,
   formatTripRange,
-  getTripTypeName,
   deleteTripCascade,
   safeUrl,
   getDayLogistics,
@@ -401,6 +400,61 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const lodging = hasLodging(trip);
   const dayNotes = trip.dayNotes || {};
 
+  // תכנון: סקירה ואחריה כל יום, כל אחד ברוחב המסך, בגלילה אופקית
+  const pageIndex = activeDay ? days.indexOf(activeDay) + 1 : 0;
+  const stickyRef = useRef(null);
+  const contentRef = useRef(null);
+  const pagerRef = useRef(null);
+  const pageRefs = useRef([]);
+  const pillsRef = useRef(null);
+  const [pageHeight, setPageHeight] = useState(null);
+  const shownRef = useRef(null);
+
+  const getScrolledPage = () => {
+    const c = pagerRef.current.getBoundingClientRect();
+    const distances = pageRefs.current.slice(0, days.length + 1).map((el) => {
+      const r = el.getBoundingClientRect();
+      return Math.abs(r.left + r.right - c.left - c.right);
+    });
+    return distances.indexOf(Math.min(...distances));
+  };
+  const handlePagerScroll = () => {
+    const i = getScrolledPage();
+    setViewDay(i === 0 ? null : days[i - 1]);
+  };
+
+  useLayoutEffect(() => {
+    // בהחלפת מסך נשארים במקום: רק אם גללנו מעבר לתחילת התוכן, חוזרים לתחילתו (מתחת לכותרת הדבוקה)
+    const key = `${section}:${pageIndex}`;
+    if (shownRef.current !== null && shownRef.current !== key) {
+      const offset = contentRef.current.getBoundingClientRect().top - stickyRef.current.getBoundingClientRect().bottom;
+      if (offset < 0) window.scrollBy({ top: offset, behavior: 'instant' });
+    }
+    shownRef.current = key;
+
+    const pager = pagerRef.current;
+    const page = pageRefs.current[pageIndex];
+    if (!pager || !page) return undefined;
+    if (getScrolledPage() !== pageIndex) {
+      // scrollTo ולא scrollBy: גלילה יחסית נעצרת בנקודת ההצמדה הראשונה (snap-always)
+      pager.scrollTo({ left: pager.scrollLeft + page.getBoundingClientRect().right - pager.getBoundingClientRect().right, behavior: 'instant' });
+    }
+    const pill = pillsRef.current?.children[pageIndex];
+    if (pill) {
+      const p = pill.getBoundingClientRect();
+      const box = pillsRef.current.getBoundingClientRect();
+      if (p.left < box.left || p.right > box.right) {
+        pillsRef.current.scrollBy({ left: (p.left + p.right - box.left - box.right) / 2 });
+      }
+    }
+    // גובה הגלילה לפי המסך המוצג, כדי שיום קצר לא יקבל את הגובה של הסקירה
+    const update = () => setPageHeight(page.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(page);
+    return () => observer.disconnect();
+  }, [section, pageIndex, days.length]);
+
   const activitiesByDate = useMemo(() => {
     const map = {};
     activities.forEach((a) => { (map[a.date] = map[a.date] || []).push(a); });
@@ -572,22 +626,17 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
       />
     ));
 
-  return (
-    <div className="mx-auto max-w-2xl space-y-4 py-3">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 hover:underline">
-        <ArrowRight className="h-4 w-4" /> כל הטיולים
-      </button>
+  const alerts = getCancellationAlerts(trip);
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="break-words text-xl font-bold text-slate-900">{trip.title}</h2>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-              <span className="font-bold text-sky-700">{getTripTypeName(trip.tripType)}</span>
-              {isGuest && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">שותף איתכם</span>}
-              <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatTripRange(trip)}</span>
-            </div>
-          </div>
+  return (
+    <div className={`mx-auto max-w-2xl ${alerts.length > 0 ? 'pb-32' : 'pb-3'}`}>
+      <div ref={stickyRef} style={{ top: 'var(--app-header-h, 0px)' }} className="sticky z-20 -mx-2 space-y-1.5 bg-slate-50 px-2 py-1.5">
+        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-1 shadow-2xs">
+          <button type="button" onClick={onBack} className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-slate-100" aria-label="כל הטיולים" title="כל הטיולים">
+            <ArrowRight className="h-4 w-4" />
+          </button>
+          <Plane className="h-4 w-4 shrink-0 text-sky-600" />
+          <h2 className="min-w-0 flex-1 truncate text-base font-bold text-slate-900">{trip.title}</h2>
           <div className="flex shrink-0 items-center gap-1">
             <button type="button" onClick={onEdit} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="עריכת הטיול">
               <Pencil className="h-4 w-4" />
@@ -608,54 +657,42 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
             )}
           </div>
         </div>
-        {getParties(trip).length > 0 && (
-          <div className="mt-3 space-y-1.5">
-            {getParties(trip).map((f) => {
-              const people = (trip.participants || []).filter((p) => (p.familyId || getParties(trip)[0]?.id) === f.id);
-              return (
-                <div key={f.id} className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <Users className="h-4 w-4 text-slate-400" />
-                  <span className={`rounded-full px-2.5 py-0.5 font-bold ${f.id === myFamilyId ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700'}`}>
-                    {f.name}{Number(f.memberCount) > 0 ? ` · ${f.memberCount}` : ''}
-                  </span>
-                  {people.map((p) => (
-                    <span key={p.id} className="rounded-full bg-violet-50 px-2.5 py-0.5 font-semibold text-violet-800">{p.name}</span>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
+
+        <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+          {[{ id: 'plan', name: 'תכנון' }, { id: 'expenses', name: 'הוצאות' }, { id: 'packing', name: 'ציוד' }, { id: 'shopping', name: 'קניות' }].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSection(t.id)}
+              className={`rounded-lg px-1 py-1.5 text-sm font-bold transition-all ${
+                section === t.id ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {t.name}
+            </button>
+          ))}
+        </div>
+
+        {section === 'plan' && (
+        <div ref={pillsRef} className="flex gap-1 overflow-x-auto" aria-label="ניווט בין ימי הטיול">
+          {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => setViewDay(p.day)}
+              className={`shrink-0 rounded-xl border px-3 py-1 text-center ${
+                (activeDay || null) === p.day ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              <span className="block text-xs font-bold">{p.top}</span>
+              {p.bottom && <span className="block text-[10px] opacity-75">{p.bottom}</span>}
+            </button>
+          ))}
+        </div>
         )}
       </div>
 
-      {getCancellationAlerts(trip).length > 0 && (
-        <div className="space-y-1 rounded-2xl border border-rose-300 bg-rose-50 p-3" role="alert">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-rose-900">
-            <AlarmClock className="h-4 w-4" /> מועד ביטול מתקרב
-          </div>
-          {getCancellationAlerts(trip).map((a) => (
-            <div key={a.key} className="text-xs font-semibold text-rose-800">
-              {a.label}: אפשר לבטל עד {formatShortDate(a.date)} ({cancelDaysText(a.info.daysLeft)})
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
-        {[{ id: 'plan', name: 'תכנון' }, { id: 'expenses', name: 'הוצאות' }, { id: 'packing', name: 'ציוד' }, { id: 'shopping', name: 'קניות' }].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSection(t.id)}
-            className={`rounded-lg px-1 py-1.5 text-sm font-bold transition-all ${
-              section === t.id ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {t.name}
-          </button>
-        ))}
-      </div>
-
+      <div ref={contentRef} className="min-h-[60vh] space-y-4 pt-1.5">
       {section === 'packing' ? (
         <PackingList trip={trip} familyRef={familyRef} />
       ) : section === 'shopping' ? (
@@ -669,56 +706,13 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           onEdit={editExpense}
         />
       ) : (
-      <>
-      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" aria-label="ניווט בין ימי הטיול">
-        {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
-          <button
-            key={p.key}
-            type="button"
-            onClick={() => setViewDay(p.day)}
-            className={`shrink-0 rounded-xl border px-3 py-1 text-center ${
-              (activeDay || null) === p.day ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            <span className="block text-xs font-bold">{p.top}</span>
-            {p.bottom && <span className="block text-[10px] opacity-75">{p.bottom}</span>}
-          </button>
-        ))}
-      </div>
-
-      {activeDay ? (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              disabled={days.indexOf(activeDay) === 0}
-              onClick={() => setViewDay(days[days.indexOf(activeDay) - 1])}
-              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
-            >
-              <ChevronRight className="h-4 w-4" /> היום הקודם
-            </button>
-            <span className="text-xs font-semibold text-slate-500">יום {days.indexOf(activeDay) + 1} מתוך {days.length}</span>
-            <button
-              type="button"
-              disabled={days.indexOf(activeDay) === days.length - 1}
-              onClick={() => setViewDay(days[days.indexOf(activeDay) + 1])}
-              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
-            >
-              היום הבא <ChevronLeft className="h-4 w-4" />
-            </button>
-          </div>
-          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(activeDay)) && (() => {
-            const h = hotels.find((x) => (byHotel[x.id] || []).includes(activeDay));
-            return (
-              <p className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${hotelColor(trip, h.id).chip}`}>
-                <Hotel className="h-3.5 w-3.5" /> לינה: {h.name}
-              </p>
-            );
-          })()}
-          {renderDays([activeDay])}
-        </div>
-      ) : (
-      <>
+      <div
+        ref={pagerRef}
+        onScroll={handlePagerScroll}
+        style={{ height: pageHeight ?? undefined }}
+        className="flex items-start gap-3 overflow-x-auto overflow-y-hidden snap-x snap-mandatory [scrollbar-width:none]"
+      >
+        <div ref={(el) => { pageRefs.current[0] = el; }} className="w-full shrink-0 snap-center snap-always space-y-4">
       <TripLogistics
         trip={trip}
         familyRef={familyRef}
@@ -835,9 +829,56 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           </div>
         </section>
       )}
-      </>
+        </div>
+        {days.map((date, dayIdx) => (
+        <div key={date} ref={(el) => { pageRefs.current[dayIdx + 1] = el; }} className="w-full shrink-0 snap-center snap-always space-y-3">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              disabled={dayIdx === 0}
+              onClick={() => setViewDay(days[dayIdx - 1])}
+              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
+            >
+              <ChevronRight className="h-4 w-4" /> היום הקודם
+            </button>
+            <span className="text-xs font-semibold text-slate-500">יום {dayIdx + 1} מתוך {days.length}</span>
+            <button
+              type="button"
+              disabled={dayIdx === days.length - 1}
+              onClick={() => setViewDay(days[dayIdx + 1])}
+              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
+            >
+              היום הבא <ChevronLeft className="h-4 w-4" />
+            </button>
+          </div>
+          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(date)) && (() => {
+            const h = hotels.find((x) => (byHotel[x.id] || []).includes(date));
+            return (
+              <p className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${hotelColor(trip, h.id).chip}`}>
+                <Hotel className="h-3.5 w-3.5" /> לינה: {h.name}
+              </p>
+            );
+          })()}
+          {renderDays([date])}
+        </div>
+        ))}
+      </div>
       )}
-      </>
+      </div>
+
+      {alerts.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 max-h-28 overflow-y-auto border-t border-rose-300 bg-rose-50 px-4 py-2 shadow-lg" role="alert">
+          <div className="mx-auto max-w-2xl space-y-0.5">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-rose-900">
+              <AlarmClock className="h-4 w-4" /> מועד ביטול מתקרב
+            </div>
+            {alerts.map((a) => (
+              <div key={a.key} className="text-xs font-semibold text-rose-800">
+                {a.label}: אפשר לבטל עד {formatShortDate(a.date)} ({cancelDaysText(a.info.daysLeft)})
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       {hotelForm && (

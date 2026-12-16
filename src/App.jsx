@@ -547,7 +547,10 @@ export default function App() {
     if (!el) return;
 
     const updateHeight = () => {
-      setHeaderHeight(Math.round(el.getBoundingClientRect().height));
+      const height = Math.round(el.getBoundingClientRect().height);
+      setHeaderHeight(height);
+      // לרכיבים דביקים שלא מקבלים את הגובה כ-prop (כותרת הטיול)
+      document.documentElement.style.setProperty('--app-header-h', `${height}px`);
     };
 
     updateHeight();
@@ -555,7 +558,10 @@ export default function App() {
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(updateHeight);
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        document.documentElement.style.removeProperty('--app-header-h');
+      };
     }
 
     window.addEventListener('resize', updateHeight);
@@ -670,7 +676,8 @@ export default function App() {
     const container = dayScrollRef.current;
     const target = dayPageRefs.current[selectedDayIndex];
     if (!container || !target || getScrolledDayIndex() === selectedDayIndex) return;
-    container.scrollBy({ left: target.getBoundingClientRect().right - container.getBoundingClientRect().right });
+    // scrollTo ולא scrollBy: גלילה יחסית נעצרת בנקודת ההצמדה הראשונה (snap-always)
+    container.scrollTo({ left: container.scrollLeft + target.getBoundingClientRect().right - container.getBoundingClientRect().right });
   }, [selectedDayIndex, viewMode, activeTab, isLoading, currentWeekStart, isSearching]);
 
   if (authChecking || (user && profileLoading)) {
