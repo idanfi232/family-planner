@@ -602,13 +602,13 @@ export const cancelDaysText = (daysLeft) =>
 // התראות על הזמנות שאפשר לבטל עד תאריך קרוב: מלונות, טיסות ורכבים. ממוין מהדחוף
 export const getCancellationAlerts = (trip, todayStr = getTodayStr()) => {
   const items = [
-    ...(trip.hotels || []).map((h) => ({ key: h.id, label: `מלון ${h.name || ''}`.trim(), date: h.cancelDate })),
-    ...normalizeFlights(trip.flights || []).map((f) => ({ key: f.id, label: `טיסה${f.bookingRef ? ` ${f.bookingRef}` : ''}`, date: f.cancelDate })),
-    ...getCars(trip).map((c) => ({ key: c.id, label: `רכב${c.company ? ` ${c.company}` : ''}`, date: c.cancelDate })),
+    ...(trip.hotels || []).map((h) => ({ key: h.id, label: `מלון ${h.name || ''}`.trim(), date: h.cancelDate, alert: h.cancelAlert })),
+    ...normalizeFlights(trip.flights || []).map((f) => ({ key: f.id, label: `טיסה${f.bookingRef ? ` ${f.bookingRef}` : ''}`, date: f.cancelDate, alert: f.cancelAlert })),
+    ...getCars(trip).map((c) => ({ key: c.id, label: `רכב${c.company ? ` ${c.company}` : ''}`, date: c.cancelDate, alert: c.cancelAlert })),
   ];
   return items
     .map((i) => ({ ...i, info: cancelInfo(i.date, todayStr) }))
-    .filter((i) => i.info?.urgent)
+    .filter((i) => i.info?.urgent && i.alert !== false)
     .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
 };
 

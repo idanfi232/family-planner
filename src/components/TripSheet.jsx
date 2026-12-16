@@ -37,20 +37,28 @@ export function Field({ label, children }) {
   );
 }
 
-// שדה תאריך אחרון לביטול. עד שבוע לפני התאריך מופיעה התראה בטיול
-export function CancelDateField({ value, onChange }) {
+// שדה תאריך אחרון לביטול. עד שבוע לפני התאריך מופיעה התראה בטיול, אלא אם כיבו אותה (cancelAlert = false)
+export function CancelDateField({ value, onChange, alert, onAlertChange }) {
   return (
-    <Field label="תאריך אחרון לביטול (אופציונלי)">
-      <input type="date" value={value || ''} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
-      <span className="mt-0.5 block text-xs font-normal text-slate-500">שבוע לפני התאריך תופיע התראה בטיול.</span>
-    </Field>
+    <div>
+      <Field label="תאריך אחרון לביטול (אופציונלי)">
+        <input type="date" value={value || ''} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
+      </Field>
+      {value && (
+        <label className="mt-1.5 flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={alert !== false} onChange={(e) => onAlertChange(e.target.checked)} className="h-4 w-4 rounded text-sky-600" />
+          הצג התראה בשבוע שלפני התאריך
+        </label>
+      )}
+    </div>
   );
 }
 
 // תג קטן בכרטיס הזמנה: מתי אפשר לבטל, ואדום כשזה בשבוע הקרוב
-export function CancelChip({ date }) {
-  const info = cancelInfo(date);
-  if (!info) return null;
+export function CancelChip({ date, alert }) {
+  const raw = cancelInfo(date);
+  if (!raw) return null;
+  const info = { ...raw, urgent: raw.urgent && alert !== false };
   const tone = info.urgent ? 'bg-rose-100 text-rose-800' : info.passed ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-800';
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut, AlarmClock,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -14,6 +14,7 @@ import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
 import { useTripCollection, usePersonalExpenses } from '../utils/tripData';
 import {
+  getTripTypeName,
   createEmptyHotel,
   createEmptyActivity,
   getTripDays,
@@ -109,7 +110,7 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
       <Field label="קישור להזמנה">
         <input value={hotel.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
       </Field>
-      <CancelDateField value={hotel.cancelDate} onChange={(cancelDate) => set({ cancelDate })} />
+      <CancelDateField value={hotel.cancelDate} onChange={(cancelDate) => set({ cancelDate })} alert={hotel.cancelAlert} onAlertChange={(cancelAlert) => set({ cancelAlert })} />
       <Field label="הערות">
         <textarea value={hotel.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
@@ -329,6 +330,8 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
+  const [detailsOpen, setDetailsOpen] = useState(false); // פרטי הטיול מתחת לכותרת
+  useBackHandler(detailsOpen, () => setDetailsOpen(false));
   useBackHandler(section !== 'plan', () => setSection('plan'));
   useBackHandler(section === 'plan' && viewDay !== null, () => setViewDay(null));
 
@@ -631,12 +634,21 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   return (
     <div className={`mx-auto max-w-2xl ${alerts.length > 0 ? 'pb-32' : 'pb-3'}`}>
       <div ref={stickyRef} style={{ top: 'var(--app-header-h, 0px)' }} className="sticky z-20 -mx-2 space-y-1.5 bg-slate-50 px-2 py-1.5">
-        <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-1 shadow-2xs">
+        <div className="rounded-xl border border-slate-200 bg-white px-1 shadow-2xs">
+        <div className="flex items-center gap-1">
           <button type="button" onClick={onBack} className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-slate-100" aria-label="כל הטיולים" title="כל הטיולים">
             <ArrowRight className="h-4 w-4" />
           </button>
-          <Plane className="h-4 w-4 shrink-0 text-sky-600" />
-          <h2 className="min-w-0 flex-1 truncate text-base font-bold text-slate-900">{trip.title}</h2>
+          <button
+            type="button"
+            onClick={() => setDetailsOpen((v) => !v)}
+            aria-expanded={detailsOpen}
+            className="flex min-w-0 flex-1 items-center gap-1 py-2 text-start"
+          >
+            <Plane className="h-4 w-4 shrink-0 text-sky-600" />
+            <h2 className="min-w-0 truncate text-base font-bold text-slate-900">{trip.title}</h2>
+            {detailsOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
+          </button>
           <div className="flex shrink-0 items-center gap-1">
             <button type="button" onClick={onEdit} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="עריכת הטיול">
               <Pencil className="h-4 w-4" />
@@ -656,6 +668,30 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
               </>
             )}
           </div>
+        </div>
+        {detailsOpen && (
+          <div className="max-h-[30vh] space-y-1.5 overflow-y-auto border-t border-slate-100 px-2 py-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+              <span className="font-bold text-sky-700">{getTripTypeName(trip.tripType)}</span>
+              {isGuest && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">שותף איתכם</span>}
+              <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" />{formatTripRange(trip)}</span>
+            </div>
+            {getParties(trip).map((f) => {
+              const people = (trip.participants || []).filter((p) => (p.familyId || getParties(trip)[0]?.id) === f.id);
+              return (
+                <div key={f.id} className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <Users className="h-4 w-4 text-slate-400" />
+                  <span className={`rounded-full px-2.5 py-0.5 font-bold ${f.id === myFamilyId ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700'}`}>
+                    {f.name}{Number(f.memberCount) > 0 ? ` · ${f.memberCount}` : ''}
+                  </span>
+                  {people.map((p) => (
+                    <span key={p.id} className="rounded-full bg-violet-50 px-2.5 py-0.5 font-semibold text-violet-800">{p.name}</span>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        )}
         </div>
 
         <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
@@ -763,7 +799,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
                       {hotel.destination ? `${hotel.destination} · ` : ''}
                       {formatTripRange({ startDate: hotel.checkIn, endDate: hotel.checkOut })} · {nights} {nights === 1 ? 'לילה' : 'לילות'}
                     </div>
-                    {hotel.cancelDate && <div className="mt-1"><CancelChip date={hotel.cancelDate} /></div>}
+                    {hotel.cancelDate && <div className="mt-1"><CancelChip date={hotel.cancelDate} alert={hotel.cancelAlert} /></div>}
                   </button>
                   <button
                     type="button"
