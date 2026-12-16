@@ -28,6 +28,14 @@ const compareActive = (a, b) => {
   return (b.start_date || '').localeCompare(a.start_date || '');
 };
 
+// משימה מתמשכת (kind: 'ongoing'): במקום תאריך סיום יש תאריך לפעולה הבאה. בלי השדה - משימה חד-פעמית
+const isOngoing = (todo) => todo.kind === 'ongoing';
+const getDueDate = (todo) => (isOngoing(todo) ? todo.next_action_date : todo.end_date);
+
+// מתמשכות: לפי הפעולה הבאה מהקרובה לרחוקה, בלי תאריך בסוף
+const compareOngoing = (a, b) =>
+  (a.next_action_date || '9999').localeCompare(b.next_action_date || '9999') || (a.title || '').localeCompare(b.title || '', 'he');
+
 // בארכיון: האחרונה שהושלמה ראשונה
 const compareDone = (a, b) => (b.completed_at || 0) - (a.completed_at || 0);
 
@@ -39,7 +47,7 @@ export default function TaskTrackerTab({ members, familyRef }) {
   const [currentTodo, setCurrentTodo] = useState(createEmptyTodo());
   const [assigneeMode, setAssigneeMode] = useState('');
   const [customAssigneeText, setCustomAssigneeText] = useState('');
-  const [view, setView] = useState('active'); // 'active' | 'done'
+  const [view, setView] = useState('active'); // 'active' (חד-פעמיות) | 'ongoing' (מתמשכות) | 'done'
   const [searchQuery, setSearchQuery] = useState('');
   useBackHandler(view !== 'active', () => setView('active'));
   useBackHandler(isModalOpen, () => setIsModalOpen(false));
@@ -58,7 +66,7 @@ export default function TaskTrackerTab({ members, familyRef }) {
   }, [familyRef]);
 
   const handleOpenAddModal = () => {
-    setCurrentTodo(createEmptyTodo());
+    setCurrentTodo({ ...createEmptyTodo(), ...(view === 'ongoing' ? { kind: 'ongoing' } : {}) });
     setAssigneeMode('');
     setCustomAssigneeText('');
     setIsModalOpen(true);
@@ -80,6 +88,8 @@ export default function TaskTrackerTab({ members, familyRef }) {
     try {
       await setDoc(doc(familyRef, 'todos', updatedTodo.id), updatedTodo);
       setIsModalOpen(false);
+      // עוברים ללשונית שבה המשימה נמצאת, כדי שלא "תיעלם" אחרי החלפת סוג
+      if (updatedTodo.status !== 'completed') setView(isOngoing(updatedTodo) ? 'ongoing' : 'active');
     } catch (err) {
       console.error("Error saving todo:", err);
       alert("שגיאה בשמירת המשימה לענן.");
@@ -111,21 +121,23 @@ export default function TaskTrackerTab({ members, familyRef }) {
 
   const todayStr = getTodayStr();
 
-  const { activeTodos, doneTodos } = useMemo(() => {
+  const { activeTodos, ongoingTodos, doneTodos } = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const matches = (todo) =>
       !query ||
       [todo.title, todo.description, todo.assignee].some((v) => String(v || '').toLowerCase().includes(query));
 
     return {
-      activeTodos: todos.filter((t) => t.status !== 'completed' && matches(t)).sort(compareActive),
+      activeTodos: todos.filter((t) => t.status !== 'completed' && !isOngoing(t) && matches(t)).sort(compareActive),
+      ongoingTodos: todos.filter((t) => t.status !== 'completed' && isOngoing(t) && matches(t)).sort(compareOngoing),
       doneTodos: todos.filter((t) => t.status === 'completed' && matches(t)).sort(compareDone),
     };
   }, [todos, searchQuery]);
 
-  const totalActive = todos.filter((t) => t.status !== 'completed').length;
-  const totalDone = todos.length - totalActive;
-  const visibleTodos = view === 'active' ? activeTodos : doneTodos;
+  const totalActive = todos.filter((t) => t.status !== 'completed' && !isOngoing(t)).length;
+  const totalOngoing = todos.filter((t) => t.status !== 'completed' && isOngoing(t)).length;
+  const totalDone = todos.length - totalActive - totalOngoing;
+  const visibleTodos = view === 'active' ? activeTodos : view === 'ongoing' ? ongoingTodos : doneTodos;
 
   // כפתור בתוך שורה: לא פותח את חלון העריכה של השורה
   const toggleStatusFromRow = (e, todo) => {
@@ -135,11 +147,12 @@ export default function TaskTrackerTab({ members, familyRef }) {
 
   const getEmptyMessage = () => {
     if (searchQuery.trim()) return 'לא נמצאו משימות תואמות לחיפוש';
-    return view === 'active' ? 'אין משימות פעילות' : 'אין משימות שהושלמו';
+    if (view === 'done') return 'אין משימות שהושלמו';
+    return view === 'ongoing' ? 'אין משימות מתמשכות' : 'אין משימות חד-פעמיות';
   };
 
   const tabClass = (isActive) =>
-    `inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+    `inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
       isActive ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200/70'
     }`;
 
@@ -157,16 +170,19 @@ export default function TaskTrackerTab({ members, familyRef }) {
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex shrink-0 items-center gap-0.5 rounded-xl bg-slate-100 p-0.5">
+        <div className="space-y-2">
+          <div className="flex items-center gap-0.5 rounded-xl bg-slate-100 p-0.5">
             <button type="button" onClick={() => setView('active')} className={tabClass(view === 'active')}>
-              פעילות <span className="opacity-80">{totalActive}</span>
+              חד-פעמיות <span className="opacity-80">{totalActive}</span>
+            </button>
+            <button type="button" onClick={() => setView('ongoing')} className={tabClass(view === 'ongoing')}>
+              מתמשכות <span className="opacity-80">{totalOngoing}</span>
             </button>
             <button type="button" onClick={() => setView('done')} className={tabClass(view === 'done')}>
               הושלמו <span className="opacity-80">{totalDone}</span>
             </button>
           </div>
-          <div className="relative min-w-0 flex-1">
+          <div className="relative">
             <Search className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -197,7 +213,7 @@ export default function TaskTrackerTab({ members, familyRef }) {
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
           <FileText className="h-9 w-9 text-slate-300 mb-2" />
           <p className="text-sm font-medium text-slate-600">{getEmptyMessage()}</p>
-          {!searchQuery.trim() && view === 'active' && (
+          {!searchQuery.trim() && view !== 'done' && (
             <p className="text-xs text-slate-400 mt-1">הוסף משימה חדשה כדי להתחיל לעקוב</p>
           )}
         </div>
@@ -206,7 +222,8 @@ export default function TaskTrackerTab({ members, familyRef }) {
           <div className="divide-y divide-slate-100">
             {visibleTodos.map((todo) => {
               const isCompleted = todo.status === 'completed';
-              const daysLeft = !isCompleted && todo.end_date ? daysUntil(todo.end_date, todayStr) : null;
+              const dueDate = getDueDate(todo);
+              const daysLeft = !isCompleted && dueDate ? daysUntil(dueDate, todayStr) : null;
               const isOverdue = daysLeft !== null && daysLeft < 0;
               const isDueSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= DUE_SOON_DAYS;
 
@@ -258,13 +275,13 @@ export default function TaskTrackerTab({ members, familyRef }) {
                     </button>
                   )}
 
-                  {todo.end_date && (
+                  {dueDate && (
                     <span
                       className={`inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold ${dueDateClass}`}
-                      title={`תאריך סיום: ${todo.end_date}`}
+                      title={`${isOngoing(todo) ? 'הפעולה הבאה' : 'תאריך סיום'}: ${dueDate}`}
                     >
                       <Calendar className="h-3 w-3" />
-                      {formatShortDate(todo.end_date)}
+                      {formatShortDate(dueDate)}
                     </span>
                   )}
 
@@ -321,30 +338,60 @@ export default function TaskTrackerTab({ members, familyRef }) {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
-                    <Calendar className="h-4 text-slate-400" /> תאריך התחלה
-                  </label>
-                  <input 
-                    type="date"
-                    value={currentTodo.start_date || ''}
-                    onChange={(e) => setCurrentTodo({ ...currentTodo, start_date: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                  />
-                </div>
-                <div>
-                  <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
-                    <Calendar className="h-4 text-slate-400" /> תאריך סיום (אופציונלי)
-                  </label>
-                  <input 
-                    type="date"
-                    value={currentTodo.end_date || ''}
-                    onChange={(e) => setCurrentTodo({ ...currentTodo, end_date: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+                {[{ id: 'once', name: 'חד-פעמית' }, { id: 'ongoing', name: 'מתמשכת' }].map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    onClick={() => setCurrentTodo({ ...currentTodo, kind: k.id })}
+                    aria-pressed={isOngoing(currentTodo) === (k.id === 'ongoing')}
+                    className={`rounded-lg py-1.5 text-sm font-bold ${
+                      isOngoing(currentTodo) === (k.id === 'ongoing') ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    {k.name}
+                  </button>
+                ))}
               </div>
+
+              {isOngoing(currentTodo) ? (
+                <div>
+                  <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                    <Calendar className="h-4 text-slate-400" /> תאריך הפעולה הבאה
+                  </label>
+                  <input
+                    type="date"
+                    value={currentTodo.next_action_date || ''}
+                    onChange={(e) => setCurrentTodo({ ...currentTodo, next_action_date: e.target.value })}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                  />
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                      <Calendar className="h-4 text-slate-400" /> תאריך התחלה
+                    </label>
+                    <input 
+                      type="date"
+                      value={currentTodo.start_date || ''}
+                      onChange={(e) => setCurrentTodo({ ...currentTodo, start_date: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                      <Calendar className="h-4 text-slate-400" /> תאריך סיום (אופציונלי)
+                    </label>
+                    <input 
+                      type="date"
+                      value={currentTodo.end_date || ''}
+                      onChange={(e) => setCurrentTodo({ ...currentTodo, end_date: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
