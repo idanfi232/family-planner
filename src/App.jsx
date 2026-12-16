@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense, useLayoutEffect } from 'react';
 import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
@@ -278,7 +278,8 @@ export default function App() {
 
   const [headerHeight, setHeaderHeight] = useState(104);
   const headerRef = useRef(null);
-  const dayTouchStartRef = useRef(null);
+  const dayScrollRef = useRef(null);
+  const dayPageRefs = useRef([]);
   const weekDateInputRef = useRef(null);
   const weekScrollRef = useRef(null);
   const weekDayRefs = useRef({});
@@ -561,42 +562,6 @@ export default function App() {
     return () => window.removeEventListener('resize', updateHeight);
   }, [activeTab, showFilters, isAuthorizedUser]);
 
-  const handleDayTouchStart = (e) => {
-    if (activeTab !== 'schedule' || viewMode !== 'day') return;
-    // צביטה לזום או גרירה של מסך מוגדל אינן החלקה בין מסכים
-    if (e.touches.length !== 1 || window.visualViewport?.scale > 1.01) {
-      dayTouchStartRef.current = null;
-      return;
-    }
-    const tag = e.target?.tagName?.toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-      dayTouchStartRef.current = null;
-      return;
-    }
-    dayTouchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-    };
-  };
-
-  const handleDayTouchEnd = (e) => {
-    if (activeTab !== 'schedule' || viewMode !== 'day') return;
-    if (!dayTouchStartRef.current || e.changedTouches.length !== 1) return;
-    const deltaX = e.changedTouches[0].clientX - dayTouchStartRef.current.x;
-    const deltaY = e.changedTouches[0].clientY - dayTouchStartRef.current.y;
-    dayTouchStartRef.current = null;
-
-    if (Math.abs(deltaX) < 60 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) {
-      return;
-    }
-
-    if (deltaX > 0) {
-      setSelectedDayIndex((prev) => Math.min(prev + 1, 6));
-    } else if (deltaX < 0) {
-      setSelectedDayIndex((prev) => Math.max(prev - 1, 0));
-    }
-  };
-
   useEffect(() => {
     if (!isAuthorizedUser) {
       setTemplates([]);
@@ -686,6 +651,27 @@ export default function App() {
 
     return () => cancelAnimationFrame(frame);
   }, [activeTab, viewMode, isLoading, currentWeekStart, todayStr, updateVisibleDates]);
+
+  // תצוגת יום: כל יום ברוחב המסך, בגלילה אופקית. היום הנבחר הוא זה שנמצא במרכז
+  const getScrolledDayIndex = () => {
+    const c = dayScrollRef.current.getBoundingClientRect();
+    const distances = dayPageRefs.current.map((el) => {
+      const r = el.getBoundingClientRect();
+      return Math.abs(r.left + r.right - c.left - c.right);
+    });
+    return distances.indexOf(Math.min(...distances));
+  };
+
+  const handleDayScroll = () => setSelectedDayIndex(getScrolledDayIndex());
+
+  // בחירת יום מפס הימים, מ"היום" או מתצוגת שבוע/חודש מגלילה אליו
+  const isSearching = searchText.trim() !== '' || searchCancelled;
+  useLayoutEffect(() => {
+    const container = dayScrollRef.current;
+    const target = dayPageRefs.current[selectedDayIndex];
+    if (!container || !target || getScrolledDayIndex() === selectedDayIndex) return;
+    container.scrollBy({ left: target.getBoundingClientRect().right - container.getBoundingClientRect().right });
+  }, [selectedDayIndex, viewMode, activeTab, isLoading, currentWeekStart, isSearching]);
 
   if (authChecking || (user && profileLoading)) {
     return (
@@ -1848,46 +1834,56 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div
-              onTouchStart={handleDayTouchStart}
-              onTouchEnd={handleDayTouchEnd}
-              className="max-w-xl mx-auto select-none sm:select-auto"
-            >
+            <div className="max-w-xl mx-auto select-none sm:select-auto">
               {renderScheduleNav()}
-
-              <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
-                <h2 className="text-xl font-extrabold text-slate-900">יום {weekDays[selectedDayIndex].name}</h2>
-                <span className="text-base font-semibold text-slate-500">{formatShort(weekDays[selectedDayIndex].dateStr)}</span>
-                {weekDays[selectedDayIndex].dateStr === todayStr && (
-                  <span className="self-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">היום</span>
-                )}
-              </div>
-
-              <HolidayBanner holidays={holidaysFor(weekDays[selectedDayIndex].dateStr)} className="mb-2 rounded-xl border" />
-
-              {weekDays[selectedDayIndex].dateStr === todayStr && (
-                <NowNextStrip tasks={weekDays[selectedDayIndex].tasks} />
-              )}
 
               {emptyWeekPrompt && <div className="mb-3">{emptyWeekPrompt}</div>}
 
-              <DayColumn
-                dayName={weekDays[selectedDayIndex].name}
-                dateStr={weekDays[selectedDayIndex].dateStr}
-                tasks={weekDays[selectedDayIndex].tasks}
-                members={members}
-                onAddTask={() => handleOpenAddModal(weekDays[selectedDayIndex].id, weekDays[selectedDayIndex].dateStr)}
-                onEditTask={handleOpenEditModal}
-                onDuplicateTask={handleOpenDuplicateModal}
-                onToggleComplete={handleToggleCompleteTask}
-                onRestoreCancelled={handleRestoreCancelled}
-                onHideCancelled={handleHideCancelled}
-                hideHeader={true}
-                collapseCancelled={settings.collapseCancelled}
-                showStatusLabels={settings.showStatusLabels}
-                highlightMember={selectedMemberFilter}
-                isToday={weekDays[selectedDayIndex].dateStr === todayStr}
-              />
+              <div
+                ref={dayScrollRef}
+                onScroll={handleDayScroll}
+                className="flex items-start gap-3 overflow-x-auto pb-2 snap-x snap-mandatory"
+              >
+                {weekDays.map((day, i) => (
+                  <div
+                    key={day.dateStr}
+                    ref={(el) => {
+                      dayPageRefs.current[i] = el;
+                    }}
+                    className="w-full shrink-0 snap-center snap-always"
+                  >
+                    <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
+                      <h2 className="text-xl font-extrabold text-slate-900">יום {day.name}</h2>
+                      <span className="text-base font-semibold text-slate-500">{formatShort(day.dateStr)}</span>
+                      {day.dateStr === todayStr && (
+                        <span className="self-center rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">היום</span>
+                      )}
+                    </div>
+
+                    <HolidayBanner holidays={holidaysFor(day.dateStr)} className="mb-2 rounded-xl border" />
+
+                    {day.dateStr === todayStr && <NowNextStrip tasks={day.tasks} />}
+
+                    <DayColumn
+                      dayName={day.name}
+                      dateStr={day.dateStr}
+                      tasks={day.tasks}
+                      members={members}
+                      onAddTask={() => handleOpenAddModal(day.id, day.dateStr)}
+                      onEditTask={handleOpenEditModal}
+                      onDuplicateTask={handleOpenDuplicateModal}
+                      onToggleComplete={handleToggleCompleteTask}
+                      onRestoreCancelled={handleRestoreCancelled}
+                      onHideCancelled={handleHideCancelled}
+                      hideHeader={true}
+                      collapseCancelled={settings.collapseCancelled}
+                      showStatusLabels={settings.showStatusLabels}
+                      highlightMember={selectedMemberFilter}
+                      isToday={day.dateStr === todayStr}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           )
         ) : activeTab === 'todos' ? (
