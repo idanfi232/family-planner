@@ -148,7 +148,11 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   };
 
   const handleTouchStart = (e) => {
-    if (e.touches.length !== 1) return;
+    // צביטה לזום או גרירה של מסך מוגדל אינן החלקה בין מסכים
+    if (e.touches.length !== 1 || window.visualViewport?.scale > 1.01) {
+      touchStartRef.current = null;
+      return;
+    }
     const tag = e.target?.tagName?.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') {
       touchStartRef.current = null;

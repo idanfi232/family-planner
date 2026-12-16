@@ -563,7 +563,11 @@ export default function App() {
 
   const handleDayTouchStart = (e) => {
     if (activeTab !== 'schedule' || viewMode !== 'day') return;
-    if (e.touches.length !== 1) return;
+    // צביטה לזום או גרירה של מסך מוגדל אינן החלקה בין מסכים
+    if (e.touches.length !== 1 || window.visualViewport?.scale > 1.01) {
+      dayTouchStartRef.current = null;
+      return;
+    }
     const tag = e.target?.tagName?.toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') {
       dayTouchStartRef.current = null;
