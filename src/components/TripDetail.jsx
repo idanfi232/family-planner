@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut,
+  ChevronDown, ChevronUp, Users, CalendarDays, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut, AlarmClock,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import TripSheet, { Field, fieldClass } from './TripSheet';
+import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import TripLogistics from './TripLogistics';
 import TripShare from './TripShare';
 import TripFamilySetup from './TripFamilySetup';
@@ -31,6 +31,9 @@ import {
   scopeLink,
   getParties,
   getMyFamilyId,
+  getCancellationAlerts,
+  cancelDaysText,
+  formatShortDate,
   canManageFamily,
   activityToScheduleEvent,
 } from '../utils/trips';
@@ -106,6 +109,7 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
       <Field label="קישור להזמנה">
         <input value={hotel.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
       </Field>
+      <CancelDateField value={hotel.cancelDate} onChange={(cancelDate) => set({ cancelDate })} />
       <Field label="הערות">
         <textarea value={hotel.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
@@ -621,6 +625,19 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
         )}
       </div>
 
+      {getCancellationAlerts(trip).length > 0 && (
+        <div className="space-y-1 rounded-2xl border border-rose-300 bg-rose-50 p-3" role="alert">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-rose-900">
+            <AlarmClock className="h-4 w-4" /> מועד ביטול מתקרב
+          </div>
+          {getCancellationAlerts(trip).map((a) => (
+            <div key={a.key} className="text-xs font-semibold text-rose-800">
+              {a.label}: אפשר לבטל עד {formatShortDate(a.date)} ({cancelDaysText(a.info.daysLeft)})
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
         {[{ id: 'plan', name: 'תכנון' }, { id: 'expenses', name: 'הוצאות' }, { id: 'packing', name: 'ציוד' }, { id: 'shopping', name: 'קניות' }].map((t) => (
           <button
@@ -749,6 +766,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
                       {hotel.destination ? `${hotel.destination} · ` : ''}
                       {formatTripRange({ startDate: hotel.checkIn, endDate: hotel.checkOut })} · {nights} {nights === 1 ? 'לילה' : 'לילות'}
                     </div>
+                    {hotel.cancelDate && <div className="mt-1"><CancelChip date={hotel.cancelDate} /></div>}
                   </button>
                   <button
                     type="button"

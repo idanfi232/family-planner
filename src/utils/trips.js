@@ -45,6 +45,7 @@ export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   checkOut,
   address: '',
   link: '',
+  cancelDate: '',
   notes: '',
 });
 
@@ -67,6 +68,7 @@ export const createEmptyFlight = (trip) => ({
   inbound: createEmptyLeg('', '', trip.endDate || ''),
   bookingRef: '',
   link: '',
+  cancelDate: '',
   notes: '',
 });
 
@@ -107,6 +109,7 @@ export const createEmptyCar = () => ({
   dropoffTime: '',
   bookingRef: '',
   link: '',
+  cancelDate: '',
   notes: '',
 });
 
@@ -582,6 +585,33 @@ export const formatTripRange = (trip) => {
 };
 
 // מצב הטיול ביחס להיום: 'upcoming' | 'ongoing' | 'past', וכמה ימים עד ההתחלה
+// ---------- תאריך אחרון לביטול (מלון, טיסה, רכב) ----------
+
+export const CANCEL_ALERT_DAYS = 7;
+
+// כמה ימים נשארו עד תאריך הביטול. urgent = בשבוע האחרון (כולל היום), passed = התאריך עבר
+export const cancelInfo = (dateStr, todayStr = getTodayStr()) => {
+  if (!dateStr) return null;
+  const daysLeft = Math.round((parseLocalDateStr(dateStr) - parseLocalDateStr(todayStr)) / 86400000);
+  return { daysLeft, passed: daysLeft < 0, urgent: daysLeft >= 0 && daysLeft <= CANCEL_ALERT_DAYS };
+};
+
+export const cancelDaysText = (daysLeft) =>
+  daysLeft === 0 ? 'היום' : daysLeft === 1 ? 'מחר' : `בעוד ${daysLeft} ימים`;
+
+// התראות על הזמנות שאפשר לבטל עד תאריך קרוב: מלונות, טיסות ורכבים. ממוין מהדחוף
+export const getCancellationAlerts = (trip, todayStr = getTodayStr()) => {
+  const items = [
+    ...(trip.hotels || []).map((h) => ({ key: h.id, label: `מלון ${h.name || ''}`.trim(), date: h.cancelDate })),
+    ...normalizeFlights(trip.flights || []).map((f) => ({ key: f.id, label: `טיסה${f.bookingRef ? ` ${f.bookingRef}` : ''}`, date: f.cancelDate })),
+    ...getCars(trip).map((c) => ({ key: c.id, label: `רכב${c.company ? ` ${c.company}` : ''}`, date: c.cancelDate })),
+  ];
+  return items
+    .map((i) => ({ ...i, info: cancelInfo(i.date, todayStr) }))
+    .filter((i) => i.info?.urgent)
+    .sort((a, b) => a.info.daysLeft - b.info.daysLeft);
+};
+
 export const getTripStatus = (trip, todayStr = getTodayStr()) => {
   const end = trip.endDate || trip.startDate;
   if (!trip.startDate) return { status: 'upcoming', daysUntil: null };

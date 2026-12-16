@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X, Share2 } from 'lucide-react';
+import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X, Share2, AlarmClock } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { useSharedTrips } from '../utils/tripData';
@@ -16,6 +16,8 @@ import {
   getMyFamilyId,
   canManageFamily,
   isFamilyClaimed,
+  getCancellationAlerts,
+  cancelDaysText,
 } from '../utils/trips';
 
 const TYPE_BADGE = {
@@ -317,6 +319,11 @@ function TripCard({ trip, onOpen }) {
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TYPE_BADGE[trip.tripType] || 'bg-slate-100 text-slate-700'}`}>
             {getTripTypeName(trip.tripType)}
           </span>
+          {getCancellationAlerts(trip).length > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800" title="מועד ביטול מתקרב">
+              <AlarmClock className="h-3 w-3" /> ביטול {cancelDaysText(getCancellationAlerts(trip)[0].info.daysLeft)}
+            </span>
+          )}
           {trip._familyId && <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-800">שותף איתכם</span>}
           {!trip._familyId && trip.shareCode && <Share2 className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-label="הטיול משותף" />}
         </div>

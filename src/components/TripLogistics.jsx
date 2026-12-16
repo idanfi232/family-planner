@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Plane, Car, Plus, Pencil, Trash2, ExternalLink } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
-import TripSheet, { Field, fieldClass } from './TripSheet';
+import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
 import {
   createEmptyFlight,
@@ -118,6 +118,7 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
       <Field label="קישור להזמנה">
         <input value={f.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
       </Field>
+      <CancelDateField value={f.cancelDate} onChange={(cancelDate) => set({ cancelDate })} />
       <Field label="הערות">
         <textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
@@ -191,6 +192,7 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
       <Field label="קישור להזמנה">
         <input value={car.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
       </Field>
+      <CancelDateField value={car.cancelDate} onChange={(cancelDate) => set({ cancelDate })} />
       <Field label="הערות">
         <textarea value={car.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
@@ -226,6 +228,7 @@ function FlightCard({ flight, onEdit }) {
               </div>
             </div>
           ))}
+          {flight.cancelDate && <div><CancelChip date={flight.cancelDate} /></div>}
           {(flight.bookingRef || url || flight.notes) && (
             <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
               {flight.bookingRef && <span dir="ltr" className="font-semibold">{flight.bookingRef}</span>}
@@ -264,6 +267,7 @@ function CarCard({ car, onEdit }) {
               החזרה {dateTime(car.dropoffDate, car.dropoffTime)}{car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}
             </div>
           )}
+          {car.cancelDate && <div className="mt-0.5"><CancelChip date={car.cancelDate} /></div>}
           {(car.bookingRef || url || car.notes) && (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
               {car.bookingRef && <span dir="ltr" className="font-semibold">{car.bookingRef}</span>}

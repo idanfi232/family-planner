@@ -1,5 +1,6 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { X, AlarmClock } from 'lucide-react';
+import { cancelInfo, cancelDaysText, formatShortDate } from '../utils/trips';
 
 // חלון תחתון (בטלפון) / חלון מרכזי (במסך גדול) שמשמש את כל טפסי הטיולים
 export default function TripSheet({ title, onClose, children, footer }) {
@@ -31,5 +32,28 @@ export function Field({ label, children }) {
       {label}
       {children}
     </label>
+  );
+}
+
+// שדה תאריך אחרון לביטול. עד שבוע לפני התאריך מופיעה התראה בטיול
+export function CancelDateField({ value, onChange }) {
+  return (
+    <Field label="תאריך אחרון לביטול (אופציונלי)">
+      <input type="date" value={value || ''} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
+      <span className="mt-0.5 block text-xs font-normal text-slate-500">שבוע לפני התאריך תופיע התראה בטיול.</span>
+    </Field>
+  );
+}
+
+// תג קטן בכרטיס הזמנה: מתי אפשר לבטל, ואדום כשזה בשבוע הקרוב
+export function CancelChip({ date }) {
+  const info = cancelInfo(date);
+  if (!info) return null;
+  const tone = info.urgent ? 'bg-rose-100 text-rose-800' : info.passed ? 'bg-slate-100 text-slate-500' : 'bg-amber-50 text-amber-800';
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>
+      <AlarmClock className="h-3 w-3" />
+      {info.passed ? `מועד הביטול עבר (${formatShortDate(date)})` : `ביטול עד ${formatShortDate(date)}${info.urgent ? ` · ${cancelDaysText(info.daysLeft)}` : ''}`}
+    </span>
   );
 }
