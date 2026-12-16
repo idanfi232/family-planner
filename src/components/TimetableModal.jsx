@@ -13,6 +13,7 @@ import {
   slotLabel,
 } from '../utils/timetable';
 import TimetableSetupModal from './TimetableSetupModal';
+import { useBackHandler } from '../utils/backStack';
 
 const LAST_MEMBER_KEY = 'family-planner-timetable-member';
 const NO_OVERRIDES = {};
@@ -46,6 +47,7 @@ const inputClass =
 
 // חלון קטן מעל הטבלה (בתחתית במובייל)
 function Sheet({ title, subtitle, onClose, children }) {
+  useBackHandler(true, onClose);
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
@@ -89,6 +91,8 @@ export default function TimetableModal({ isOpen, onClose, members, familyRef, in
   const [notesDialog, setNotesDialog] = useState(null); // { dayIndex, dateStr }
   const [nowMin, setNowMin] = useState(getNowMinutes);
   const [draft, setDraft] = useState({ subject: '', teacher: '', notes: '', reason: '' });
+  useBackHandler(isOpen, onClose);
+  useBackHandler(isOpen && Boolean(lessonSheet?.editing), () => setLessonSheet((prev) => ({ ...prev, editing: false })));
 
   const todayStr = getTodayStr();
   const owners = members.filter((m) => ttAll.map[m.id]);

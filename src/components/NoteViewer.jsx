@@ -1,8 +1,10 @@
 import React from 'react';
 import { StickyNote, X } from 'lucide-react';
+import { useBackHandler } from '../utils/backStack';
 
 // הצגת הערה מלאה (לקריאה בלבד) במסך גדול
 export default function NoteViewer({ title, notes, onClose }) {
+  useBackHandler(true, onClose);
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
       <div

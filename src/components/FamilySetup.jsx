@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Users, LogOut } from 'lucide-react';
 import { createFamily, joinFamily, normalizeInviteCode } from '../utils/families';
+import { useBackHandler } from '../utils/backStack';
 
 // מסך ראשון למשתמש שעדיין לא שייך למשפחה: פותחים משפחה חדשה או מצטרפים עם קוד הזמנה
 export default function FamilySetup({ user, onDone, onSignOut, onBack }) {
@@ -9,6 +10,7 @@ export default function FamilySetup({ user, onDone, onSignOut, onBack }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useBackHandler(Boolean(onBack), onBack);
 
   const canSubmit = mode === 'create' ? familyName.trim().length > 0 : normalizeInviteCode(code).length > 0;
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { ShoppingCart, Home, Plus, Minus, Check, Trash2, AlertTriangle, X, CheckCircle2, Tag, FolderPlus, ChevronDown } from 'lucide-react';
+import { useBackHandler } from '../utils/backStack';
 
 const GENERAL_CATEGORY = 'כללי';
 
@@ -125,6 +126,8 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   const [expandedItemKey, setExpandedItemKey] = useState(null);
   const [newCategoryDraft, setNewCategoryDraft] = useState('');
   const [creatingCategoryForKey, setCreatingCategoryForKey] = useState(null);
+  useBackHandler(subTab !== 'pantry', () => setSubTab('pantry'));
+  useBackHandler(Boolean(restockPrompt), () => setRestockPrompt(null));
 
   // מעקב אחר נקודת התחלה של החלקה (Swipe) במובייל
   const touchStartRef = useRef(null);

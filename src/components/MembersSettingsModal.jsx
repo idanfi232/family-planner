@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { X, Plus, Trash2, User } from 'lucide-react';
+import { useBackHandler } from '../utils/backStack';
 
 export default function MembersSettingsModal({ isOpen, onClose, members, onAddMember, onDeleteMember }) {
+  useBackHandler(isOpen, onClose);
   const [newName, setNewName] = useState('');
   const [deleteWarning, setDeleteWarning] = useState('');
 

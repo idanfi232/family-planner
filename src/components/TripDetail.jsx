@@ -37,6 +37,7 @@ import {
   canManageFamily,
   activityToScheduleEvent,
 } from '../utils/trips';
+import { useBackHandler } from '../utils/backStack';
 
 const mapsUrl = (query) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 
@@ -329,6 +330,8 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
+  useBackHandler(section !== 'plan', () => setSection('plan'));
+  useBackHandler(section === 'plan' && viewDay !== null, () => setViewDay(null));
 
   useEffect(() => {
     const unsubscribe = onSnapshot(

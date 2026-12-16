@@ -32,6 +32,7 @@ import TrackPerformance, {
   useFundMetrics,
 } from './TrackPerformance';
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { useBackHandler } from '../utils/backStack';
 
 const ASSET_CATEGORIES = [
   {
@@ -303,6 +304,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const [viewingAsset, setViewingAsset] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState(createEmptyAsset());
+  useBackHandler(activeTab !== 'monthly', () => setActiveTab('monthly'));
+  useBackHandler(isFilterOpen, () => setIsFilterOpen(false));
+  useBackHandler(Boolean(viewingAsset), () => setViewingAsset(null));
+  useBackHandler(isModalOpen, () => setIsModalOpen(false));
 
   useEffect(() => {
     const unsub = onSnapshot(collection(familyRef, 'personal_assets'), (snap) => {

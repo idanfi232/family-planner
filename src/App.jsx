@@ -23,6 +23,7 @@ import HolidayBanner from './components/HolidayBanner';
 import { useJewishHolidays, visibleHolidaysFor } from './utils/jewishHolidays';
 import NowNextStrip from './components/NowNextStrip';
 import { getPersonColor } from './utils/personColors';
+import { useBackHandler } from './utils/backStack';
 
 markTiming('code_ready');
 // לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
@@ -258,6 +259,7 @@ export default function App() {
   const [searchText, setSearchText] = useState('');
   const [searchCancelled, setSearchCancelled] = useState(false);
   const [cancelReasonFilter, setCancelReasonFilter] = useState('all');
+  const [dayReturnView, setDayReturnView] = useState(null); // התצוגה שממנה נכנסו ליום, בשביל "חזור"
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
@@ -282,6 +284,19 @@ export default function App() {
   const weekDayRefs = useRef({});
   const visibleRafRef = useRef(null);
   const [visibleDates, setVisibleDates] = useState([]);
+
+  // "חזור" בטלפון: לשונית -> לשונית ברירת המחדל, יום -> שבוע/חודש, ואז חיפוש וסינון
+  const onSchedule = activeTab === 'schedule';
+  useBackHandler(activeTab !== settings.defaultTab, () => setActiveTab(settings.defaultTab));
+  useBackHandler(onSchedule && viewMode === 'day' && dayReturnView !== null, () => {
+    setViewMode(dayReturnView);
+    setDayReturnView(null);
+  });
+  useBackHandler(onSchedule && showFilters, () => setShowFilters(false));
+  useBackHandler(onSchedule && (searchText.trim() !== '' || searchCancelled), () => {
+    setSearchText('');
+    setSearchCancelled(false);
+  });
 
   // אילו ימים נראים כרגע בגלילה האופקית של תצוגת השבוע (לסימון בפס הימים)
   const updateVisibleDates = useCallback(() => {
@@ -813,6 +828,7 @@ export default function App() {
     setCurrentWeekStart(getSundayOfWeek(d));
     setCurrentMonthStr(getFirstOfMonthStr(d));
     setSelectedDayIndex(d.getDay());
+    if (viewMode !== 'day') setDayReturnView(viewMode);
     setViewMode('day');
   };
 
@@ -1481,7 +1497,10 @@ export default function App() {
                   <div className="flex rounded-xl border border-slate-200 bg-slate-100 p-0.5">
                     <button
                       type="button"
-                      onClick={() => setViewMode('day')}
+                      onClick={() => {
+                        setDayReturnView(null);
+                        setViewMode('day');
+                      }}
                       className={`rounded-lg px-2 py-1 text-[11px] sm:text-xs font-semibold ${viewMode === 'day' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}`}
                     >
                       יום
@@ -1490,6 +1509,7 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setCurrentWeekStart(getSundayOfWeek(new Date()));
+                        setDayReturnView(null);
                         setViewMode('week');
                       }}
                       className={`rounded-lg px-2 py-1 text-[11px] sm:text-xs font-semibold ${viewMode === 'week' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}`}
@@ -1498,7 +1518,10 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setViewMode('month')}
+                      onClick={() => {
+                        setDayReturnView(null);
+                        setViewMode('month');
+                      }}
                       className={`rounded-lg px-2 py-1 text-[11px] sm:text-xs font-semibold ${viewMode === 'month' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'}`}
                     >
                       חודש

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StickyNote, X } from 'lucide-react';
+import { useBackHandler } from '../utils/backStack';
 
 // שדה הערות שנפתח בלחיצה למסך גדול, כדי שאפשר יהיה לקרוא ולערוך טקסט ארוך
 export default function NotesField({ value, onChange, placeholder, title = 'הערות', compact = false }) {
@@ -7,6 +8,7 @@ export default function NotesField({ value, onChange, placeholder, title = 'הע
   const text = value || '';
   const placeholderText = placeholder || 'הוסף הערה...';
   const close = () => setOpen(false);
+  useBackHandler(open, close);
 
   return (
     <>

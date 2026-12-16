@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, ChevronUp, ChevronDown, Trash2, Plus } from 'lucide-react';
 import { doc, setDoc } from 'firebase/firestore';
 import { SCHOOL_DAYS, DAY_SHORT, createEmptyTimetable, createNextSlot, lessonKey } from '../utils/timetable';
+import { useBackHandler } from '../utils/backStack';
 
 const DAY_NAMES_FULL = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי'];
 
@@ -40,6 +41,7 @@ export default function TimetableSetupModal({
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  useBackHandler(true, onClose);
 
   const sortedActiveDays = [...activeDays].sort((a, b) => a - b);
   const dayForEditor = sortedActiveDays.includes(selectedDay) ? selectedDay : sortedActiveDays[0];

@@ -7,6 +7,7 @@ import { findConflictsForCandidate } from '../utils/conflicts';
 import TimeRangePicker from './TimeRangePicker';
 import NotesField from './NotesField';
 import { createEmptyStage, getStages, deriveFromStages, stageAssignees } from '../utils/stages';
+import { useBackHandler } from '../utils/backStack';
 
 const getDayOfWeekFromDateStr = (dateStr) => {
   if (!dateStr) return null;
@@ -45,6 +46,7 @@ const extractInitialAssignees = (initialTask, members) => {
 };
 
 export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTask, members, events = [], mode = 'edit', showSchoolSchedule = false }) {
+  useBackHandler(isOpen, onClose);
   const isDuplicateMode = mode === 'duplicate';
   const [task, setTask] = useState(() => {
     const { affected_members: _ignored, ...rest } = initialTask || {};

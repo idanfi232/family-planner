@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, X } from 'lucide-react';
 import { timeToMinutes } from '../utils/dates';
+import { useBackHandler } from '../utils/backStack';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const BASE_MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
@@ -74,6 +75,7 @@ function TimeColumn({ label, value, onHour, onMinute, accentClass, defaultHour =
 }
 
 function PickerPanel({ start, end, onConfirm, onClose }) {
+  useBackHandler(true, onClose);
   const [s, setS] = useState(start || '');
   const [e, setE] = useState(end || '');
 

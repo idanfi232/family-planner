@@ -63,6 +63,7 @@ Use the local-date helpers in `src/utils/dates.js` (`formatLocalDateStr`, `parse
 
 - The app is RTL Hebrew (`<html lang="he" dir="rtl">`). UI strings and most code comments are in Hebrew; keep new UI text in Hebrew and check layouts in RTL (for example, the week-view scroll code in `App.jsx` works from `scrollLeft`/`right` offsets).
 - The layout is mobile-first (the viewport disables zoom). Font is Heebo/Rubik (`tailwind.config.js`).
+- Phone back button: every new popup, sheet or drill-down view must call `useBackHandler(isOpen, close)` from `utils/backStack.js`, which keeps one browser-history entry per open layer (back closes the most recent one). `TripSheet`, `NoteViewer` and the timetable `Sheet` already do.
 - Keep all hooks above the early `return`s for auth/loading in `App.jsx`. A hook placed after them caused React error #310 before (see git history).
 - User feedback for schedule actions goes through `showToast` in `App.jsx` (rendered by `components/Toast.jsx`); deletes pass an `actionLabel`/`onAction` to offer "בטל" (undo), which restores the removed Firestore docs. Firestore writes don't reject while offline, so an offline banner covers that case.
 - Schedule conflicts (same named assignee, overlapping times, within one day) come from `findConflicts` in `src/utils/conflicts.js` and are shown as an amber badge on the task card in `DayColumn`. Events assigned to `משפחה`, cancelled events and `school_schedule` are ignored.

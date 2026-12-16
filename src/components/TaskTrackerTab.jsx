@@ -5,6 +5,7 @@ import { createEmptyTodo } from '../types/models';
 import { getTodayStr, parseLocalDateStr } from '../utils/dates';
 import NotesField from './NotesField';
 import NoteViewer from './NoteViewer';
+import { useBackHandler } from '../utils/backStack';
 
 // כמה ימים לפני תאריך הסיום המשימה מסומנת בצהוב
 const DUE_SOON_DAYS = 3;
@@ -40,6 +41,8 @@ export default function TaskTrackerTab({ members, familyRef }) {
   const [customAssigneeText, setCustomAssigneeText] = useState('');
   const [view, setView] = useState('active'); // 'active' | 'done'
   const [searchQuery, setSearchQuery] = useState('');
+  useBackHandler(view !== 'active', () => setView('active'));
+  useBackHandler(isModalOpen, () => setIsModalOpen(false));
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(familyRef, 'todos'), (snapshot) => {

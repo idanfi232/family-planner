@@ -19,6 +19,7 @@ import {
   getCancellationAlerts,
   cancelDaysText,
 } from '../utils/trips';
+import { useBackHandler } from '../utils/backStack';
 
 const TYPE_BADGE = {
   abroad: 'bg-sky-100 text-sky-800',
@@ -351,6 +352,7 @@ export default function TripsTab({ members, familyRef, userUid }) {
   const isLoading = isLoadingOwn || shared.loading;
   const [selectedId, setSelectedId] = useState(null);
   const [formTrip, setFormTrip] = useState(null);
+  useBackHandler(trips.some((t) => t.id === selectedId), () => setSelectedId(null));
 
   useEffect(() => {
     if (!familyRef) return undefined;

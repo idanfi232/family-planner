@@ -4,6 +4,7 @@ import { DEFAULT_HOLIDAY_GROUPS, isHolidayGroupSelected } from '../utils/jewishH
 import { DEFAULT_SETTINGS } from '../utils/settings';
 import FamilyInfo from './FamilyInfo';
 import LegacyImport from './LegacyImport';
+import { useBackHandler } from '../utils/backStack';
 
 const LEGACY_IMPORT_ENABLED = import.meta.env.VITE_ENABLE_LEGACY_IMPORT === '1';
 
@@ -117,6 +118,7 @@ function Toggle({ checked, onChange, label }) {
 }
 
 export default function SettingsModal({ isOpen, onClose, settings, onChange, members = [], familyRef = null, familySettings = {}, onFamilySettingChange, onLeaveFamily, onOpenMembers, holidayCatalog = [] }) {
+  useBackHandler(isOpen, onClose);
   if (!isOpen) return null;
 
   const set = (key, value) => onChange({ ...settings, [key]: value });

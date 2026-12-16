@@ -1,9 +1,11 @@
 import React from 'react';
 import { X, AlarmClock } from 'lucide-react';
 import { cancelInfo, cancelDaysText, formatShortDate } from '../utils/trips';
+import { useBackHandler } from '../utils/backStack';
 
 // חלון תחתון (בטלפון) / חלון מרכזי (במסך גדול) שמשמש את כל טפסי הטיולים
 export default function TripSheet({ title, onClose, children, footer }) {
+  useBackHandler(true, onClose);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
       <div
