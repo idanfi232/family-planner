@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import TripLogistics from './TripLogistics';
 import TripShare from './TripShare';
+import TripBoard from './TripBoard';
 import TripFamilySetup from './TripFamilySetup';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
@@ -330,6 +331,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
+  const [boardOpen, setBoardOpen] = useState(false); // מבט על כל הטיול
   const [detailsOpen, setDetailsOpen] = useState(false); // פרטי הטיול מתחת לכותרת
   useBackHandler(detailsOpen, () => setDetailsOpen(false));
   useBackHandler(section !== 'plan', () => setSection('plan'));
@@ -710,20 +712,30 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
         </div>
 
         {section === 'plan' && (
-        <div ref={pillsRef} className="flex gap-1 overflow-x-auto" aria-label="ניווט בין ימי הטיול">
-          {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => setViewDay(p.day)}
-              className={`shrink-0 rounded-xl border px-3 py-1 text-center ${
-                (activeDay || null) === p.day ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <span className="block text-xs font-bold">{p.top}</span>
-              {p.bottom && <span className="block text-[10px] opacity-75">{p.bottom}</span>}
-            </button>
-          ))}
+        <div className="flex gap-1">
+          <button
+            type="button"
+            onClick={() => setBoardOpen(true)}
+            className="shrink-0 rounded-xl border border-sky-300 bg-sky-50 px-2 py-1 text-center text-sky-800"
+          >
+            <LayoutGrid className="mx-auto h-4 w-4" />
+            <span className="block text-[10px] font-bold">מבט על</span>
+          </button>
+          <div ref={pillsRef} className="flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label="ניווט בין ימי הטיול">
+            {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setViewDay(p.day)}
+                className={`shrink-0 rounded-xl border px-3 py-1 text-center ${
+                  (activeDay || null) === p.day ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <span className="block text-xs font-bold">{p.top}</span>
+                {p.bottom && <span className="block text-[10px] opacity-75">{p.bottom}</span>}
+              </button>
+            ))}
+          </div>
         </div>
         )}
       </div>
@@ -973,6 +985,21 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
         />
       )}
       {isGuest && !myFamilyId && <TripFamilySetup trip={trip} familyRef={familyRef} onLeave={onBack} />}
+      {boardOpen && (
+        <TripBoard
+          trip={trip}
+          days={days}
+          hotels={hotels}
+          byHotel={byHotel}
+          activitiesByDate={activitiesByDate}
+          hotelChip={(id) => hotelColor(trip, id).chip}
+          onPickDay={(d) => {
+            setBoardOpen(false);
+            setViewDay(d);
+          }}
+          onClose={() => setBoardOpen(false)}
+        />
+      )}
       {shareOpen && <TripShare trip={trip} familyRef={familyRef} onClose={() => setShareOpen(false)} />}
       {noteDate && (
         <DayNoteForm date={noteDate} initialText={dayNotes[noteDate] || ''} onClose={() => setNoteDate(null)} onSave={saveDayNote} />
