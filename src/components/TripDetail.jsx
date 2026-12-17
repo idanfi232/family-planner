@@ -287,55 +287,74 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
   );
 }
 
+// שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
 function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
+  const [open, setOpen] = useState(false);
   const url = safeUrl(activity.link);
   const est = activity.estimate;
   const hasEstimate = est && Number.isFinite(Number(est.amount));
+  const canRecord = Boolean(onRecordExpense) && hasEstimate && Number(est.amount) > 0;
+  const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || activity.notes || url);
+  const expandable = hasDetails || canRecord;
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-      <div className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-sky-700">
-        {activity.time ? <><Clock className="h-3 w-3" />{activity.time}</> : <span className="text-slate-300">—</span>}
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <div className="flex items-start gap-2 px-3 py-2">
+        <button
+          type="button"
+          onClick={() => expandable && setOpen((v) => !v)}
+          aria-expanded={expandable ? open : undefined}
+          className={`flex min-w-0 flex-1 items-start gap-2 text-start ${expandable ? 'cursor-pointer' : 'cursor-default'}`}
+        >
+          <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-sky-700">
+            {activity.time ? <><Clock className="h-3 w-3" />{activity.time}</> : <span className="text-slate-300">—</span>}
+          </span>
+          <span className="min-w-0 flex-1 break-words text-sm font-bold text-slate-900">{activity.title}</span>
+          {expandable && (open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />)}
+        </button>
+        <button type="button" onClick={() => onEdit(activity)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פעילות">
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="break-words text-sm font-bold text-slate-900">{activity.title}</div>
-        {(activity.openingHours || hasEstimate || activity.routeStop) && (
-          <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-semibold">
-            {activity.openingHours && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
-                <Clock className="h-3 w-3" />{activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
-              </span>
-            )}
-            {hasEstimate && (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
-                {Number(est.amount) === 0 ? 'כניסה חינם' : `עלות משוערת: ${formatMoney(est.amount, est.currency)}`}{est.source === 'ai' ? ' (הערכה)' : ''}
-              </span>
-            )}
-            {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
-          </div>
-        )}
-        {activity.notes && <div className="mt-0.5 whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
-        {url && (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
-            <ExternalLink className="h-3 w-3" /> קישור
-          </a>
-        )}
-        {onRecordExpense && hasEstimate && Number(est.amount) > 0 && (
-          paid ? (
-            <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700"><Check className="h-3 w-3" /> נרשמה הוצאה</div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onRecordExpense(activity)}
-              className="mt-1 inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-            >
-              <Wallet className="h-3 w-3" /> רשום כהוצאה בפועל
-            </button>
-          )
-        )}
-      </div>
-      <button type="button" onClick={() => onEdit(activity)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פעילות">
-        <Pencil className="h-3.5 w-3.5" />
-      </button>
+      {open && expandable && (
+        <div className="space-y-1 border-t border-slate-100 py-2 pe-3 ps-[4.25rem]">
+          {(activity.openingHours || hasEstimate || activity.routeStop) && (
+            <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold">
+              {activity.openingHours && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                  <Clock className="h-3 w-3" />{activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
+                </span>
+              )}
+              {hasEstimate && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                  {Number(est.amount) === 0 ? 'כניסה חינם' : `עלות משוערת: ${formatMoney(est.amount, est.currency)}`}{est.source === 'ai' ? ' (הערכה)' : ''}
+                </span>
+              )}
+              {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
+            </div>
+          )}
+          {activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
+          {url && (
+            <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
+              <ExternalLink className="h-3 w-3" /> קישור
+            </a>
+          )}
+          {canRecord && (
+            <div>
+              {paid ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700"><Check className="h-3 w-3" /> נרשמה הוצאה</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onRecordExpense(activity)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Wallet className="h-3 w-3" /> רשום כהוצאה בפועל
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
