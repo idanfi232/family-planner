@@ -3,6 +3,9 @@ import { Plane, Car, Plus, Pencil, Trash2, ExternalLink } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
+import NotesField from './NotesField';
+import { LinkField, AddressField, NavLinks, ContactsField, ContactsView } from './TripFields';
+import { cleanContacts } from '../utils/tripContacts';
 import {
   createEmptyFlight,
   createEmptyLeg,
@@ -57,6 +60,12 @@ function LegFields({ title, leg, onChange }) {
           <input type="time" value={leg.arrTime} onChange={(e) => set({ arrTime: e.target.value })} className={fieldClass} />
         </Field>
       </div>
+      {(leg.from || leg.to) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          {leg.from && <span className="inline-flex items-center gap-1">ניווט ל-{leg.from}: <NavLinks place={`airport ${leg.from}`} /></span>}
+          {leg.to && <span className="inline-flex items-center gap-1">ניווט ל-{leg.to}: <NavLinks place={`airport ${leg.to}`} /></span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -96,7 +105,7 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
           <button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ ...f, outbound: f.outbound, inbound: hasReturn ? f.inbound : null })}
+            onClick={() => onSave({ ...f, outbound: f.outbound, inbound: hasReturn ? f.inbound : null, contacts: cleanContacts(f.contacts) })}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -115,13 +124,13 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
       <Field label="קוד הזמנה">
         <input value={f.bookingRef} onChange={(e) => set({ bookingRef: e.target.value })} dir="ltr" className={fieldClass} />
       </Field>
-      <Field label="קישור להזמנה">
-        <input value={f.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
-      </Field>
+      <LinkField label="קישור להזמנה" value={f.link} onChange={(link) => set({ link })} />
+      <ContactsField value={f.contacts} onChange={(contacts) => set({ contacts })} />
       <CancelDateField value={f.cancelDate} onChange={(cancelDate) => set({ cancelDate })} alert={f.cancelAlert} onAlertChange={(cancelAlert) => set({ cancelAlert })} />
-      <Field label="הערות">
-        <textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
-      </Field>
+      <div>
+        <div className="text-sm font-semibold text-slate-700">הערות</div>
+        <NotesField title="הערות להזמנת הטיסה" value={f.notes} onChange={(notes) => set({ notes })} />
+      </div>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
         <ExpensesBlock
           trip={trip}
@@ -155,7 +164,7 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
           <button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave(car)}
+            onClick={() => onSave({ ...car, contacts: cleanContacts(car.contacts) })}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -167,12 +176,8 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
         <input value={car.company} onChange={(e) => set({ company: e.target.value })} className={fieldClass} autoFocus={isNew} />
       </Field>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="מקום איסוף">
-          <input value={car.pickupLocation} onChange={(e) => set({ pickupLocation: e.target.value })} className={fieldClass} />
-        </Field>
-        <Field label="מקום החזרה">
-          <input value={car.dropoffLocation} onChange={(e) => set({ dropoffLocation: e.target.value })} className={fieldClass} />
-        </Field>
+        <AddressField label="מקום איסוף" value={car.pickupLocation} onChange={(pickupLocation) => set({ pickupLocation })} />
+        <AddressField label="מקום החזרה" value={car.dropoffLocation} onChange={(dropoffLocation) => set({ dropoffLocation })} />
         <Field label="תאריך איסוף">
           <input type="date" value={car.pickupDate} min={first} max={last} onChange={(e) => set({ pickupDate: e.target.value })} className={fieldClass} />
         </Field>
@@ -189,13 +194,13 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
       <Field label="קוד הזמנה">
         <input value={car.bookingRef} onChange={(e) => set({ bookingRef: e.target.value })} dir="ltr" className={fieldClass} />
       </Field>
-      <Field label="קישור להזמנה">
-        <input value={car.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
-      </Field>
+      <LinkField label="קישור להזמנה" value={car.link} onChange={(link) => set({ link })} />
+      <ContactsField value={car.contacts} onChange={(contacts) => set({ contacts })} />
       <CancelDateField value={car.cancelDate} onChange={(cancelDate) => set({ cancelDate })} alert={car.cancelAlert} onAlertChange={(cancelAlert) => set({ cancelAlert })} />
-      <Field label="הערות">
-        <textarea value={car.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
-      </Field>
+      <div>
+        <div className="text-sm font-semibold text-slate-700">הערות</div>
+        <NotesField title="הערות לרכב" value={car.notes} onChange={(notes) => set({ notes })} />
+      </div>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
         <ExpensesBlock
           trip={trip}
@@ -226,8 +231,14 @@ function FlightCard({ flight, onEdit }) {
                 המראה {dateTime(leg.depDate, leg.depTime)}
                 {(leg.arrDate || leg.arrTime) && <> · נחיתה {dateTime(leg.arrDate, leg.arrTime)}</>}
               </div>
+              {leg.from && (
+                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                  ניווט לשדה התעופה: <NavLinks place={`airport ${leg.from}`} />
+                </div>
+              )}
             </div>
           ))}
+          <ContactsView contacts={flight.contacts} />
           {flight.cancelDate && <div><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
           {(flight.bookingRef || url || flight.notes) && (
             <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
@@ -260,13 +271,16 @@ function CarCard({ car, onEdit }) {
           {(car.pickupDate || car.pickupLocation) && (
             <div className="mt-0.5 text-xs text-slate-600">
               איסוף {dateTime(car.pickupDate, car.pickupTime)}{car.pickupLocation ? ` · ${car.pickupLocation}` : ''}
+              {car.pickupLocation && <NavLinks place={car.pickupLocation} className="ms-1.5 align-middle" />}
             </div>
           )}
           {(car.dropoffDate || car.dropoffLocation) && (
             <div className="text-xs text-slate-600">
               החזרה {dateTime(car.dropoffDate, car.dropoffTime)}{car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}
+              {car.dropoffLocation && <NavLinks place={car.dropoffLocation} className="ms-1.5 align-middle" />}
             </div>
           )}
+          <ContactsView contacts={car.contacts} />
           {car.cancelDate && <div className="mt-0.5"><CancelChip date={car.cancelDate} alert={car.cancelAlert} /></div>}
           {(car.bookingRef || url || car.notes) && (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">

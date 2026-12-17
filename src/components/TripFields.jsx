@@ -1,0 +1,167 @@
+import React from 'react';
+import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound } from 'lucide-react';
+import { fieldClass } from './TripSheet';
+import { safeUrl } from '../utils/trips';
+import { mapsSearchUrl, wazeUrl, telHref, createEmptyContact, cleanContacts } from '../utils/tripContacts';
+
+// שדות משותפים לטפסי הטיול (מלון, פעילות, רכב, טיסה): קישור, כתובת עם ניווט ואנשי קשר
+
+const labelClass = 'block text-sm font-semibold text-slate-700';
+
+const iconBtn =
+  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-slate-500 hover:bg-slate-50';
+
+// שדה קישור: אפשר לפתוח את הקישור (כשהוא תקין) ולנקות אותו
+export function LinkField({ label, value, onChange, placeholder = 'https://' }) {
+  const url = safeUrl(value);
+  return (
+    <div>
+      <div className={labelClass}>{label}</div>
+      <div className="mt-1 flex items-center gap-1.5">
+        <input
+          value={value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          dir="ltr"
+          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+        />
+        {url && (
+          <a href={url} target="_blank" rel="noopener noreferrer" className={`${iconBtn} border-sky-300 text-sky-700`} aria-label="פתח את הקישור" title="פתח את הקישור">
+            <ExternalLink className="h-4 w-4" />
+          </a>
+        )}
+        {value && (
+          <button type="button" onClick={() => onChange('')} className={`${iconBtn} border-slate-300 hover:text-rose-600`} aria-label="נקה את הקישור" title="נקה את הקישור">
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// קישורי ניווט למקום (מפות ו-Waze). place = כתובת או שם מקום
+export function NavLinks({ place, className = '' }) {
+  const q = (place || '').trim();
+  if (!q) return null;
+  const chip = 'inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100';
+  return (
+    <span className={`inline-flex flex-wrap items-center gap-1 ${className}`}>
+      <a href={mapsSearchUrl(q)} target="_blank" rel="noopener noreferrer" className={chip}>
+        <Navigation className="h-3 w-3" /> מפות
+      </a>
+      <a href={wazeUrl(q)} target="_blank" rel="noopener noreferrer" className={chip}>
+        <Navigation className="h-3 w-3" /> Waze
+      </a>
+    </span>
+  );
+}
+
+// שדה כתובת / מקום עם כפתורי ניווט (מופיעים כשיש טקסט)
+export function AddressField({ label, value, onChange, placeholder, navPlace }) {
+  return (
+    <div>
+      <div className={labelClass}>{label}</div>
+      <input
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={fieldClass}
+      />
+      {(navPlace ?? value) && <NavLinks place={navPlace ?? value} className="mt-1.5" />}
+    </div>
+  );
+}
+
+// אנשי קשר: שם וטלפון, ואפשר להוסיף טלפון נוסף לכל איש קשר
+export function ContactsField({ value, onChange }) {
+  const list = Array.isArray(value) ? value : [];
+  const update = (id, patch) => onChange(list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const setPhone = (c, i, text) => update(c.id, { phones: c.phones.map((p, j) => (j === i ? text : p)) });
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <div className={labelClass}>אנשי קשר</div>
+        <button
+          type="button"
+          onClick={() => onChange([...list, createEmptyContact()])}
+          className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-100"
+        >
+          <Plus className="h-3.5 w-3.5" /> הוסף איש קשר
+        </button>
+      </div>
+      {list.map((c) => {
+        const phones = c.phones && c.phones.length ? c.phones : [''];
+        return (
+          <div key={c.id} className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
+            <div className="flex items-center gap-1.5">
+              <input
+                value={c.name || ''}
+                onChange={(e) => update(c.id, { name: e.target.value })}
+                placeholder="שם איש הקשר"
+                aria-label="שם איש הקשר"
+                className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+              />
+              <button type="button" onClick={() => onChange(list.filter((x) => x.id !== c.id))} className={`${iconBtn} border-slate-300 hover:text-rose-600`} aria-label="הסר איש קשר" title="הסר איש קשר">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+            {phones.map((p, i) => (
+              <div key={i} className="flex items-center gap-1.5">
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  value={p}
+                  onChange={(e) => setPhone({ ...c, phones }, i, e.target.value)}
+                  placeholder="טלפון"
+                  aria-label="טלפון"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+                />
+                {p && (
+                  <a href={telHref(p)} className={`${iconBtn} border-emerald-300 text-emerald-700`} aria-label="התקשר" title="התקשר">
+                    <Phone className="h-4 w-4" />
+                  </a>
+                )}
+                {phones.length > 1 && (
+                  <button type="button" onClick={() => update(c.id, { phones: phones.filter((_, j) => j !== i) })} className={`${iconBtn} border-slate-300 hover:text-rose-600`} aria-label="הסר טלפון" title="הסר טלפון">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => update(c.id, { phones: [...phones, ''] })}
+              className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 hover:underline"
+            >
+              <Plus className="h-3 w-3" /> הוסף טלפון נוסף
+            </button>
+          </div>
+        );
+      })}
+      {list.length === 0 && <p className="text-xs text-slate-400">אפשר להוסיף שם וטלפון, למשל של המלון או של המשכיר.</p>}
+    </div>
+  );
+}
+
+// הצגת אנשי קשר בכרטיס: שם וטלפונים שלוחצים עליהם כדי להתקשר
+export function ContactsView({ contacts }) {
+  const list = cleanContacts(contacts);
+  if (list.length === 0) return null;
+  return (
+    <div className="space-y-0.5">
+      {list.map((c) => (
+        <div key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+          <UserRound className="h-3 w-3 shrink-0 text-slate-400" />
+          {c.name && <span className="font-semibold text-slate-700">{c.name}</span>}
+          {c.phones.map((p) => (
+            <a key={p} href={telHref(p)} dir="ltr" className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
+              <Phone className="h-3 w-3" />{p}
+            </a>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

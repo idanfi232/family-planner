@@ -13,6 +13,8 @@ import TripFamilySetup from './TripFamilySetup';
 import TripPlanner from './TripPlanner';
 import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
 import NotesField from './NotesField';
+import { LinkField, AddressField, NavLinks, ContactsField, ContactsView } from './TripFields';
+import { cleanContacts } from '../utils/tripContacts';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
@@ -87,7 +89,7 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
           <button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ ...hotel, name: hotel.name.trim() })}
+            onClick={() => onSave({ ...hotel, name: hotel.name.trim(), contacts: cleanContacts(hotel.contacts) })}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -110,16 +112,20 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
         </Field>
       </div>
       {datesInvalid && <p className="text-xs font-semibold text-rose-600">הצ׳ק-אאוט חייב להיות אחרי הצ׳ק-אין</p>}
-      <Field label="כתובת">
-        <input value={hotel.address} onChange={(e) => set({ address: e.target.value })} className={fieldClass} />
-      </Field>
-      <Field label="קישור להזמנה">
-        <input value={hotel.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
-      </Field>
+      <AddressField
+        label="כתובת"
+        value={hotel.address}
+        onChange={(address) => set({ address })}
+        navPlace={hotel.address || [hotel.name, hotel.destination].filter(Boolean).join(' ')}
+      />
+      <LinkField label="קישור למלון" value={hotel.siteLink} onChange={(siteLink) => set({ siteLink })} />
+      <LinkField label="קישור להזמנה" value={hotel.link} onChange={(link) => set({ link })} />
+      <ContactsField value={hotel.contacts} onChange={(contacts) => set({ contacts })} />
       <CancelDateField value={hotel.cancelDate} onChange={(cancelDate) => set({ cancelDate })} alert={hotel.cancelAlert} onAlertChange={(cancelAlert) => set({ cancelAlert })} />
-      <Field label="הערות">
-        <textarea value={hotel.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
-      </Field>
+      <div>
+        <div className="text-sm font-semibold text-slate-700">הערות</div>
+        <NotesField title="הערות למקום הלינה" value={hotel.notes} onChange={(notes) => set({ notes })} />
+      </div>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3">
         <ExpensesBlock
           trip={trip}
@@ -140,8 +146,11 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
 
   // Firestore לא מקבל undefined: שדות ריקים של שעות ועלות מוסרים לפני השמירה
   const cleaned = () => {
-    const { estimate, openingHours, openingHoursSource, ...rest } = act;
+    const { estimate, openingHours, openingHoursSource, contacts, address, ...rest } = act;
     const out = { ...rest, title: act.title.trim() };
+    if ((address || '').trim()) out.address = address.trim();
+    const people = cleanContacts(contacts);
+    if (people.length) out.contacts = people;
     const hours = (openingHours || '').trim();
     if (hours) Object.assign(out, { openingHours: hours, openingHoursSource: openingHoursSource || 'user' });
     const amount = estimate && String(estimate.amount ?? '') !== '' ? Number(estimate.amount) : NaN;
@@ -182,9 +191,9 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
           <input type="time" value={act.time} onChange={(e) => set({ time: e.target.value })} className={fieldClass} />
         </Field>
       </div>
-      <Field label="קישור לאתר האטרקציה">
-        <input value={act.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
-      </Field>
+      <AddressField label="כתובת / מקום (אופציונלי)" value={act.address} onChange={(address) => set({ address })} navPlace={act.address || ''} />
+      <LinkField label="קישור לאתר האטרקציה" value={act.link} onChange={(link) => set({ link })} />
+      <ContactsField value={act.contacts} onChange={(contacts) => set({ contacts })} />
       <Field label="שעות פתיחה (אופציונלי)">
         <input
           value={act.openingHours || ''}
@@ -294,7 +303,7 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
   const est = activity.estimate;
   const hasEstimate = est && Number.isFinite(Number(est.amount));
   const canRecord = Boolean(onRecordExpense) && hasEstimate && Number(est.amount) > 0;
-  const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || activity.notes || url);
+  const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || activity.notes || url || activity.address || cleanContacts(activity.contacts).length);
   const expandable = hasDetails || canRecord;
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
@@ -332,6 +341,14 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
               {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
             </div>
           )}
+          {activity.address && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+              <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+              <span className="break-words">{activity.address}</span>
+              <NavLinks place={activity.address} />
+            </div>
+          )}
+          <ContactsView contacts={activity.contacts} />
           {activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
           {url && (
             <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
@@ -941,6 +958,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
             const nights = nightsBetween(hotel.checkIn, hotel.checkOut);
             const isCollapsed = collapsed[hotel.id];
             const bookingUrl = safeUrl(hotel.link);
+            const siteUrl = safeUrl(hotel.siteLink);
             const color = hotelColor(trip, hotel.id);
             return (
               <div key={hotel.id} className={`overflow-hidden rounded-2xl border-2 bg-white shadow-2xs ${color.card}`}>
@@ -971,12 +989,20 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
                     <Pencil className="h-4 w-4" />
                   </button>
                 </div>
-                {(hotel.address || bookingUrl || hotel.notes) && !isCollapsed && (
+                {(hotel.address || bookingUrl || siteUrl || hotel.notes || cleanContacts(hotel.contacts).length > 0) && !isCollapsed && (
                   <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
                     {hotel.address && (
                       <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
                         <MapPin className="h-3 w-3" /> {hotel.address}
                       </a>
+                    )}
+                    <NavLinks place={hotel.address || [hotel.name, hotel.destination].filter(Boolean).join(' ')} />
+                    {siteUrl && (
+                      <div>
+                        <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                          <ExternalLink className="h-3 w-3" /> אתר המלון
+                        </a>
+                      </div>
                     )}
                     {bookingUrl && (
                       <div>
@@ -985,6 +1011,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
                         </a>
                       </div>
                     )}
+                    <ContactsView contacts={hotel.contacts} />
                     {hotel.notes && <p className="whitespace-pre-wrap break-words">{hotel.notes}</p>}
                   </div>
                 )}
