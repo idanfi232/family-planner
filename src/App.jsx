@@ -11,6 +11,7 @@ import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyTask, CAN
 import { generateWeekSchedule } from './utils/smartMerge';
 import { formatLocalDateStr, parseLocalDateStr, getTodayStr, getSundayOfWeek } from './utils/dates';
 import { matchesMember, getItemAssignees } from './utils/assignees';
+import { isMultiDay, eventsOnDate, compareDayTasks } from './utils/multiDay';
 import DayColumn from './components/DayColumn';
 import TaskModal from './components/TaskModal';
 import MembersSettingsModal from './components/MembersSettingsModal';
@@ -142,7 +143,10 @@ const sendTelegramNotification = async (task, actionType) => {
     ? `נוסף האירוע: <b>${escapeHtml(task.title)}</b>`
     : `עודכן האירוע: <b>${escapeHtml(task.title)}</b>`;
 
-  const timeLine = task.time
+  const fmtShort = (s) => s.split('-').reverse().slice(0, 2).join('/');
+  const timeLine = isMultiDay(task)
+    ? `\n🗓 אירוע מתמשך: ${fmtShort(task.date)}${task.time ? ` ${task.time}` : ''} – ${fmtShort(task.end_date)}${task.end_time ? ` ${task.end_time}` : ''}`
+    : task.time
     ? `\n🕒 שעה: ${task.end_time ? `${task.time} - ${task.end_time}` : task.time}`
     : '';
 
@@ -392,7 +396,7 @@ export default function App() {
       d.setDate(baseSunday.getDate() + i);
       const dateStr = formatLocalDateStr(d);
       const dayMeta = DAYS_OF_WEEK[d.getDay()];
-      const dayTasks = events.filter((e) => e.date === dateStr && filterEventWithCancelled(e));
+      const dayTasks = eventsOnDate(events.filter(filterEventWithCancelled), dateStr);
       list.push({
         ...dayMeta,
         dateStr,
@@ -417,9 +421,7 @@ export default function App() {
       const d = new Date(gridStart);
       d.setDate(gridStart.getDate() + i);
       const dateStr = formatLocalDateStr(d);
-      const dayEvents = events
-        .filter((e) => e.date === dateStr && filterEvent(e))
-        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      const dayEvents = eventsOnDate(events.filter(filterEvent), dateStr).sort(compareDayTasks);
 
       cells.push({
         dateStr,
@@ -882,15 +884,19 @@ export default function App() {
   };
 
   // פתיחת חלון האירוע לעריכה או לשכפול (בלי מחיקה, לבחירת תאריך חדש)
+  // אירוע מתמשך מוצג כעותק ליום; פותחים את המסמך המקורי (עם תאריך ושעת ההתחלה והסיום)
+  const originalOf = (task) => (task._span ? events.find((e) => e.id === task.id) || task : task);
+
   const openTaskModal = (task, mode) => {
     setModalMode(mode);
-    setEditingTask({ ...task });
+    setEditingTask({ ...originalOf(task) });
     setIsModalOpen(true);
   };
   const handleOpenDuplicateModal = (task) => openTaskModal(task, 'duplicate');
   const handleOpenEditModal = (task) => openTaskModal(task, 'edit');
 
-  const handleToggleCompleteTask = async (task) => {
+  const handleToggleCompleteTask = async (shownTask) => {
+    const task = originalOf(shownTask);
     try {
       await setDoc(
         doc(familyRef, 'events', task.id),
@@ -1170,7 +1176,7 @@ export default function App() {
     const d = parseLocalDateStr(currentWeekStart);
     d.setDate(d.getDate() + index);
     const dateStr = formatLocalDateStr(d);
-    const rawTasks = events.filter((e) => e.date === dateStr);
+    const rawTasks = eventsOnDate(events, dateStr);
     return { ...day, dateStr, tasks: rawTasks };
   });
 
@@ -1681,6 +1687,7 @@ export default function App() {
                   >
                     <div className="w-[4.25rem] shrink-0 text-xs font-bold text-slate-700">
                       <div>{ev.date.split('-').reverse().join('/')}</div>
+                      {isMultiDay(ev) && <div className="font-medium text-violet-700">עד {ev.end_date.split('-').reverse().slice(0, 2).join('/')}</div>}
                       {ev.time && <div className="font-medium text-slate-500">{ev.time}</div>}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -1823,9 +1830,11 @@ export default function App() {
                           {visibleTasks.map((ev) => (
                             <div
                               key={ev.id}
-                              className="w-full truncate rounded-[3px] bg-blue-100/90 px-1 py-[1px] text-[9px] sm:text-[10px] leading-tight font-semibold text-blue-950"
+                              className={`w-full truncate rounded-[3px] px-1 py-[1px] text-[9px] sm:text-[10px] leading-tight font-semibold ${
+                                ev._span ? 'bg-violet-200 text-violet-950' : 'bg-blue-100/90 text-blue-950'
+                              }`}
                             >
-                              {ev.title}
+                              {ev._span ? `${ev._span.index}/${ev._span.count} ` : ''}{ev.title}
                             </div>
                           ))}
                           {hasOverflow && (

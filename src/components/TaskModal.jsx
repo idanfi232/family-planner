@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, AlertTriangle } from 'lucide-react';
+import { X, Clock, MapPin, User, Tag, RefreshCw, BookOpen, Plus, Trash2, Calendar, Copy, ArrowRightLeft, AlertTriangle, CalendarRange } from 'lucide-react';
 import { DAYS_OF_WEEK, EVENT_CATEGORIES, normalizeCategory, createEmptyLesson, CANCEL_REASONS, DEFAULT_CANCEL_REASON } from '../types/models';
 
 import { FAMILY_ASSIGNEE, getItemAssignees, splitNames } from '../utils/assignees';
@@ -128,6 +128,24 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const isSchoolSchedule = normalizeCategory(task.category) === 'school_schedule';
 
+  // אירוע מתמשך (כמה ימים): התחלה וסיום עם תאריך ושעה לכל אחד. לא אפשרי באירוע שגרה
+  const isMulti = Boolean(task.multi_day);
+  const canBeMulti = !task.template_id;
+  const multiRangeError =
+    isMulti && task.date && task.end_date
+      ? task.end_date < task.date
+        ? 'תאריך הסיום חייב להיות אחרי תאריך ההתחלה'
+        : task.end_date === task.date && task.time && task.end_time && task.end_time <= task.time
+        ? 'שעת הסיום חייבת להיות אחרי שעת ההתחלה'
+        : ''
+      : '';
+  const toggleMulti = (on) =>
+    setTask((prev) =>
+      on
+        ? { ...prev, multi_day: true, type: 'one-off', end_date: prev.end_date && prev.end_date >= prev.date ? prev.end_date : prev.date, stages: [] }
+        : { ...prev, multi_day: false, end_date: '' }
+    );
+
   // שלבי האירוע (הסעה / בית ספר / איסוף וכד'): כשיש שלבים, השעה והמשתתפים נקבעים מהם
   const stagesList = Array.isArray(task.stages) ? task.stages : [];
   const hasStages = stagesList.length > 0;
@@ -141,8 +159,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     {
       id: task.id,
       date: task.date,
-      time: task.time,
-      end_time: task.end_time,
+      time: isMulti ? '' : task.time,
+      end_time: isMulti ? '' : task.end_time,
       category: normalizeCategory(task.category),
       people: candidatePeople,
       stages: stagesList,
@@ -226,6 +244,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
       ...prev,
       date: newDateStr,
       day_of_week: computedDay !== null ? computedDay : prev.day_of_week,
+      // באירוע מתמשך תאריך הסיום לא יכול להיות לפני ההתחלה
+      ...(prev.multi_day && (!prev.end_date || prev.end_date < newDateStr) ? { end_date: newDateStr } : {}),
     }));
   };
 
@@ -264,6 +284,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!task.title?.trim()) return;
+    if (multiRangeError || (isMulti && !task.end_date)) return;
     if (!hasStages && includeOtherAssignee && customNames.length === 0) return;
 
     const finalAssigneesList = [...selectedAssignees];
@@ -274,7 +295,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
     });
 
     // עם שלבים: השעה והמשתתפים של האירוע נגזרים מהם (ההתחלה המוקדמת, הסיום המאוחר וכל המשתתפים)
-    const cleanStages = getStages({ stages: stagesList });
+    const cleanStages = isMulti ? [] : getStages({ stages: stagesList });
     const derived = cleanStages.length > 0 ? deriveFromStages(cleanStages) : null;
     const savedAssignees = derived ? derived.assignees : finalAssigneesList;
     const finalAssigneeSummary = savedAssignees.join(', ');
@@ -286,9 +307,13 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           )
         : [];
 
+    // שדות אירוע מתמשך נשמרים רק כשהאירוע מתמשך (אחרת לא משאירים שאריות במסמך)
+    const { multi_day: _multi, end_date: _endDate, ...taskBase } = task;
+
     onSave(
       {
-        ...task,
+        ...taskBase,
+        ...(isMulti ? { multi_day: true, end_date: task.end_date } : {}),
         category: normalizedCategory,
         assignee: finalAssigneeSummary,
         assignees: savedAssignees,
@@ -370,6 +395,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               </select>
             </div>
 
+            {!isMulti && (
             <div>
               <label className="block text-sm font-medium text-slate-700">סוג אירוע</label>
               <select
@@ -381,9 +407,75 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 <option value="one-off">אירוע חד-פעמי / מיוחד</option>
               </select>
             </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {canBeMulti && (
+            <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 p-2.5 text-sm font-bold text-violet-900">
+              <span className="flex items-center gap-1.5">
+                <CalendarRange className="h-4 w-4 shrink-0 text-violet-600" />
+                אירוע מתמשך (יום שלם או כמה ימים)
+              </span>
+              <input
+                type="checkbox"
+                checked={isMulti}
+                onChange={(e) => toggleMulti(e.target.checked)}
+                className="h-4 w-4 cursor-pointer rounded text-violet-600 focus:ring-violet-500"
+              />
+            </label>
+          )}
+
+          {isMulti && (
+            <div className="space-y-2 rounded-xl border border-violet-200 bg-white p-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">תאריך התחלה</label>
+                  <input
+                    type="date"
+                    required
+                    value={task.date || ''}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-slate-800 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">שעת התחלה</label>
+                  <input
+                    type="time"
+                    value={task.time || ''}
+                    onChange={(e) => setTask((prev) => ({ ...prev, time: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-slate-800 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">תאריך סיום</label>
+                  <input
+                    type="date"
+                    required
+                    min={task.date || undefined}
+                    value={task.end_date || ''}
+                    onChange={(e) => setTask((prev) => ({ ...prev, end_date: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-slate-800 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700">שעת סיום</label>
+                  <input
+                    type="time"
+                    value={task.end_time || ''}
+                    onChange={(e) => setTask((prev) => ({ ...prev, end_time: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-2 py-2 text-slate-800 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                האירוע יוצג בראש כל יום בטווח, למשל &quot;יום 2 מתוך 4&quot;. שעות אפשר להשאיר ריקות (יום שלם).
+              </p>
+              {multiRangeError && <p className="text-xs font-semibold text-rose-600">{multiRangeError}</p>}
+            </div>
+          )}
+
+          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${isMulti ? 'hidden' : ''}`}>
             <div>
               <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
                 <Calendar className="h-4 text-slate-400" /> תאריך
@@ -474,7 +566,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             </div>
           )}
 
-          {!hasStages && (
+          {!hasStages && !isMulti && (
           <div>
             <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
               <Clock className="h-4 text-slate-400" /> שעות האירוע
@@ -578,7 +670,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
           </div>
           )}
 
-          {/* שלבים: למשל הסעה / בית ספר / איסוף, לכל שלב שעות ומשתתפים משלו */}
+          {/* שלבים: למשל הסעה / בית ספר / איסוף, לכל שלב שעות ומשתתפים משלו (לא באירוע מתמשך) */}
+          {!isMulti && (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
@@ -693,6 +786,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               </>
             )}
           </div>
+          )}
 
           {overlappingEvents.length > 0 && (
             <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
@@ -874,7 +968,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
               <button
                 type="submit"
                 form="task-form"
-                disabled={duplicateNeedsChange}
+                disabled={duplicateNeedsChange || Boolean(multiRangeError)}
                 title={duplicateNeedsChange ? 'שנה כותרת או שעה כדי לשכפל כשגרה' : undefined}
                 className="rounded-xl bg-blue-600 px-5 py-2 text-sm font-medium text-white shadow-lg shadow-blue-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
               >

@@ -8,6 +8,7 @@ import { timeToMinutes } from '../utils/dates';
 import NoteViewer from './NoteViewer';
 import HolidayBanner from './HolidayBanner';
 import { getStages, stageAssignees, formatStageTime } from '../utils/stages';
+import { compareDayTasks, spanTimeText } from '../utils/multiDay';
 
 const ALL_LABEL = 'כולם';
 
@@ -141,12 +142,8 @@ export default function DayColumn({
     </span>
   );
 
-  const sortedTasks = [...tasks].sort((a, b) => {
-    if (!a.time && !b.time) return 0;
-    if (!a.time) return 1;
-    if (!b.time) return -1;
-    return a.time.localeCompare(b.time);
-  });
+  // אירועים מתמשכים (כמה ימים) בראש היום
+  const sortedTasks = [...tasks].sort(compareDayTasks);
 
   const pastTasks = [];
   let upcomingTasks = sortedTasks;
@@ -185,7 +182,22 @@ export default function DayColumn({
   const getCardStateClass = (stateClasses, task, liveStatus, borderClass) => {
     if (task.is_completed) return stateClasses.completed;
     if (liveStatus) return stateClasses[liveStatus];
+    if (task._span) return `border-violet-300 bg-violet-50/70 ${borderClass}`;
     return `border-slate-200 bg-white ${borderClass}`;
+  };
+
+  // אירוע מתמשך: "יום 2 מתוך 4", ובימים הראשון והאחרון גם שעת ההתחלה / הסיום
+  const renderSpanInfo = (task, className = '') => {
+    if (!task._span) return null;
+    const timeText = spanTimeText(task._span);
+    return (
+      <span className={`inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${className}`}>
+        <span className="shrink-0 rounded-md bg-violet-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+          יום {task._span.index} מתוך {task._span.count}
+        </span>
+        {timeText && <span className="text-[12px] font-bold text-violet-900">{timeText}</span>}
+      </span>
+    );
   };
 
   const renderNoteButton = (task, className) => (
@@ -354,6 +366,7 @@ export default function DayColumn({
               {formatTimeRange(task, '-')}
             </span>
           )}
+          {renderSpanInfo(task)}
           {liveStatus && showStatusLabels && (
             <span className={`rounded px-1 text-[10px] font-bold text-white ${liveStatus === 'active' ? 'bg-emerald-600' : 'bg-blue-600'}`}>
               {liveStatus === 'active' ? 'פעיל' : 'הבא'}
@@ -453,6 +466,7 @@ export default function DayColumn({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600 pr-6">
+          {renderSpanInfo(task)}
           {task.time && (
             <span className="inline-flex items-center gap-1 font-medium text-slate-700 bg-slate-100/80 px-1.5 py-0.5 rounded-md">
               <Clock className="h-3 w-3 text-slate-500" />
