@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -10,6 +10,8 @@ import TripLogistics from './TripLogistics';
 import TripShare from './TripShare';
 import TripBoard from './TripBoard';
 import TripFamilySetup from './TripFamilySetup';
+import TripPlanner from './TripPlanner';
+import { isPlannerEnabled, getDayPlannerContext } from '../utils/tripPlanner';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
@@ -37,6 +39,8 @@ import {
   formatShortDate,
   canManageFamily,
   activityToScheduleEvent,
+  formatMoney,
+  CURRENCIES,
 } from '../utils/trips';
 import { useBackHandler } from '../utils/backStack';
 
@@ -133,6 +137,17 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
   const first = tripDays[0];
   const last = tripDays[tripDays.length - 1];
 
+  // Firestore לא מקבל undefined: שדות ריקים של שעות ועלות מוסרים לפני השמירה
+  const cleaned = () => {
+    const { estimate, openingHours, openingHoursSource, ...rest } = act;
+    const out = { ...rest, title: act.title.trim() };
+    const hours = (openingHours || '').trim();
+    if (hours) Object.assign(out, { openingHours: hours, openingHoursSource: openingHoursSource || 'user' });
+    const amount = estimate && String(estimate.amount ?? '') !== '' ? Number(estimate.amount) : NaN;
+    if (Number.isFinite(amount) && amount >= 0) out.estimate = { ...estimate, amount };
+    return out;
+  };
+
   return (
     <TripSheet
       title={isNew ? 'פעילות חדשה' : 'עריכת פעילות'}
@@ -147,7 +162,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
           <button
             type="button"
             disabled={!act.title.trim() || !act.date}
-            onClick={() => onSave({ ...act, title: act.title.trim() })}
+            onClick={() => onSave(cleaned())}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -169,6 +184,37 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
       <Field label="קישור לאתר האטרקציה">
         <input value={act.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" dir="ltr" className={fieldClass} />
       </Field>
+      <Field label="שעות פתיחה (אופציונלי)">
+        <input
+          value={act.openingHours || ''}
+          onChange={(e) => set({ openingHours: e.target.value, openingHoursSource: 'user' })}
+          placeholder="למשל: 09:00–18:00"
+          className={fieldClass}
+        />
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="עלות משוערת (אופציונלי)">
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            value={act.estimate?.amount ?? ''}
+            onChange={(e) => set({ estimate: { currency: 'ILS', familyIds: [], ...act.estimate, amount: e.target.value, source: 'user' } })}
+            placeholder="0 = חינם"
+            className={fieldClass}
+          />
+        </Field>
+        <Field label="מטבע">
+          <select
+            value={act.estimate?.currency || 'ILS'}
+            onChange={(e) => set({ estimate: { amount: '', familyIds: [], ...act.estimate, currency: e.target.value, source: 'user' } })}
+            className={fieldClass}
+          >
+            {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+          </select>
+        </Field>
+      </div>
+      {act.estimate?.source === 'ai' && <p className="-mt-1.5 text-[11px] text-slate-500">העלות והשעות הוצעו על ידי AI והן הערכה. אפשר לתקן אחרי בדיקה באתר הרשמי.</p>}
       <Field label="הערות">
         <textarea value={act.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
       </Field>
@@ -182,7 +228,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
               <button
                 type="button"
                 disabled={!act.title.trim() || !act.date}
-                onClick={() => onSchedule({ ...act, title: act.title.trim() })}
+                onClick={() => onSchedule(cleaned())}
                 className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
               >
                 <CalendarCheck className="h-3.5 w-3.5" /> עדכן בלו״ז
@@ -198,7 +244,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
             <button
               type="button"
               disabled={!act.title.trim() || !act.date}
-              onClick={() => onSchedule({ ...act, title: act.title.trim() })}
+              onClick={() => onSchedule(cleaned())}
               className="inline-flex items-center gap-1 rounded-xl border border-blue-300 bg-white px-3 py-1.5 text-xs font-bold text-blue-800 hover:bg-blue-50 disabled:opacity-50"
             >
               <CalendarCheck className="h-3.5 w-3.5" /> הוסף ללו״ז
@@ -239,8 +285,10 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
   );
 }
 
-function ActivityRow({ activity, onEdit }) {
+function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
   const url = safeUrl(activity.link);
+  const est = activity.estimate;
+  const hasEstimate = est && Number.isFinite(Number(est.amount));
   return (
     <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
       <div className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-sky-700">
@@ -248,11 +296,39 @@ function ActivityRow({ activity, onEdit }) {
       </div>
       <div className="min-w-0 flex-1">
         <div className="break-words text-sm font-bold text-slate-900">{activity.title}</div>
+        {(activity.openingHours || hasEstimate || activity.routeStop) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-semibold">
+            {activity.openingHours && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                <Clock className="h-3 w-3" />{activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
+              </span>
+            )}
+            {hasEstimate && (
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                {Number(est.amount) === 0 ? 'כניסה חינם' : `עלות משוערת: ${formatMoney(est.amount, est.currency)}`}{est.source === 'ai' ? ' (הערכה)' : ''}
+              </span>
+            )}
+            {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
+          </div>
+        )}
         {activity.notes && <div className="mt-0.5 whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
             <ExternalLink className="h-3 w-3" /> קישור
           </a>
+        )}
+        {onRecordExpense && hasEstimate && Number(est.amount) > 0 && (
+          paid ? (
+            <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700"><Check className="h-3 w-3" /> נרשמה הוצאה</div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onRecordExpense(activity)}
+              className="mt-1 inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+            >
+              <Wallet className="h-3 w-3" /> רשום כהוצאה בפועל
+            </button>
+          )
         )}
       </div>
       <button type="button" onClick={() => onEdit(activity)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פעילות">
@@ -262,7 +338,7 @@ function ActivityRow({ activity, onEdit }) {
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onEditNote, onOpenExpenses }) {
+function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onOpenExpenses, onPlan, planLabel, onRecordExpense }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -293,7 +369,7 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
       )}
       <div className="mt-2 space-y-1.5">
         {activities.map((a) => (
-          <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} />
+          <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} paid={paidActivityIds?.has(a.id)} onRecordExpense={onRecordExpense} />
         ))}
       </div>
       <div className="mt-2 flex items-center justify-between gap-1">
@@ -304,6 +380,15 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
         >
           <Plus className="h-3.5 w-3.5" /> הוסף פעילות
         </button>
+        {onPlan && (
+          <button
+            type="button"
+            onClick={() => onPlan(date)}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-purple-700 hover:bg-white"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> {planLabel}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onOpenExpenses(date)}
@@ -332,6 +417,8 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
   const [boardOpen, setBoardOpen] = useState(false); // מבט על כל הטיול
+  const [plannerDate, setPlannerDate] = useState(null); // יום שבו פתוח מתכנן ה-AI
+  const plannerEnabled = !isGuest && isPlannerEnabled(familyRef.id);
   const [detailsOpen, setDetailsOpen] = useState(false); // פרטי הטיול מתחת לכותרת
   useBackHandler(detailsOpen, () => setDetailsOpen(false));
   useBackHandler(section !== 'plan', () => setSection('plan'));
@@ -460,6 +547,9 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
     return () => observer.disconnect();
   }, [section, pageIndex, days.length]);
 
+  // פעילויות שכבר נרשמה להן הוצאה (לפי ההוצאות שרואים; אישיות של אחרים לא נראות ולכן לא נספרות)
+  const paidActivityIds = useMemo(() => new Set(expenses.map((e) => e.activityId).filter(Boolean)), [expenses]);
+
   const activitiesByDate = useMemo(() => {
     const map = {};
     activities.forEach((a) => { (map[a.date] = map[a.date] || []).push(a); });
@@ -566,13 +656,46 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
     setExpenseForm({ expense: { ...e }, isNew: false });
   };
 
-  const openNewExpense = (scope) => {
+  const openNewExpense = (scope, prefill = {}) => {
     if (!getParties(trip).length) {
       alert('כדי לרשום הוצאות צריך קודם להגדיר משפחה בטיול (כפתור העריכה בראש המסך).');
       return;
     }
-    setExpenseForm({ expense: createEmptyExpense(trip, scopeLink(trip, scope), myFamilyId), isNew: true });
+    setExpenseForm({ expense: createEmptyExpense(trip, { ...scopeLink(trip, scope), ...prefill }, myFamilyId), isNew: true });
   };
+
+  // הערכת העלות של פעילות הופכת להוצאה בפועל: הטופס נפתח עם הנתונים, והמשתמש מאשר או מתקן לפני השמירה.
+  // ההוצאה מקושרת לפעילות (activityId), והלשונית הזו היא שמראה אם כבר נרשמה הוצאה
+  const recordActivityExpense = (activity) => {
+    const est = activity.estimate;
+    const partyIds = getParties(trip).map((p) => p.id);
+    const covered = (est.familyIds || []).filter((id) => partyIds.includes(id));
+    openNewExpense(
+      { kind: 'activity', id: activity.id, date: activity.date },
+      {
+        title: activity.title,
+        amount: est.amount,
+        currency: est.currency || 'ILS',
+        ...(covered.length ? { splitBetween: covered, splitMode: 'members' } : {}),
+      }
+    );
+  };
+
+  // הצעה מהמתכנן נשמרת כפעילות רגילה עם הערכות מסומנות (source: 'ai'). לא נוצרת הוצאה
+  const addPlannerSuggestion = (s, { familyIds, searchType }) =>
+    guard(async () => {
+      const base = createEmptyActivity(plannerDate);
+      const activity = {
+        ...base,
+        id: `${base.id}_${Math.random().toString(36).slice(2, 6)}`,
+        title: s.name,
+        notes: [s.description, s.duration ? `משך מומלץ: ${s.duration}` : ''].filter(Boolean).join('\n'),
+      };
+      if (s.openingHours) Object.assign(activity, { openingHours: s.openingHours, openingHoursSource: 'ai' });
+      if (s.estimate) activity.estimate = { amount: s.estimate.amount, currency: s.estimate.currency, familyIds, source: 'ai' };
+      if (searchType === 'along_route') activity.routeStop = { detourMinutes: s.detourMinutes ?? null };
+      await setDoc(activityRef(activity), activity);
+    }, 'שגיאה בהוספת הפעילות.');
 
   const saveExpense = (expense, rateToSave) =>
     guard(async () => {
@@ -628,6 +751,10 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
+        paidActivityIds={paidActivityIds}
+        onRecordExpense={recordActivityExpense}
+        onPlan={plannerEnabled ? setPlannerDate : undefined}
+        planLabel={getDayPlannerContext(trip, date, { days, hotels, byHotel }).searchType === 'along_route' ? 'עצירות בדרך' : 'תכנן עם AI'}
       />
     ));
 
@@ -982,6 +1109,19 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
           onClose={() => setExpenseForm(null)}
           onSave={saveExpense}
           onDelete={expenseForm.isNew ? null : () => deleteExpense(expenseForm.expense)}
+        />
+      )}
+      {plannerDate && (
+        <TripPlanner
+          key={plannerDate}
+          trip={trip}
+          date={plannerDate}
+          dayContext={getDayPlannerContext(trip, plannerDate, { days, hotels, byHotel })}
+          activitiesToday={activitiesByDate[plannerDate] || []}
+          familyId={familyRef.id}
+          myFamilyId={myFamilyId}
+          onAdd={addPlannerSuggestion}
+          onClose={() => setPlannerDate(null)}
         />
       )}
       {isGuest && !myFamilyId && <TripFamilySetup trip={trip} familyRef={familyRef} onLeave={onBack} />}

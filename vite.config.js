@@ -1,13 +1,16 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // VITE_API_PROXY_TARGET (ב-.env): כתובת אחרת לפונקציות /api, למשל פריסת תצוגה מקדימה או vercel dev
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  return {
   plugins: [react()],
   server: {
     // הפונקציות תחת /api רצות רק ב-Vercel: בפיתוח מקומי מפנים אותן לאתר הפרוסס
     proxy: {
-      '/api': { target: 'https://family-planner-xi-sage.vercel.app', changeOrigin: true },
+      '/api': { target: env.VITE_API_PROXY_TARGET || 'https://family-planner-xi-sage.vercel.app', changeOrigin: true },
     },
   },
   build: {
@@ -23,4 +26,5 @@ export default defineConfig({
       },
     },
   },
+  }
 })
