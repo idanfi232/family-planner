@@ -256,7 +256,7 @@ export default function TripPlanner({ trip, date, dayContext, activitiesToday, f
               destination={endpoints.destination}
               added={added.has(s.id)}
               onAdd={() => {
-                onAdd(s, { familyIds, searchType });
+                onAdd(s, { familyIds, searchType, place: route ? '' : destination.trim() });
                 setAdded((prev) => new Set(prev).add(s.id));
               }}
             />

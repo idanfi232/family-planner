@@ -11,7 +11,8 @@ import TripShare from './TripShare';
 import TripBoard from './TripBoard';
 import TripFamilySetup from './TripFamilySetup';
 import TripPlanner from './TripPlanner';
-import { isPlannerEnabled, getDayPlannerContext } from '../utils/tripPlanner';
+import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
+import NotesField from './NotesField';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
@@ -215,9 +216,10 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
         </Field>
       </div>
       {act.estimate?.source === 'ai' && <p className="-mt-1.5 text-[11px] text-slate-500">העלות והשעות הוצעו על ידי AI והן הערכה. אפשר לתקן אחרי בדיקה באתר הרשמי.</p>}
-      <Field label="הערות">
-        <textarea value={act.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} className={fieldClass} />
-      </Field>
+      <div>
+        <div className="text-sm font-semibold text-slate-700">הערות</div>
+        <NotesField title="הערות לפעילות" placeholder="הוסף הערה..." value={act.notes} onChange={(notes) => set({ notes })} />
+      </div>
       {canSchedule && (
       <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/40 p-3">
         <div className="text-sm font-bold text-slate-800">לו״ז המשפחה</div>
@@ -682,13 +684,14 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
   };
 
   // הצעה מהמתכנן נשמרת כפעילות רגילה עם הערכות מסומנות (source: 'ai'). לא נוצרת הוצאה
-  const addPlannerSuggestion = (s, { familyIds, searchType }) =>
+  const addPlannerSuggestion = (s, { familyIds, searchType, place }) =>
     guard(async () => {
       const base = createEmptyActivity(plannerDate);
       const activity = {
         ...base,
         id: `${base.id}_${Math.random().toString(36).slice(2, 6)}`,
         title: s.name,
+        link: mapsPlaceUrl(s.name, place), // קישור למיקום במפות (לא אתר רשמי, כי אין לנו אותו בלי חיפוש ברשת)
         notes: [s.description, s.duration ? `משך מומלץ: ${s.duration}` : ''].filter(Boolean).join('\n'),
       };
       if (s.openingHours) Object.assign(activity, { openingHours: s.openingHours, openingHoursSource: 'ai' });
