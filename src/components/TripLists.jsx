@@ -127,18 +127,32 @@ export function PackingList({ trip, familyRef }) {
   const [editing, setEditing] = useState(null);
   const [listSheet, setListSheet] = useState(null); // 'save' | 'load'
   const [savedLists, setSavedLists] = useState([]);
+  const [equipCatalog, setEquipCatalog] = useState([]);
   const participants = trip.participants || [];
   const isGuest = Boolean(trip._familyId);
 
   // רשימות ציוד שמורות (לא נגישות לאורח, בגלל ההרשאות)
   useEffect(() => {
     if (isGuest) return undefined;
-    return onSnapshot(
+    const u1 = onSnapshot(
       collection(familyRef, 'trip_packing_lists'),
       (snap) => setSavedLists(snap.docs.map((d) => d.data()).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))),
       () => {}
     );
+    const u2 = onSnapshot(collection(familyRef, 'equipment_catalog'), (snap) => setEquipCatalog(snap.docs.map((d) => d.data())), () => {});
+    return () => { u1(); u2(); };
   }, [familyRef, isGuest]);
+
+  // שמות ציוד להשלמה: כל מה שהוזן אי פעם (נשמר בנפרד, כך שמחיקת פריט לא מוחקת אותו מההצעות), רשימות שמורות והרשימה הנוכחית
+  const equipNames = useMemo(
+    () => [...equipCatalog.map((c) => c.name), ...savedLists.flatMap((l) => (l.items || []).map((i) => i.title)), ...items.map((i) => i.title)],
+    [equipCatalog, savedLists, items]
+  );
+  const rememberEquip = (name) => {
+    if (isGuest || !name || findProduct(equipCatalog, name)) return;
+    const id = catalogIdForName(name);
+    setDoc(doc(familyRef, 'equipment_catalog', id), { id, name }, { merge: true }).catch(() => {});
+  };
 
   const done = items.filter((i) => i.isPacked).length;
   const { open, packed } = useMemo(() => {
@@ -151,12 +165,21 @@ export function PackingList({ trip, familyRef }) {
 
   const addItem = (e) => {
     e.preventDefault();
-    const text = title.trim();
-    if (!text) return;
-    const id = newId('pack');
-    const qty = quantity > 1 ? String(quantity) : '';
+    const typed = title.trim();
+    if (!typed) return;
+    const text = findProduct(equipNames.map((name) => ({ name })), typed)?.name || typed;
+    const qtyNum = Math.max(1, Number(quantity) || 1);
     setTitle('');
     setQuantity(1);
+    // אותו פריט שעדיין לא נארז: מגדילים כמות במקום שורה כפולה (באותו בעלים)
+    const dup = open.find((i) => normalizeProductName(i.title) === normalizeProductName(text) && (i.assignedTo || SHARED) === owner);
+    if (dup) {
+      guard(() => updateDoc(doc(familyRef, 'trips', trip.id, 'packing', dup.id), { quantity: String((Number(dup.quantity) || 1) + qtyNum) }), 'שגיאה בעדכון הפריט.');
+      return;
+    }
+    const id = newId('pack');
+    const qty = qtyNum > 1 ? String(qtyNum) : '';
+    rememberEquip(text);
     guard(
       () => setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: text, quantity: qty, category: '', assignedTo: owner, isPacked: false, created_at: Date.now() }),
       'שגיאה בהוספת הפריט.'
@@ -173,6 +196,7 @@ export function PackingList({ trip, familyRef }) {
         created_at: Date.now(),
         items: items.map((i) => ({ title: i.title, quantity: i.quantity || '', category: i.category || '' })),
       });
+      items.forEach((i) => rememberEquip(i.title));
       setListSheet(null);
     }, 'שגיאה בשמירת הרשימה.');
 
@@ -202,6 +226,7 @@ export function PackingList({ trip, familyRef }) {
   const saveEdit = (item) =>
     guard(async () => {
       await setDoc(doc(familyRef, 'trips', trip.id, 'packing', item.id), item);
+      rememberEquip(item.title);
       setEditing(null);
     }, 'שגיאה בשמירת הפריט.');
 
@@ -258,12 +283,15 @@ export function PackingList({ trip, familyRef }) {
       {items.length > 0 && <ProgressBar done={done} total={items.length} />}
 
       <form onSubmit={addItem} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="הוסף פריט לאריזה..."
-          className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
-        />
+        <div className="relative min-w-0 flex-1">
+          <ProductInput
+            names={equipNames}
+            value={title}
+            onChange={setTitle}
+            placeholder="הוסף פריט לאריזה..."
+            className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+          />
+        </div>
         <select
           value={owner}
           onChange={(e) => setOwner(e.target.value)}
@@ -548,6 +576,7 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate, isGuest =
       const boughtDate = item.isBought ? item.boughtDate || getTodayStr() : item.boughtDate || '';
       const next = { ...item, boughtDate, currency: item.currency || 'ILS' };
       await setDoc(itemRef(item.id), next);
+      rememberProduct(next.title);
       setEditing(null);
       if (next.isBought) await ensureRate(next, boughtDate);
     }, 'שגיאה בשמירת הפריט.');
