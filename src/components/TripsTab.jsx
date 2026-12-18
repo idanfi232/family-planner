@@ -128,17 +128,22 @@ function FamilyBlock({ family, isMine, editable, claimed, canRemove, members, pa
             className={fieldClass}
           />
         </label>
-        <label className="block w-24 shrink-0 text-xs font-semibold text-slate-600">
-          כמה אנשים
-          <input
-            type="number"
-            inputMode="numeric"
-            min="1"
-            value={family.memberCount}
-            onChange={(e) => onChange({ memberCount: e.target.value })}
-            className={fieldClass}
-          />
-        </label>
+        {/* מספר האנשים נגזר מרשימת המשתתפים. רק למשפחה בלי משתתפים (ממתינה להצטרפות) מזינים מספר ידנית */}
+        {participants.length > 0 ? (
+          <div className="mb-1 shrink-0 rounded-lg bg-white px-2.5 py-2 text-xs font-bold text-slate-600 ring-1 ring-slate-200">{participants.length} אנשים</div>
+        ) : (
+          <label className="block w-24 shrink-0 text-xs font-semibold text-slate-600">
+            כמה אנשים
+            <input
+              type="number"
+              inputMode="numeric"
+              min="1"
+              value={family.memberCount}
+              onChange={(e) => onChange({ memberCount: e.target.value })}
+              className={fieldClass}
+            />
+          </label>
+        )}
         {canRemove && (
           <button type="button" onClick={onRemove} className="mb-1 shrink-0 rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="הסר משפחה">
             <X className="h-4 w-4" />
@@ -171,7 +176,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
   const familiesValid =
     trip.families.length > 0 &&
     trip.families.every((f) => f.name.trim()) &&
-    (!myFamily || (Number(myFamily.memberCount) > 0 && myParticipants.length > 0));
+    (!myFamily || myParticipants.length > 0);
   const canSave = trip.title.trim() && trip.startDate && effectiveEnd && !rangeInvalid && familiesValid;
 
   const updateFamily = (id, patch) => set({ families: trip.families.map((f) => (f.id === id ? { ...f, ...patch } : f)) });
@@ -191,7 +196,11 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
       ...rest,
       title: trip.title.trim(),
       endDate: effectiveEnd,
-      families: trip.families.map((f) => ({ ...f, name: f.name.trim(), memberCount: Number(f.memberCount) || 0 })),
+      // מספר האנשים = מספר המשתתפים הרשומים; בלי משתתפים נשאר המספר שהוזן
+      families: trip.families.map((f) => {
+        const count = trip.participants.filter((p) => p.familyId === f.id).length;
+        return { ...f, name: f.name.trim(), memberCount: count || Number(f.memberCount) || 0 };
+      }),
     });
   };
 

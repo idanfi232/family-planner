@@ -9,12 +9,11 @@ import { getParties, isFamilyClaimed } from '../utils/trips';
 export default function TripFamilySetup({ trip, familyRef, onLeave }) {
   const free = getParties(trip).filter((f) => f.id !== trip.homeFamilyId && !isFamilyClaimed(trip, f.id));
   const [pickId, setPickId] = useState('');
-  const [count, setCount] = useState('');
   const [people, setPeople] = useState('');
   const [busy, setBusy] = useState(false);
 
   const names = people.split(/[,\n]/).map((n) => n.trim()).filter(Boolean);
-  const canSave = Boolean(pickId) && Number(count) > 0 && names.length > 0;
+  const canSave = Boolean(pickId) && names.length > 0;
 
   const save = async () => {
     if (!canSave || busy) return;
@@ -25,7 +24,7 @@ export default function TripFamilySetup({ trip, familyRef, onLeave }) {
       await updateDoc(doc(familyRef, 'trips', trip.id, 'guests', uid), { familyId: pickId });
       await updateDoc(doc(familyRef, 'trips', trip.id), {
         families: getParties(trip).map((f) =>
-          f.id === pickId ? { ...f, memberCount: Number(count), uids: [...new Set([...(f.uids || []), uid])] } : { memberCount: '', uids: [], ...f }
+          f.id === pickId ? { ...f, memberCount: names.length, uids: [...new Set([...(f.uids || []), uid])] } : { memberCount: '', uids: [], ...f }
         ),
         participants: [
           ...(trip.participants || []),
@@ -63,7 +62,7 @@ export default function TripFamilySetup({ trip, familyRef, onLeave }) {
       }
     >
       <p className="text-xs text-slate-600">
-        הוצאות והתחשבנות בטיול &quot;{trip.title}&quot; הן לפי משפחות. בחרו את המשפחה שלכם, ואחר כך הזינו כמה אנשים אתם ומי המשתתפים.
+        הוצאות והתחשבנות בטיול &quot;{trip.title}&quot; הן לפי משפחות. בחרו את המשפחה שלכם, ואחר כך הזינו מי המשתתפים (מספר האנשים נספר לפי השמות).
         כל משפחה רואה רק את ההוצאות האישיות שלה ואת ההוצאות המשותפות.
       </p>
 
@@ -86,10 +85,7 @@ export default function TripFamilySetup({ trip, familyRef, onLeave }) {
               </button>
             ))}
           </div>
-          <Field label="כמה אנשים במשפחה שמצטרפים לטיול?">
-            <input type="number" inputMode="numeric" min="1" value={count} onChange={(e) => setCount(e.target.value)} className={fieldClass} />
-          </Field>
-          <Field label="שמות המשתתפים (חובה, מופרדים בפסיק)">
+          <Field label="שמות המשתתפים שמצטרפים לטיול (חובה, מופרדים בפסיק)">
             <input value={people} onChange={(e) => setPeople(e.target.value)} placeholder="דנה, יואב, נועה" className={fieldClass} />
           </Field>
         </>

@@ -125,7 +125,20 @@ export function PackingList({ trip, familyRef }) {
   const [owner, setOwner] = useState(SHARED);
   const [quantity, setQuantity] = useState(1);
   const [editing, setEditing] = useState(null);
+  const [listSheet, setListSheet] = useState(null); // 'save' | 'load'
+  const [savedLists, setSavedLists] = useState([]);
   const participants = trip.participants || [];
+  const isGuest = Boolean(trip._familyId);
+
+  // רשימות ציוד שמורות (לא נגישות לאורח, בגלל ההרשאות)
+  useEffect(() => {
+    if (isGuest) return undefined;
+    return onSnapshot(
+      collection(familyRef, 'trip_packing_lists'),
+      (snap) => setSavedLists(snap.docs.map((d) => d.data()).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))),
+      () => {}
+    );
+  }, [familyRef, isGuest]);
 
   const done = items.filter((i) => i.isPacked).length;
   const { open, packed } = useMemo(() => {
@@ -148,6 +161,39 @@ export function PackingList({ trip, familyRef }) {
       () => setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: text, quantity: qty, category: '', assignedTo: owner, isPacked: false, created_at: Date.now() }),
       'שגיאה בהוספת הפריט.'
     );
+  };
+
+  // שומרים שם, כמות וקטגוריה. "של מי" והסימון "ארוז" לא נשמרים, כי המשתתפים משתנים בין טיולים
+  const saveList = (name) =>
+    guard(async () => {
+      const id = newId('packlist');
+      await setDoc(doc(familyRef, 'trip_packing_lists', id), {
+        id,
+        name,
+        created_at: Date.now(),
+        items: items.map((i) => ({ title: i.title, quantity: i.quantity || '', category: i.category || '' })),
+      });
+      setListSheet(null);
+    }, 'שגיאה בשמירת הרשימה.');
+
+  const loadList = (list) =>
+    guard(async () => {
+      const have = new Set(items.map((i) => normalizeProductName(i.title)));
+      let n = 0;
+      for (const it of list.items || []) {
+        const key = normalizeProductName(it.title);
+        if (!key || have.has(key)) continue;
+        have.add(key);
+        const id = newId('pack');
+        await setDoc(doc(familyRef, 'trips', trip.id, 'packing', id), { id, title: it.title, quantity: it.quantity || '', category: it.category || '', assignedTo: SHARED, isPacked: false, created_at: Date.now() + n });
+        n += 1;
+      }
+      setListSheet(null);
+    }, 'שגיאה בטעינת הרשימה.');
+
+  const deleteList = (list) => {
+    if (!window.confirm(`למחוק את הרשימה "${list.name}"?`)) return;
+    guard(() => deleteDoc(doc(familyRef, 'trip_packing_lists', list.id)), 'שגיאה במחיקת הרשימה.');
   };
 
   const toggle = (item) =>
@@ -197,6 +243,18 @@ export function PackingList({ trip, familyRef }) {
 
   return (
     <div className="space-y-3">
+      {!isGuest && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setListSheet('load')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+            <FolderOpen className="h-3.5 w-3.5" /> טען רשימה שמורה{savedLists.length ? ` (${savedLists.length})` : ''}
+          </button>
+          {items.length > 0 && (
+            <button type="button" onClick={() => setListSheet('save')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+              <Save className="h-3.5 w-3.5" /> שמור כרשימה לטיולים הבאים
+            </button>
+          )}
+        </div>
+      )}
       {items.length > 0 && <ProgressBar done={done} total={items.length} />}
 
       <form onSubmit={addItem} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
@@ -240,6 +298,8 @@ export function PackingList({ trip, familyRef }) {
         </div>
       )}
 
+      {listSheet === 'save' && <SaveListSheet kind="ציוד" note="'של מי' וסימוני 'ארוז' לא נשמרים." count={items.length} onClose={() => setListSheet(null)} onSave={saveList} />}
+      {listSheet === 'load' && <LoadListSheet kind="ציוד" lists={savedLists} onClose={() => setListSheet(null)} onLoad={loadList} onDelete={deleteList} />}
       {editing && <PackingForm initial={editing} trip={trip} onClose={() => setEditing(null)} onSave={saveEdit} onDelete={removeEdit} />}
     </div>
   );
@@ -311,11 +371,11 @@ function ShoppingForm({ initial, trip, onClose, onSave, onDelete }) {
   );
 }
 
-function SaveListSheet({ count, onClose, onSave }) {
+function SaveListSheet({ count, onClose, onSave, kind = 'קניות', note = 'המחירים, האחראים וסימוני "נקנה" לא נשמרים.' }) {
   const [name, setName] = useState('');
   return (
     <TripSheet
-      title="שמירת רשימת קניות"
+      title={`שמירת רשימת ${kind}`}
       onClose={onClose}
       footer={
         <button
@@ -331,16 +391,16 @@ function SaveListSheet({ count, onClose, onSave }) {
       <Field label="שם הרשימה">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: קניות לטיול משפחתי" className={fieldClass} autoFocus />
       </Field>
-      <p className="text-xs text-slate-500">נשמרים {count} פריטים (שם וכמות). המחירים, האחראים וסימוני "נקנה" לא נשמרים. אפשר לטעון את הרשימה בכל טיול.</p>
+      <p className="text-xs text-slate-500">נשמרים {count} פריטים (שם וכמות). {note} אפשר לטעון את הרשימה בכל טיול.</p>
     </TripSheet>
   );
 }
 
-function LoadListSheet({ lists, onClose, onLoad, onDelete }) {
+function LoadListSheet({ lists, onClose, onLoad, onDelete, kind = 'קניות' }) {
   return (
-    <TripSheet title="רשימות קניות שמורות" onClose={onClose}>
+    <TripSheet title={`רשימות ${kind} שמורות`} onClose={onClose}>
       {lists.length === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500">אין עדיין רשימות שמורות. בטיול עם רשימת קניות אפשר ללחוץ "שמור כרשימה".</p>
+        <p className="py-6 text-center text-sm text-slate-500">אין עדיין רשימות שמורות. בטיול עם רשימה אפשר ללחוץ "שמור כרשימה".</p>
       ) : (
         <div className="space-y-2">
           {lists.map((l) => (
