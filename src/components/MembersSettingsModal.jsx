@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { X, Plus, Trash2, User } from 'lucide-react';
 import { useBackHandler } from '../utils/backStack';
+import { ageOnDate, getTodayStr } from '../utils/dates';
 
-export default function MembersSettingsModal({ isOpen, onClose, members, onAddMember, onDeleteMember }) {
+export default function MembersSettingsModal({ isOpen, onClose, members, onAddMember, onDeleteMember, onUpdateMember }) {
   useBackHandler(isOpen, onClose);
   const [newName, setNewName] = useState('');
   const [deleteWarning, setDeleteWarning] = useState('');
@@ -51,8 +52,21 @@ export default function MembersSettingsModal({ isOpen, onClose, members, onAddMe
           <div className="space-y-2 max-h-60 overflow-y-auto">
             {members.map(member => (
               <div key={member.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5">
-                <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                  <User className="h-4 w-4 text-blue-600" /> {member.name}
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                    <User className="h-4 w-4 shrink-0 text-blue-600" /> {member.name}
+                  </span>
+                  <label className="flex items-center gap-2 text-xs text-slate-500">
+                    תאריך לידה
+                    <input
+                      type="date"
+                      max={getTodayStr()}
+                      value={member.birthDate || ''}
+                      onChange={(e) => onUpdateMember?.(member.id, { birthDate: e.target.value })}
+                      className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                    />
+                    {ageOnDate(member.birthDate) !== null && <span className="font-semibold text-slate-600">גיל {ageOnDate(member.birthDate)}</span>}
+                  </label>
                 </span>
                 <button
                   onClick={() => { setDeleteWarning(""); onDeleteMember(member.id) }}

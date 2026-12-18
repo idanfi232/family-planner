@@ -30,3 +30,14 @@ export const getSundayOfWeek = (date) => {
   d.setDate(d.getDate() - d.getDay());
   return formatLocalDateStr(d);
 };
+
+// גיל בשנים שלמות בתאריך נתון (YYYY-MM-DD); null אם אין תאריך לידה תקין
+export const ageOnDate = (birthDateStr, onDateStr) => {
+  if (!birthDateStr) return null;
+  const b = parseLocalDateStr(birthDateStr);
+  const d = onDateStr ? parseLocalDateStr(onDateStr) : new Date();
+  if (!b || !d || Number.isNaN(b.getTime()) || Number.isNaN(d.getTime())) return null;
+  let age = d.getFullYear() - b.getFullYear();
+  if (d.getMonth() < b.getMonth() || (d.getMonth() === b.getMonth() && d.getDate() < b.getDate())) age -= 1;
+  return age >= 0 && age <= 120 ? age : null;
+};

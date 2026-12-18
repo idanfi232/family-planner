@@ -28,18 +28,8 @@ const TYPE_BADGE = {
 };
 
 // בחירת אנשים: בני משפחה (לחיצה) ושמות חופשיים. משמש גם למשתתפי הטיול וגם למשתתפי ההוצאות
-function PeoplePicker({ label, hint, members, value, onChange, placeholder, extraAction, withAge = false }) {
+function PeoplePicker({ label, hint, members, value, onChange, placeholder, extraAction }) {
   const [name, setName] = useState('');
-  // גיל (אופציונלי): מתחת ל-18 נחשב ילד במתכנן הטיול. בלי גיל = מבוגר. בלי שדה ריק, כי Firestore לא מקבל undefined
-  const setAge = (id, raw) =>
-    onChange(
-      value.map((p) => {
-        if (p.id !== id) return p;
-        const { age: _old, ...rest } = p;
-        const n = Math.round(Number(raw));
-        return raw === '' || !Number.isFinite(n) || n < 0 || n > 120 ? rest : { ...rest, age: n };
-      })
-    );
   const memberId = (m) => `p_${m.id}`;
   const isSelected = (m) => value.some((p) => p.id === memberId(m));
   const toggle = (m) =>
@@ -80,25 +70,6 @@ function PeoplePicker({ label, hint, members, value, onChange, placeholder, extr
           </span>
         ))}
       </div>
-      {withAge && value.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5">
-          {value.map((p) => (
-            <label key={p.id} className="flex items-center gap-1 text-xs font-semibold text-slate-600">
-              גיל {p.name}
-              <input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                max="120"
-                value={p.age ?? ''}
-                onChange={(e) => setAge(p.id, e.target.value)}
-                placeholder="—"
-                className="w-14 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-center text-xs focus:border-sky-500 focus:outline-none"
-              />
-            </label>
-          ))}
-        </div>
-      )}
       <div className="mt-2 flex gap-1.5">
         <input
           value={name}
@@ -180,7 +151,6 @@ function FamilyBlock({ family, isMine, editable, claimed, canRemove, members, pa
         value={participants}
         onChange={onParticipants}
         placeholder="שם משתתף במשפחה"
-        withAge
       />
     </div>
   );

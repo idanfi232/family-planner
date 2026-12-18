@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { findProduct, catalogIdForName, normalizeProductName } from '../utils/productCatalog';
+import ProductInput from './ProductInput';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { ShoppingCart, Home, Plus, Minus, Check, Trash2, AlertTriangle, X, CheckCircle2, Tag, FolderPlus, ChevronDown } from 'lucide-react';
 import { useBackHandler } from '../utils/backStack';
@@ -35,7 +37,7 @@ const isFlagItem = (item) =>
   item.track_mode ? item.track_mode === 'flag' : normalizeCategoryName(item.category) === PRODUCE_CATEGORY;
 
 // פריט ברשימה לפי שם (בלי תלות ברווחים ובאותיות גדולות/קטנות)
-const findByName = (list, name) => list.find((item) => normalizeItemName(item.name) === normalizeItemName(name));
+const findByName = findProduct;
 
 // מסמכי המוצרים מ-Firestore עם קטגוריה מנורמלת, ממוינים לפי שם
 const toSortedItems = (snap) => {
@@ -110,6 +112,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   const [catalog, setCatalog] = useState([]);
   const [customCategories, setCustomCategories] = useState([]);
 
+  const addingRef = useRef(new Set());
   const [newShoppingName, setNewShoppingName] = useState('');
   const [newShoppingQty, setNewShoppingQty] = useState(1);
 
@@ -235,8 +238,9 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     const existing = findByName(catalog, cleanName);
 
     if (!existing) {
-      const id = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      await setDoc(doc(familyRef, 'product_catalog', id), { id, name: cleanName, category: cleanCategory });
+      // מזהה לפי השם: הוספה כפולה מהירה של אותו מוצר לא יוצרת שני מסמכים
+      const id = catalogIdForName(cleanName);
+      await setDoc(doc(familyRef, 'product_catalog', id), { id, name: cleanName, category: cleanCategory }, { merge: true });
     } else if (cleanCategory !== GENERAL_CATEGORY || !existing.category) {
       await updateDoc(doc(familyRef, 'product_catalog', existing.id), { category: cleanCategory });
     }
@@ -297,7 +301,11 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     const name = (overrideName !== null ? overrideName : newShoppingName).trim();
     const qty = Math.max(1, Number(overrideName !== null ? overrideQty : newShoppingQty) || 1);
     if (!name) return;
-
+    // לחיצה כפולה מהירה לא מוסיפה את אותו פריט פעמיים (המצב מהשרת מתעדכן רק אחרי הכתיבה)
+    const lockKey = normalizeProductName(name);
+    if (addingRef.current.has(lockKey)) return;
+    addingRef.current.add(lockKey);
+    try {
     const existing = findByName(shoppingItems, name);
     const resolvedCat = resolveCategoryForName(name, overrideCategory || existing?.category);
 
@@ -327,6 +335,9 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     if (overrideName === null) {
       setNewShoppingName('');
       setNewShoppingQty(1);
+    }
+    } finally {
+      setTimeout(() => addingRef.current.delete(lockKey), 800);
     }
   };
 
@@ -487,6 +498,8 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     pantryFilterQuery && !showAllPantry ? filteredPantryItems.slice(0, PANTRY_SEARCH_LIMIT) : filteredPantryItems;
   const hiddenPantryCount = filteredPantryItems.length - limitedPantryItems.length;
 
+  // כל השמות שהמשפחה מכירה: קטלוג + מלאי + קניות. מקור ההשלמה בשדה ההוספה
+  const productNames = useMemo(() => [...catalog, ...pantryItems, ...shoppingItems].map((i) => i.name), [catalog, pantryItems, shoppingItems]);
   const shoppingFilterQuery = newShoppingName.trim().toLowerCase();
   const filteredShoppingItems = useMemo(() => {
     if (!shoppingFilterQuery) return shoppingItems;
@@ -732,19 +745,14 @@ export default function ShoppingAndPantryTab({ familyRef }) {
 
             <form onSubmit={handleAddPantryItem} className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="relative flex-1 min-w-0">
-                <input
-                  type="text"
-                  list="product-catalog-list"
+                <ProductInput
+                  names={productNames}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
-                  value={newPantryName}
-                  onChange={(e) => {
-                    setNewPantryName(e.target.value);
-                    setShowAllPantry(false);
-                    if (pantryError) setPantryError('');
-                  }}
-                  placeholder="חפש במלאי או הוסף מוצר חדש..."
-                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 py-2 pr-3 pl-7 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  value={newShoppingName}
+                  onChange={setNewShoppingName}
+                  placeholder="חפש בקניות או הוסף מוצר..."
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 py-2 pr-3 pl-7 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />
                 {newPantryName && (
                   <button

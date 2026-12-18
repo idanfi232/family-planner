@@ -1,4 +1,5 @@
 import { auth } from '../firebase';
+import { ageOnDate } from './dates';
 import { CURRENCIES, getParties, normalizeFlights, getFlightLegs } from './trips';
 
 // מתכנן הטיול (AI): בניית ההקשר ליום, קריאה לשרת וקישורי בדיקה. התוצאות הן הערכות של המודל, לא נתונים מאומתים
@@ -29,7 +30,7 @@ const hasAge = (p) => p.age !== undefined && p.age !== null && p.age !== '' && N
 
 // מי יוצא: משתתפים של המשפחות שנבחרו. גיל מתחת ל-18 = ילד; בלי גיל = מבוגר.
 // משפחה בלי משתתפים רשומים נספרת לפי "כמה אנשים" (מבוגרים)
-export const getPeople = (trip, familyIds) => {
+export const getPeople = (trip, familyIds, members = []) => {
   const parties = getParties(trip);
   const homeId = trip.homeFamilyId || parties[0]?.id;
   let adults = 0;
@@ -41,7 +42,11 @@ export const getPeople = (trip, familyIds) => {
       return;
     }
     mine.forEach((p) => {
-      if (hasAge(p) && Number(p.age) < 18) childAges.push(Math.round(Number(p.age)));
+      // הגיל נלקח מתאריך הלידה בהגדרות המשפחה (ביום תחילת הטיול); גיל ישן שנשמר בטיול משמש רק כגיבוי
+      const member = p.memberId ? members.find((m) => m.id === p.memberId) : null;
+      const fromBirth = member ? ageOnDate(member.birthDate, trip.startDate) : null;
+      const age = fromBirth !== null ? fromBirth : hasAge(p) ? Math.round(Number(p.age)) : null;
+      if (age !== null && age < 18) childAges.push(age);
       else adults += 1;
     });
   });
@@ -108,11 +113,11 @@ export const ERROR_TEXT = {
 const supportedCurrency = (code) => CURRENCIES.some((c) => c.code === code);
 
 // קריאה לשרת. מחזיר { suggestions: [...] } או זורק Error עם הודעה בעברית
-export const fetchSuggestions = async ({ familyId, trip, date, dayContext, familyIds, userPrompt, stopType, exclude, existingActivities, signal }) => {
+export const fetchSuggestions = async ({ familyId, trip, date, dayContext, familyIds, members, userPrompt, stopType, exclude, existingActivities, signal }) => {
   const user = auth.currentUser;
   if (!user) throw new Error(ERROR_TEXT.unauthorized);
   const token = await user.getIdToken();
-  const people = getPeople(trip, familyIds);
+  const people = getPeople(trip, familyIds, members);
   let res;
   try {
     res = await fetch('/api/trip-planner', {

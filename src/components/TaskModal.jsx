@@ -64,6 +64,8 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
 
   const [updateAllFuture, setUpdateAllFuture] = useState(false);
   const [cancelReason, setCancelReason] = useState(DEFAULT_CANCEL_REASON);
+  const [reasonOpen, setReasonOpen] = useState(false);
+  useBackHandler(isOpen && reasonOpen, () => setReasonOpen(false));
   const [dateAction, setDateAction] = useState('move');
   // טקסט "מישהו אחר" לכל שלב (לפי מזהה שלב); קיים רק כשהשדה פתוח
   const [stageOther, setStageOther] = useState({});
@@ -931,6 +933,11 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 <button
                   type="button"
                   onClick={() => {
+                    if (task.template_id && editScope === 'instance') {
+                      setCancelReason(DEFAULT_CANCEL_REASON);
+                      setReasonOpen(true);
+                      return;
+                    }
                     onDelete(task, editScope, cancelReason);
                     onClose();
                   }}
@@ -938,20 +945,6 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 >
                   מחק אירוע
                 </button>
-                {/* מחיקת מופע בודד של שגרה = ביטול, ואז בוחרים סיבה */}
-                {task.template_id && editScope === 'instance' && (
-                  <select
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    aria-label="סיבת ביטול"
-                    title="סיבת ביטול"
-                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:outline-none"
-                  >
-                    {CANCEL_REASONS.map((r) => (
-                      <option key={r.id} value={r.id}>{r.name}</option>
-                    ))}
-                  </select>
-                )}
               </div>
             ) : (
               <div />
@@ -977,6 +970,31 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
             </div>
           </div>
         </div>
+        {reasonOpen && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/40 p-4" onClick={() => setReasonOpen(false)}>
+            <div className="w-full max-w-xs rounded-2xl bg-white p-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-base font-bold text-slate-800">למה מבטלים את האירוע?</h3>
+              <div className="mt-3 space-y-2">
+                {CANCEL_REASONS.map((r) => (
+                  <label key={r.id} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${cancelReason === r.id ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-200 text-slate-700'}`}>
+                    <input type="radio" name="cancel-reason" checked={cancelReason === r.id} onChange={() => setCancelReason(r.id)} className="text-red-600" />
+                    {r.name}
+                  </label>
+                ))}
+              </div>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setReasonOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">חזרה</button>
+                <button
+                  type="button"
+                  onClick={() => { setReasonOpen(false); onDelete(task, editScope, cancelReason); onClose(); }}
+                  className="rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                >
+                  בטל אירוע
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

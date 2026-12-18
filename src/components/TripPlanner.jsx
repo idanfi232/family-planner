@@ -73,7 +73,7 @@ function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd
   );
 }
 
-export default function TripPlanner({ trip, date, dayContext, activitiesToday, familyId, myFamilyId, onAdd, onClose }) {
+export default function TripPlanner({ trip, members = [], date, dayContext, activitiesToday, familyId, myFamilyId, onAdd, onClose }) {
   const parties = getParties(trip);
   const [searchType, setSearchType] = useState(dayContext.searchType);
   const [origin, setOrigin] = useState(dayContext.origin.place || dayContext.origin.name);
@@ -89,7 +89,7 @@ export default function TripPlanner({ trip, date, dayContext, activitiesToday, f
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const route = searchType === 'along_route';
-  const people = getPeople(trip, familyIds);
+  const people = getPeople(trip, familyIds, members);
   const peopleLabel = describePeople(people);
   const canSearch = !loading && people.adults + people.childAges.length > 0 && (route ? origin.trim() && destination.trim() : destination.trim());
 
@@ -114,6 +114,7 @@ export default function TripPlanner({ trip, date, dayContext, activitiesToday, f
         date,
         dayContext: ctx,
         familyIds,
+        members,
         userPrompt: promptText.trim(),
         stopType: route ? stopType : 'any',
         exclude: more ? suggestions.map((s) => s.name) : [],

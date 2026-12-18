@@ -56,8 +56,11 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
   const amountNum = Number(exp.amount);
   const toggleSplit = (id) =>
     set({ splitBetween: exp.splitBetween.includes(id) ? exp.splitBetween.filter((x) => x !== id) : [...exp.splitBetween, id] });
-  const shared = isSharedExpense(exp);
-  const canSave = exp.title.trim() && amountNum > 0 && exp.paidBy && (!shared || exp.splitBetween.length > 0) && rateToUse > 0;
+  // משפחה אחת בטיול: אין עם מי להתחשבן, אז לא מציגים הוצאה משותפת/אישית ולא חלוקה
+  const single = parties.length <= 1;
+  const shared = single ? true : isSharedExpense(exp);
+  const splitIds = single ? parties.map((p) => p.id) : exp.splitBetween;
+  const canSave = exp.title.trim() && amountNum > 0 && exp.paidBy && (!shared || splitIds.length > 0) && rateToUse > 0;
 
   // חלוקה בין משפחות: שווה, או לפי מספר האנשים (אפשר לשנות את המספר לכל משפחה בהוצאה הזו)
   const byMembers = exp.splitMode === 'members';
@@ -80,7 +83,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
         currency,
         rateDate,
         shared,
-        splitBetween: shared ? exp.splitBetween : [],
+        splitBetween: shared ? splitIds : [],
         splitMode: shared && byMembers ? 'members' : 'equal',
         weights: shared && byMembers ? Object.fromEntries(exp.splitBetween.map((id) => [id, weightOf(id)])) : {},
       },
@@ -114,6 +117,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
         משויכת ל: {group.label}{activityTitle ? ` · ${activityTitle}` : ''}
       </p>
 
+      {!single && (
       <div className="grid grid-cols-2 gap-1.5">
         {[{ v: true, name: 'הוצאה משותפת', hint: 'נכנסת להתחשבנות' }, { v: false, name: 'הוצאה אישית', hint: 'לא נכנסת להתחשבנות' }].map((o) => (
           <button
@@ -129,6 +133,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
           </button>
         ))}
       </div>
+      )}
 
       <Field label="על מה שילמתם?">
         <input value={exp.title} onChange={(e) => set({ title: e.target.value })} placeholder="למשל: כרטיסים לפארק" className={fieldClass} autoFocus={isNew} />
@@ -194,7 +199,7 @@ export function ExpenseForm({ initial, isNew, trip, activities, onClose, onSave,
         <span className="font-bold text-slate-900">{partyName(trip, exp.paidBy)}</span>
       </div>
 
-      {shared && (
+      {shared && !single && (
       <div>
         <div className="flex items-center justify-between text-sm font-semibold text-slate-700">
           <span>מתחלקת בין</span>

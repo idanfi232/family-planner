@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from 'react';
-import { Plus, Minus, Trash2, CheckCircle2, Circle, Backpack, ShoppingBasket } from 'lucide-react';
-import { doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Plus, Minus, Trash2, CheckCircle2, Circle, Backpack, ShoppingBasket, Save, FolderOpen } from 'lucide-react';
+import { doc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from 'firebase/firestore';
+import ProductInput from './ProductInput';
+import { findProduct, catalogIdForName, normalizeProductName } from '../utils/productCatalog';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import { getParties, partyName, getExactRate, fetchRateToIls, CURRENCIES, currencyLabel, formatMoney } from '../utils/trips';
 import { getTodayStr } from '../utils/dates';
@@ -309,13 +311,90 @@ function ShoppingForm({ initial, trip, onClose, onSave, onDelete }) {
   );
 }
 
+function SaveListSheet({ count, onClose, onSave }) {
+  const [name, setName] = useState('');
+  return (
+    <TripSheet
+      title="שמירת רשימת קניות"
+      onClose={onClose}
+      footer={
+        <button
+          type="button"
+          disabled={!name.trim()}
+          onClick={() => onSave(name.trim())}
+          className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
+        >
+          שמור
+        </button>
+      }
+    >
+      <Field label="שם הרשימה">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="למשל: קניות לטיול משפחתי" className={fieldClass} autoFocus />
+      </Field>
+      <p className="text-xs text-slate-500">נשמרים {count} פריטים (שם וכמות). המחירים, האחראים וסימוני "נקנה" לא נשמרים. אפשר לטעון את הרשימה בכל טיול.</p>
+    </TripSheet>
+  );
+}
+
+function LoadListSheet({ lists, onClose, onLoad, onDelete }) {
+  return (
+    <TripSheet title="רשימות קניות שמורות" onClose={onClose}>
+      {lists.length === 0 ? (
+        <p className="py-6 text-center text-sm text-slate-500">אין עדיין רשימות שמורות. בטיול עם רשימת קניות אפשר ללחוץ "שמור כרשימה".</p>
+      ) : (
+        <div className="space-y-2">
+          {lists.map((l) => (
+            <div key={l.id} className="rounded-xl border border-slate-200 bg-white p-3">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-bold text-slate-900">{l.name}</div>
+                  <div className="truncate text-xs text-slate-500">{(l.items || []).length} פריטים: {(l.items || []).slice(0, 4).map((i) => i.title).join(', ')}{(l.items || []).length > 4 ? '…' : ''}</div>
+                </div>
+                <button type="button" onClick={() => onLoad(l)} className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700">טען</button>
+                <button type="button" onClick={() => onDelete(l)} className="shrink-0 rounded-lg p-1.5 text-rose-500 hover:bg-rose-50" aria-label={`מחק את ${l.name}`}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+          <p className="text-xs text-slate-500">הטעינה מוסיפה את הפריטים לרשימה הנוכחית, בלי כפילויות.</p>
+        </div>
+      )}
+    </TripSheet>
+  );
+}
+
 // רשימת קניות לטיול: נפרדת מהקניות הרגילות של הבית. פריט שנקנה עם מחיר ואחראי נספר בהוצאות
-export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
+export function TripShoppingList({ trip, familyRef, items, onSaveRate, isGuest = false }) {
   const [title, setTitle] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [assignTo, setAssignTo] = useState('');
   const [editing, setEditing] = useState(null);
+  const [listSheet, setListSheet] = useState(null); // 'save' | 'load'
+  const [catalog, setCatalog] = useState([]);
+  const [savedLists, setSavedLists] = useState([]);
   const parties = getParties(trip);
+
+  // קטלוג המוצרים של המשפחה (אותם מוצרים כמו בקניות הבית) ורשימות קניות שמורות. אורח לא קורא אותם (הרשאות)
+  useEffect(() => {
+    if (isGuest) return undefined;
+    const noop = () => {};
+    const u1 = onSnapshot(collection(familyRef, 'product_catalog'), (snap) => setCatalog(snap.docs.map((d) => d.data())), noop);
+    const u2 = onSnapshot(
+      collection(familyRef, 'trip_shopping_lists'),
+      (snap) => setSavedLists(snap.docs.map((d) => d.data()).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))),
+      noop
+    );
+    return () => { u1(); u2(); };
+  }, [familyRef, isGuest]);
+  const productNames = useMemo(() => [...catalog.map((c) => c.name), ...items.map((i) => i.title)], [catalog, items]);
+
+  // המוצר נשמר גם בקטלוג המשפחתי, כדי שיופיע בהשלמה גם בקניות הבית
+  const rememberProduct = (name) => {
+    if (isGuest || findProduct(catalog, name)) return;
+    const id = catalogIdForName(name);
+    setDoc(doc(familyRef, 'product_catalog', id), { id, name, category: 'כללי' }, { merge: true }).catch(() => {});
+  };
 
   const { open, bought } = useMemo(() => {
     const byOrder = (a, b) => (a.created_at || 0) - (b.created_at || 0);
@@ -341,16 +420,59 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
 
   const addItem = (e) => {
     e.preventDefault();
-    const text = title.trim();
-    if (!text) return;
-    const id = newId('shop');
-    const qty = quantity > 1 ? String(quantity) : '';
+    const typed = title.trim();
+    if (!typed) return;
+    // שם קיים בקטלוג (בכתיב אחר) מוחלף בשם הקיים
+    const text = findProduct(catalog, typed)?.name || typed;
+    const qtyNum = Math.max(1, Number(quantity) || 1);
     setTitle('');
     setQuantity(1);
+    // אותו פריט שעדיין לא נקנה ברשימה: מגדילים כמות במקום להוסיף שורה כפולה
+    const dup = open.find((i) => normalizeProductName(i.title) === normalizeProductName(text));
+    if (dup) {
+      guard(() => updateDoc(itemRef(dup.id), { quantity: String((Number(dup.quantity) || 1) + qtyNum) }), 'שגיאה בעדכון הפריט.');
+      return;
+    }
+    const id = newId('shop');
+    const qty = qtyNum > 1 ? String(qtyNum) : '';
+    rememberProduct(text);
     guard(
       () => setDoc(itemRef(id), { id, title: text, quantity: qty, assignedTo: assignTo, price: '', currency: 'ILS', isBought: false, created_at: Date.now() }),
       'שגיאה בהוספת הפריט.'
     );
+  };
+
+  // רשימות שמורות: שומרים את הפריטים (שם וכמות, בלי מחיר ובלי סימון "נקנה") וטוענים אותם לטיול אחר
+  const saveList = (name) =>
+    guard(async () => {
+      const id = newId('shoplist');
+      await setDoc(doc(familyRef, 'trip_shopping_lists', id), {
+        id,
+        name,
+        created_at: Date.now(),
+        items: items.map((i) => ({ title: i.title, quantity: i.quantity || '' })),
+      });
+      setListSheet(null);
+    }, 'שגיאה בשמירת הרשימה.');
+
+  const loadList = (list) =>
+    guard(async () => {
+      const have = new Set(items.map((i) => normalizeProductName(i.title)));
+      let n = 0;
+      for (const it of list.items || []) {
+        const key = normalizeProductName(it.title);
+        if (!key || have.has(key)) continue;
+        have.add(key);
+        const id = newId('shop');
+        await setDoc(itemRef(id), { id, title: it.title, quantity: it.quantity || '', assignedTo: '', price: '', currency: 'ILS', isBought: false, created_at: Date.now() + n });
+        n += 1;
+      }
+      setListSheet(null);
+    }, 'שגיאה בטעינת הרשימה.');
+
+  const deleteList = (list) => {
+    if (!window.confirm(`למחוק את הרשימה "${list.name}"?`)) return;
+    guard(() => deleteDoc(doc(familyRef, 'trip_shopping_lists', list.id)), 'שגיאה במחיקת הרשימה.');
   };
 
   const toggle = (item) =>
@@ -389,7 +511,7 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
     return (
       <TableRow key={item.id} gridCols={gridCols} onOpen={() => setEditing({ ...item })}>
         <CheckCell checked={item.isBought} onToggle={() => toggle(item)} labelOn="סמן כלא נקנה" labelOff="סמן כנקנה" />
-        <div className={`truncate text-sm font-bold ${item.isBought ? 'text-slate-400 line-through' : 'text-slate-900'}`} title={item.title}>
+        <div className="truncate text-sm font-bold text-slate-900" title={item.title}>
           {item.title}
         </div>
         <div className="text-center text-sm font-bold text-slate-700">{item.quantity || '1'}</div>
@@ -418,15 +540,30 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-500">קניות לטיול בלבד (מזון, מתנות, ציוד שחסר). הרשימה הזו לא מתערבבת עם קניות הבית.</p>
+      {!isGuest && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setListSheet('load')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+            <FolderOpen className="h-3.5 w-3.5" /> טען רשימה שמורה{savedLists.length ? ` (${savedLists.length})` : ''}
+          </button>
+          {items.length > 0 && (
+            <button type="button" onClick={() => setListSheet('save')} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">
+              <Save className="h-3.5 w-3.5" /> שמור כרשימה לטיולים הבאים
+            </button>
+          )}
+        </div>
+      )}
       {items.length > 0 && <ProgressBar done={bought.length} total={items.length} />}
 
       <form onSubmit={addItem} className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="הוסף מוצר לקנייה..."
-          className="w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
-        />
+        <div className="relative min-w-0 flex-1">
+          <ProductInput
+            names={productNames}
+            value={title}
+            onChange={setTitle}
+            placeholder="הוסף מוצר לקנייה..."
+            className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+          />
+        </div>
         <select
           value={assignTo}
           onChange={(e) => setAssignTo(e.target.value)}
@@ -460,6 +597,8 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate }) {
         </div>
       )}
 
+      {listSheet === 'save' && <SaveListSheet count={items.length} onClose={() => setListSheet(null)} onSave={saveList} />}
+      {listSheet === 'load' && <LoadListSheet lists={savedLists} onClose={() => setListSheet(null)} onLoad={loadList} onDelete={deleteList} />}
       {editing && <ShoppingForm initial={editing} trip={trip} onClose={() => setEditing(null)} onSave={saveEdit} onDelete={removeEdit} />}
     </div>
   );

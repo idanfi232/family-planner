@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense, useLayoutEffect } from 'react';
 import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane } from 'lucide-react';
-import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, updateDoc, deleteField } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
 import { getUserProfile, leaveFamily } from './utils/families';
@@ -1158,6 +1158,18 @@ export default function App() {
     }
   };
 
+  // עדכון פרטי בן משפחה (למשל תאריך לידה). שדה ריק מוסר מהמסמך, כי Firestore לא מקבל undefined
+  const handleUpdateMember = async (id, fields) => {
+    try {
+      const clean = {};
+      Object.entries(fields).forEach(([k, v]) => { clean[k] = v === '' ? deleteField() : v; });
+      await updateDoc(doc(familyRef, 'members', id), clean);
+    } catch (err) {
+      console.error('Error updating member:', err);
+      showToast('עדכון בן המשפחה נכשל', { tone: 'error' });
+    }
+  };
+
   const handleDeleteMember = async (id) => {
     try {
       const memberDoc = members.find((m) => m.id === id) || null;
@@ -1961,6 +1973,7 @@ export default function App() {
         members={members}
         onAddMember={handleAddMember}
         onDeleteMember={handleDeleteMember}
+        onUpdateMember={handleUpdateMember}
       />
 
       <SettingsModal

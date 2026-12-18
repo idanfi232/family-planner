@@ -87,7 +87,7 @@ service cloud.firestore {
         allow read, write: if isMember(familyId) &&
           col in ['templates', 'events', 'members', 'todos', 'pantry_items',
                   'shopping_items', 'product_catalog', 'product_categories', 'personal_assets',
-                  'timetables', 'timetable_overrides', 'settings'];
+                  'timetables', 'timetable_overrides', 'settings', 'trip_shopping_lists'];
       }
 
       // טיולים: מסמך הטיול ותתי-האוספים שלו (פעילויות, הוצאות, ציוד, קניות)

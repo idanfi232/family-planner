@@ -440,7 +440,7 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
 }
 
 // isGuest: הטיול שותף עם המשפחה הזו מקישור שיתוף. אורח עורך הכול חוץ ממחיקת הטיול, ניהול השיתוף והלו"ז של המשפחה הבעלים
-export default function TripDetail({ trip, familyRef, isGuest = false, onBack, onEdit }) {
+export default function TripDetail({ trip, members = [], familyRef, isGuest = false, onBack, onEdit }) {
   const [activities, setActivities] = useState([]);
   const [hotelForm, setHotelForm] = useState(null); // { hotel, isNew }
   const [activityForm, setActivityForm] = useState(null); // { activity, isNew }
@@ -910,7 +910,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
       {section === 'packing' ? (
         <PackingList trip={trip} familyRef={familyRef} />
       ) : section === 'shopping' ? (
-        <TripShoppingList trip={trip} familyRef={familyRef} items={shoppingItems} onSaveRate={saveRate} />
+        <TripShoppingList trip={trip} familyRef={familyRef} items={shoppingItems} onSaveRate={saveRate} isGuest={isGuest} />
       ) : section === 'expenses' ? (
         <ExpensesOverview
           trip={trip}
@@ -1164,6 +1164,7 @@ export default function TripDetail({ trip, familyRef, isGuest = false, onBack, o
         <TripPlanner
           key={plannerDate}
           trip={trip}
+          members={members}
           date={plannerDate}
           dayContext={getDayPlannerContext(trip, plannerDate, { days, hotels, byHotel })}
           activitiesToday={activitiesByDate[plannerDate] || []}
