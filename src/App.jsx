@@ -25,6 +25,7 @@ import { useJewishHolidays, visibleHolidaysFor } from './utils/jewishHolidays';
 import NowNextStrip from './components/NowNextStrip';
 import { getPersonColor } from './utils/personColors';
 import { useBackHandler } from './utils/backStack';
+import ConfirmSignOut from './components/ConfirmSignOut';
 
 markTiming('code_ready');
 // לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
@@ -536,13 +537,18 @@ export default function App() {
     setFamilyId(null);
   };
 
-  const handleSignOut = async () => {
+  // כל כפתורי ההתנתקות פותחים קודם חלון אישור
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const handleSignOut = () => setConfirmSignOut(true);
+  const doSignOut = async () => {
+    setConfirmSignOut(false);
     try {
       await signOut(auth);
     } catch (err) {
       console.error('Sign-out error:', err);
     }
   };
+  const signOutDialog = <ConfirmSignOut isOpen={confirmSignOut} email={user?.email} onCancel={() => setConfirmSignOut(false)} onConfirm={doSignOut} />;
 
   useEffect(() => {
     const el = headerRef.current;
@@ -699,11 +705,18 @@ export default function App() {
   }
 
   if (user && !familyId && sharedCount > 0 && !showFamilySetup) {
-    return <GuestTrips user={user} onOpenFamilySetup={() => setShowFamilySetup(true)} onSignOut={handleSignOut} />;
+    return (
+      <>
+        <GuestTrips user={user} onOpenFamilySetup={() => setShowFamilySetup(true)} onSignOut={handleSignOut} />
+        {signOutDialog}
+      </>
+    );
   }
 
   if (user && !familyId) {
     return (
+      <>
+      {signOutDialog}
       <FamilySetup
         onBack={sharedCount > 0 ? () => setShowFamilySetup(false) : undefined}
         user={user}
@@ -713,6 +726,7 @@ export default function App() {
         }}
         onSignOut={handleSignOut}
       />
+      </>
     );
   }
 
@@ -1372,6 +1386,7 @@ export default function App() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 pb-20">
       {!isOnline && <OfflineBanner />}
+      {signOutDialog}
       <header
         ref={headerRef}
         className="sticky top-0 z-30 w-full border-b border-slate-200 bg-white/95 shadow-2xs backdrop-blur-md"
