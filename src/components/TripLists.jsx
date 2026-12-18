@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Plus, Minus, Trash2, CheckCircle2, Circle, Backpack, ShoppingBasket, Save, FolderOpen } from 'lucide-react';
 import { doc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from 'firebase/firestore';
 import ProductInput from './ProductInput';
+import { useSharedNames, rememberSharedName } from '../utils/sharedCatalog';
 import { findProduct, catalogIdForName, normalizeProductName } from '../utils/productCatalog';
 import TripSheet, { Field, fieldClass } from './TripSheet';
 import { getParties, partyName, getExactRate, fetchRateToIls, CURRENCIES, currencyLabel, formatMoney } from '../utils/trips';
@@ -127,7 +128,7 @@ export function PackingList({ trip, familyRef }) {
   const [editing, setEditing] = useState(null);
   const [listSheet, setListSheet] = useState(null); // 'save' | 'load'
   const [savedLists, setSavedLists] = useState([]);
-  const [equipCatalog, setEquipCatalog] = useState([]);
+  const sharedEquip = useSharedNames('equipment');
   const participants = trip.participants || [];
   const isGuest = Boolean(trip._familyId);
 
@@ -139,20 +140,15 @@ export function PackingList({ trip, familyRef }) {
       (snap) => setSavedLists(snap.docs.map((d) => d.data()).sort((a, b) => (b.created_at || 0) - (a.created_at || 0))),
       () => {}
     );
-    const u2 = onSnapshot(collection(familyRef, 'equipment_catalog'), (snap) => setEquipCatalog(snap.docs.map((d) => d.data())), () => {});
-    return () => { u1(); u2(); };
+    return u1;
   }, [familyRef, isGuest]);
 
-  // שמות ציוד להשלמה: כל מה שהוזן אי פעם (נשמר בנפרד, כך שמחיקת פריט לא מוחקת אותו מההצעות), רשימות שמורות והרשימה הנוכחית
+  // שמות ציוד להשלמה: כל מה שהוזן אי פעם בכל המשפחות (מאגר משותף, אין בו מחיקה), רשימות שמורות והרשימה הנוכחית
   const equipNames = useMemo(
-    () => [...equipCatalog.map((c) => c.name), ...savedLists.flatMap((l) => (l.items || []).map((i) => i.title)), ...items.map((i) => i.title)],
-    [equipCatalog, savedLists, items]
+    () => [...sharedEquip, ...savedLists.flatMap((l) => (l.items || []).map((i) => i.title)), ...items.map((i) => i.title)],
+    [sharedEquip, savedLists, items]
   );
-  const rememberEquip = (name) => {
-    if (isGuest || !name || findProduct(equipCatalog, name)) return;
-    const id = catalogIdForName(name);
-    setDoc(doc(familyRef, 'equipment_catalog', id), { id, name }, { merge: true }).catch(() => {});
-  };
+  const rememberEquip = (name) => rememberSharedName('equipment', name, sharedEquip);
 
   const done = items.filter((i) => i.isPacked).length;
   const { open, packed } = useMemo(() => {
@@ -286,6 +282,7 @@ export function PackingList({ trip, familyRef }) {
         <div className="relative min-w-0 flex-1">
           <ProductInput
             names={equipNames}
+            showOnEmpty
             value={title}
             onChange={setTitle}
             placeholder="הוסף פריט לאריזה..."
@@ -460,6 +457,7 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate, isGuest =
   const [editing, setEditing] = useState(null);
   const [listSheet, setListSheet] = useState(null); // 'save' | 'load'
   const [catalog, setCatalog] = useState([]);
+  const sharedProducts = useSharedNames('product');
   const [savedLists, setSavedLists] = useState([]);
   const parties = getParties(trip);
 
@@ -475,10 +473,11 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate, isGuest =
     );
     return () => { u1(); u2(); };
   }, [familyRef, isGuest]);
-  const productNames = useMemo(() => [...catalog.map((c) => c.name), ...items.map((i) => i.title)], [catalog, items]);
+  const productNames = useMemo(() => [...sharedProducts, ...catalog.map((c) => c.name), ...items.map((i) => i.title)], [sharedProducts, catalog, items]);
 
   // המוצר נשמר גם בקטלוג המשפחתי, כדי שיופיע בהשלמה גם בקניות הבית
   const rememberProduct = (name) => {
+    rememberSharedName('product', name, sharedProducts);
     if (isGuest || findProduct(catalog, name)) return;
     const id = catalogIdForName(name);
     setDoc(doc(familyRef, 'product_catalog', id), { id, name, category: 'כללי' }, { merge: true }).catch(() => {});
@@ -647,6 +646,7 @@ export function TripShoppingList({ trip, familyRef, items, onSaveRate, isGuest =
         <div className="relative min-w-0 flex-1">
           <ProductInput
             names={productNames}
+            showOnEmpty
             value={title}
             onChange={setTitle}
             placeholder="הוסף מוצר לקנייה..."

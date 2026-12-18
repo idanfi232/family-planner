@@ -62,6 +62,17 @@ service cloud.firestore {
       allow delete: if signedIn() && isOwner(resource.data.familyId);
     }
 
+    // מאגר שמות משותף לכל המשפחות (השלמה אוטומטית של מוצרים וציוד): כל משתמש מחובר קורא ומוסיף שם.
+    // רק שם וסוג; בלי עדכון ובלי מחיקה
+    match /shared_catalog/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['id', 'kind', 'name', 'created_at']) &&
+        request.resource.data.kind in ['product', 'equipment'] &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
+    }
+
     match /families/{familyId} {
       allow read: if isMember(familyId);
       allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
@@ -87,7 +98,7 @@ service cloud.firestore {
         allow read, write: if isMember(familyId) &&
           col in ['templates', 'events', 'members', 'todos', 'pantry_items',
                   'shopping_items', 'product_catalog', 'product_categories', 'personal_assets',
-                  'timetables', 'timetable_overrides', 'settings', 'trip_shopping_lists', 'trip_packing_lists', 'equipment_catalog'];
+                  'timetables', 'timetable_overrides', 'settings', 'trip_shopping_lists', 'trip_packing_lists'];
       }
 
       // טיולים: מסמך הטיול ותתי-האוספים שלו (פעילויות, הוצאות, ציוד, קניות)

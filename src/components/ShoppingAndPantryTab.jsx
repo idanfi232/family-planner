@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { findProduct, catalogIdForName, normalizeProductName } from '../utils/productCatalog';
 import ProductInput from './ProductInput';
+import { useSharedNames, rememberSharedName } from '../utils/sharedCatalog';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { ShoppingCart, Home, Plus, Minus, Check, Trash2, AlertTriangle, X, CheckCircle2, Tag, FolderPlus, ChevronDown } from 'lucide-react';
 import { useBackHandler } from '../utils/backStack';
@@ -113,6 +114,8 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   const [customCategories, setCustomCategories] = useState([]);
 
   const addingRef = useRef(new Set());
+  const sharedProducts = useSharedNames('product');
+  const seededRef = useRef(false);
   const [newShoppingName, setNewShoppingName] = useState('');
   const [newShoppingQty, setNewShoppingQty] = useState(1);
 
@@ -236,6 +239,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     if (!cleanName) return;
     const cleanCategory = normalizeCategoryName(category);
     const existing = findByName(catalog, cleanName);
+    rememberSharedName('product', cleanName, sharedProducts);
 
     if (!existing) {
       // מזהה לפי השם: הוספה כפולה מהירה של אותו מוצר לא יוצרת שני מסמכים
@@ -499,7 +503,22 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   const hiddenPantryCount = filteredPantryItems.length - limitedPantryItems.length;
 
   // כל השמות שהמשפחה מכירה: קטלוג + מלאי + קניות. מקור ההשלמה בשדה ההוספה
-  const productNames = useMemo(() => [...catalog, ...pantryItems, ...shoppingItems].map((i) => i.name), [catalog, pantryItems, shoppingItems]);
+  const productNames = useMemo(
+    () => [...sharedProducts, ...catalog.map((i) => i.name), ...pantryItems.map((i) => i.name), ...shoppingItems.map((i) => i.name)],
+    [sharedProducts, catalog, pantryItems, shoppingItems]
+  );
+  // פעם אחת: מוצרים שכבר בקטלוג המשפחה ועוד לא במאגר המשותף עולים אליו (שאר המשפחות יראו אותם בהשלמה)
+  const sharedRef = useRef(sharedProducts);
+  useEffect(() => { sharedRef.current = sharedProducts; }, [sharedProducts]);
+  useEffect(() => {
+    if (seededRef.current || catalog.length === 0) return undefined;
+    // מחכים רגע שהמאגר המשותף ייטען, כדי לא לנסות להוסיף מה שכבר קיים
+    const t = setTimeout(() => {
+      seededRef.current = true;
+      catalog.slice(0, 400).forEach((c) => rememberSharedName('product', c.name, sharedRef.current));
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [catalog]);
   const shoppingFilterQuery = newShoppingName.trim().toLowerCase();
   const filteredShoppingItems = useMemo(() => {
     if (!shoppingFilterQuery) return shoppingItems;

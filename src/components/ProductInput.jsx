@@ -3,10 +3,10 @@ import { suggestProducts } from '../utils/productCatalog';
 
 // שדה שם מוצר עם השלמה מהקטלוג. חייב להיות בתוך אלמנט עם position: relative (התפריט נפתח מתחת לשדה).
 // בחירה מהרשימה (לחיצה, או חצים + Enter) ממלאת את השם הקיים, כך שלא נוצר מוצר כפול בכתיב אחר
-export default function ProductInput({ value, onChange, names, onPick, className, placeholder, onFocus, onBlur, ...rest }) {
+export default function ProductInput({ value, onChange, names, onPick, showOnEmpty = false, className, placeholder, onFocus, onBlur, ...rest }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const options = useMemo(() => (open ? suggestProducts(names, value) : []), [open, names, value]);
+  const options = useMemo(() => (open ? suggestProducts(names, value, showOnEmpty && !value.trim() ? 8 : 6, showOnEmpty) : []), [open, names, value, showOnEmpty]);
   const listed = options.filter(Boolean);
 
   const pick = (name) => {

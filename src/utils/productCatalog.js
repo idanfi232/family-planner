@@ -27,9 +27,9 @@ export const catalogIdForName = (name) => {
 };
 
 // הצעות להשלמה: קודם שמות שמתחילים בטקסט, אחריהם שמות שמכילים אותו. בלי כפילויות
-export const suggestProducts = (names, query, limit = 6) => {
+export const suggestProducts = (names, query, limit = 6, allowEmpty = false) => {
   const q = normalizeProductName(query);
-  if (!q) return [];
+  if (!q && !allowEmpty) return [];
   const seen = new Set();
   const starts = [];
   const contains = [];
@@ -38,8 +38,11 @@ export const suggestProducts = (names, query, limit = 6) => {
     const key = normalizeProductName(name);
     if (!key || seen.has(key)) return;
     seen.add(key);
-    if (key.startsWith(q)) starts.push(name);
+    if (!q) starts.push(name);
+    else if (key.startsWith(q)) starts.push(name);
     else if (key.split(' ').some((w) => w.startsWith(q)) || key.includes(q)) contains.push(name);
   });
-  return [...starts, ...contains].slice(0, limit);
+  const out = [...starts, ...contains];
+  if (!q) out.sort((a, b) => a.localeCompare(b, 'he'));
+  return out.slice(0, limit);
 };
