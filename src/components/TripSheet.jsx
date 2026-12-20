@@ -41,7 +41,7 @@ export function Field({ label, children }) {
 export function CancelDateField({ value, onChange, alert, onAlertChange }) {
   return (
     <div>
-      <Field label="תאריך אחרון לביטול (אופציונלי)">
+      <Field label="תאריך אחרון לביטול">
         <input type="date" value={value || ''} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
       </Field>
       {value && (

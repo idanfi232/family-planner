@@ -114,10 +114,10 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
       </div>
       {datesInvalid && <p className="text-xs font-semibold text-rose-600">הצ׳ק-אאוט חייב להיות אחרי הצ׳ק-אין</p>}
       <div className="grid grid-cols-2 gap-2">
-        <Field label="שעת צ׳ק-אין (אופציונלי)">
+        <Field label="שעת צ׳ק-אין">
           <input type="time" value={hotel.checkInTime || ''} onChange={(e) => set({ checkInTime: e.target.value })} className={fieldClass} />
         </Field>
-        <Field label="שעת צ׳ק-אאוט (אופציונלי)">
+        <Field label="שעת צ׳ק-אאוט">
           <input type="time" value={hotel.checkOutTime || ''} onChange={(e) => set({ checkOutTime: e.target.value })} className={fieldClass} />
         </Field>
       </div>
@@ -196,14 +196,14 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
         <Field label="יום">
           <input type="date" value={act.date} min={first} max={last} onChange={(e) => set({ date: e.target.value })} className={fieldClass} />
         </Field>
-        <Field label="שעה (אופציונלי)">
+        <Field label="שעה">
           <input type="time" value={act.time} onChange={(e) => set({ time: e.target.value })} className={fieldClass} />
         </Field>
       </div>
-      <AddressField label="כתובת / מקום (אופציונלי)" value={act.address} onChange={(address) => set({ address })} navPlace={act.address || ''} />
+      <AddressField label="כתובת / מקום" value={act.address} onChange={(address) => set({ address })} navPlace={act.address || ''} />
       <LinkField label="קישור לאתר האטרקציה" value={act.link} onChange={(link) => set({ link })} />
       <ContactsField value={act.contacts} onChange={(contacts) => set({ contacts })} />
-      <Field label="שעות פתיחה (אופציונלי)">
+      <Field label="שעות פתיחה">
         <input
           value={act.openingHours || ''}
           onChange={(e) => set({ openingHours: e.target.value, openingHoursSource: 'user' })}
@@ -212,7 +212,7 @@ function ActivityForm({ initial, isNew, tripDays, trip, expenses, onAddExpense, 
         />
       </Field>
       <div className="grid grid-cols-2 gap-2">
-        <Field label="עלות משוערת (אופציונלי)">
+        <Field label="עלות משוערת">
           <input
             type="number"
             inputMode="decimal"

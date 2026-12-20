@@ -79,7 +79,7 @@ function PackingForm({ initial, trip, onClose, onSave, onDelete }) {
           </select>
         </Field>
       </div>
-      <Field label="קטגוריה (אופציונלי)">
+      <Field label="קטגוריה">
         <input list="trip-pack-categories" value={item.category || ''} onChange={(e) => set({ category: e.target.value })} className={fieldClass} />
         <datalist id="trip-pack-categories">
           {PACKING_CATEGORIES.map((c) => <option key={c} value={c} />)}
