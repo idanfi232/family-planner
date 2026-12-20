@@ -20,9 +20,6 @@ import {
   expenseInScope,
 } from '../utils/trips';
 
-// תאריך ושעה בשורה אחת: "10/07/26 15:00"
-const dateTime = (date, time) => [date ? formatShortDate(date) : '', time || ''].filter(Boolean).join(' ');
-
 // קטע טיסה אחד (הלוך או חזור) בתוך טופס ההזמנה
 function LegFields({ title, leg, onChange }) {
   const set = (patch) => onChange({ ...leg, ...patch });
@@ -213,49 +210,67 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
   );
 }
 
-function FlightCard({ flight, onEdit, showNotes = false }) {
+// כרטיס הזמנת טיסה, כמו כרטיס מלון ורכב: כותרת (קטעי הטיסה בתאריך ושעה, תקופת ביטול) שפותחת וסוגרת,
+// ובפתיחה הפרטים (85%) ואייקון העריכה (15%): ניווט לשדה התעופה, קוד הזמנה, קישור, אנשי קשר והוצאות
+function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExpense, onEditExpense }) {
+  const [open, setOpen] = useState(false);
   const url = safeUrl(flight.link);
+  const legs = getFlightLegs(flight);
+  const airports = [...new Set(legs.map((l) => l.from).filter(Boolean))];
   return (
-    <div
-      className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 hover:bg-slate-50"
-      onClick={(e) => { if (!e.target.closest('a,button')) onEdit(flight); }}
-    >
-      <div className="flex items-start gap-2">
-        <Plane className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+    <div className="overflow-hidden rounded-2xl border-2 border-sky-300 bg-white shadow-2xs">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-start gap-2 bg-sky-50 p-3 text-start">
         <div className="min-w-0 flex-1 space-y-1.5">
-          {getFlightLegs(flight).map((leg) => (
+          {legs.map((leg) => (
             <div key={leg.key}>
-              <div className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-slate-900">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-bold text-sky-900">
+                <Plane className="h-4 w-4 shrink-0 text-sky-700" />
                 <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] text-sky-800">{leg.label}</span>
                 <span>{[leg.airline, leg.flightNumber].filter(Boolean).join(' ')}</span>
                 <span className="text-xs font-semibold text-slate-500">{formatFlightRoute(leg)}</span>
               </div>
-              <div className="text-xs text-slate-600">
-                המראה {dateTime(leg.depDate, leg.depTime)}
-                {(leg.arrDate || leg.arrTime) && <> · נחיתה {dateTime(leg.arrDate, leg.arrTime)}</>}
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-600">
+                {(leg.depDate || leg.depTime) && (
+                  <span>המראה {leg.depDate ? formatShortDate(leg.depDate) : ''} {leg.depTime && <span className="font-bold text-rose-600">{leg.depTime}</span>}</span>
+                )}
+                {(leg.arrDate || leg.arrTime) && (
+                  <span>נחיתה {leg.arrDate ? formatShortDate(leg.arrDate) : ''} {leg.arrTime && <span className="font-bold text-rose-600">{leg.arrTime}</span>}</span>
+                )}
               </div>
-              {leg.from && (
-                <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                  ניווט לשדה התעופה: <NavLinks place={`airport ${leg.from}`} />
-                </div>
-              )}
             </div>
           ))}
-          <ContactsView contacts={flight.contacts} />
           {flight.cancelDate && <div><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
-          {(flight.bookingRef || url || (showNotes && flight.notes)) && (
-            <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
-              {flight.bookingRef && <span dir="ltr" className="font-semibold">{flight.bookingRef}</span>}
-              {url && (
-                <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                  <ExternalLink className="h-3 w-3" /> קישור
-                </a>
-              )}
-              {showNotes && flight.notes && <span className="whitespace-pre-wrap break-words">{flight.notes}</span>}
+        </div>
+        {open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />}
+      </button>
+      {open && (
+        <DetailsLayout onEdit={() => onEdit(flight)} editLabel="עריכת הזמנת טיסה">
+          {airports.map((code) => (
+            <div key={code} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold text-slate-700">שדה תעופה {code}:</span>
+              <a href={mapsOpenUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <MapPin className="h-3 w-3" /> פתח במפות
+              </a>
+              <a href={wazeUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <Navigation className="h-3 w-3" /> לניווט עם Waze
+              </a>
+            </div>
+          ))}
+          {flight.bookingRef && (
+            <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{flight.bookingRef}</span></div>
+          )}
+          {url && (
+            <div>
+              <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <ExternalLink className="h-3 w-3" /> קישור להזמנה
+              </a>
             </div>
           )}
-        </div>
-      </div>
+          <ContactsView contacts={flight.contacts} />
+          {showNotes && flight.notes && <p className="whitespace-pre-wrap break-words">{flight.notes}</p>}
+          <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'flight', id: flight.id, date: legs[0]?.depDate || '' })} onEdit={onEditExpense} />
+        </DetailsLayout>
+      )}
     </div>
   );
 }
@@ -404,7 +419,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           >
             {flights.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם טיסות.</p>
-              : flights.map((f) => <FlightCard key={f.id} flight={f} showNotes={showNotes} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)}
+              : flights.map((f) => <FlightCard key={f.id} flight={f} showNotes={showNotes} expenses={scoped({ kind: 'flight', id: f.id })} onAddExpense={(scope) => onAddExpense({ ...scope, date: scope.date || trip.startDate })} onEditExpense={onEditExpense} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)}
           </PanelStrip>
         </section>
       )}
