@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plane, Car, Plus, Pencil, Trash2, ExternalLink } from 'lucide-react';
+import { Plane, Car, Plus, Pencil, Trash2, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
@@ -306,6 +306,7 @@ function CarCard({ car, onEdit }) {
 export default function TripLogistics({ trip, familyRef, tripDays, showFlights, showCar = true, expenses, onAddExpense, onEditExpense, onCloseNew }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null); // { car, isNew }
+  const [open, setOpen] = useState(false); // שורה אחת כברירת מחדל
   const tripRef = doc(familyRef, 'trips', trip.id);
 
   const flights = useMemo(
@@ -367,23 +368,36 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
 
   if (!showFlights && !showCar) return null;
 
+  const summary = [
+    showFlights ? `${flights.length} טיסות` : '',
+    showCar ? `${cars.length} רכב` : '',
+  ].filter(Boolean).join(' · ');
+
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
-          <Car className="h-4 w-4 text-sky-600" /> {showFlights && showCar ? 'טיסות ורכב' : showFlights ? 'טיסות' : 'רכב ולוגיסטיקה'}
-        </h3>
-        <div className="flex items-center gap-1.5">
-          {showFlights && (
-            <button
-              type="button"
-              onClick={() => setFlightForm({ flight: createEmptyFlight(trip), isNew: true })}
-              className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
-            >
-              <Plus className="h-3.5 w-3.5" /> טיסה
-            </button>
-          )}
-          {showCar && (
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-start shadow-2xs hover:bg-slate-50"
+      >
+        <Car className="h-4 w-4 shrink-0 text-sky-600" />
+        <span className="text-base font-bold text-slate-900">{showFlights && showCar ? 'טיסות ורכב' : showFlights ? 'טיסות' : 'רכב ולוגיסטיקה'}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{summary}</span>
+        {open ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
+      </button>
+      {open && (
+      <div className="flex items-center justify-end gap-1.5">
+        {showFlights && (
+          <button
+            type="button"
+            onClick={() => setFlightForm({ flight: createEmptyFlight(trip), isNew: true })}
+            className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> טיסה
+          </button>
+        )}
+        {showCar && (
           <button
             type="button"
             onClick={() => setCarForm({ car: createEmptyCar(), isNew: true })}
@@ -391,17 +405,17 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           >
             <Plus className="h-3.5 w-3.5" /> רכב
           </button>
-          )}
-        </div>
+        )}
       </div>
+      )}
 
-      {showFlights && flights.map((f) => (
+      {open && showFlights && flights.map((f) => (
         <FlightCard key={f.id} flight={f} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />
       ))}
-      {showCar && cars.map((c) => (
+      {open && showCar && cars.map((c) => (
         <CarCard key={c.id} car={c} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />
       ))}
-      {(!showCar || cars.length === 0) && (!showFlights || flights.length === 0) && (
+      {open && (!showCar || cars.length === 0) && (!showFlights || flights.length === 0) && (
         <p className="px-1 text-xs text-slate-400">
           {showFlights && showCar ? 'עוד לא הוספתם טיסות או רכב.' : showFlights ? 'עוד לא הוספתם טיסות.' : 'עוד לא הוספתם רכב.'}
         </p>

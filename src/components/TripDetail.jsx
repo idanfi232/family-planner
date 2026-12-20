@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -298,14 +298,14 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
 }
 
 // שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
-function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
+function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses = [], onEditExpense }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(activity.link);
   const est = activity.estimate;
   const hasEstimate = est && Number.isFinite(Number(est.amount));
   const canRecord = Boolean(onRecordExpense) && hasEstimate && Number(est.amount) > 0;
   const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || activity.notes || url || activity.address || cleanContacts(activity.contacts).length);
-  const expandable = hasDetails || canRecord;
+  const expandable = hasDetails || canRecord || expenses.length > 0;
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <div className="flex items-start gap-2 px-3 py-2">
@@ -355,6 +355,22 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
               <ExternalLink className="h-3 w-3" /> קישור
             </a>
           )}
+          {expenses.length > 0 && (
+            <div className="space-y-0.5 rounded-lg bg-emerald-50 px-2 py-1.5">
+              <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-800"><Wallet className="h-3 w-3" /> הוצאות</div>
+              {expenses.map((e) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => onEditExpense?.(e)}
+                  className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
+                >
+                  <span className="min-w-0 break-words font-semibold">{e.title}</span>
+                  <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {canRecord && (
             <div>
               {paid ? (
@@ -376,7 +392,7 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onOpenExpenses, onPlan, planLabel, onRecordExpense }) {
+function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -407,7 +423,7 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
       )}
       <div className="mt-2 space-y-1.5">
         {activities.map((a) => (
-          <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} paid={paidActivityIds?.has(a.id)} onRecordExpense={onRecordExpense} />
+          <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} paid={paidActivityIds?.has(a.id)} onRecordExpense={onRecordExpense} expenses={expensesByActivity[a.id] || []} onEditExpense={onEditExpense} />
         ))}
       </div>
       <div className="mt-2 flex items-center justify-between gap-1">
@@ -427,13 +443,6 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
             <Sparkles className="h-3.5 w-3.5" /> {planLabel}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => onOpenExpenses(date)}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-emerald-700 hover:bg-white"
-        >
-          <Wallet className="h-3.5 w-3.5" /> הוצאות
-        </button>
       </div>
     </div>
   );
@@ -451,7 +460,11 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
   const [shareOpen, setShareOpen] = useState(false);
   const myFamilyId = getMyFamilyId(trip, auth.currentUser?.uid, isGuest);
-  const [daySheet, setDaySheet] = useState(null); // הוצאות היום כחלון קופץ (תאריך)
+  const [menuOpen, setMenuOpen] = useState(false); // תפריט "⋯" בכותרת
+  const [lodgingOpen, setLodgingOpen] = useState(false); // לינה והימים: שורה אחת כברירת מחדל
+  // פס הימים (סקירה, ימים ומבט על) אפשר להסתיר. הבחירה נשמרת במכשיר
+  const [showStrip, setShowStrip] = useState(() => localStorage.getItem('family-planner-trip-strip') !== '0');
+  const toggleStrip = () => setShowStrip((v) => { localStorage.setItem('family-planner-trip-strip', v ? '0' : '1'); return !v; });
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
   const [boardOpen, setBoardOpen] = useState(false); // מבט על כל הטיול
@@ -459,6 +472,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const plannerEnabled = !isGuest && isPlannerEnabled(familyRef.id);
   const [detailsOpen, setDetailsOpen] = useState(false); // פרטי הטיול מתחת לכותרת
   useBackHandler(detailsOpen, () => setDetailsOpen(false));
+  useBackHandler(menuOpen, () => setMenuOpen(false));
   useBackHandler(section !== 'plan', () => setSection('plan'));
   useBackHandler(section === 'plan' && viewDay !== null, () => setViewDay(null));
 
@@ -594,6 +608,11 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
     Object.values(map).forEach((list) => list.sort(compareActivities));
     return map;
   }, [activities]);
+  const expensesByActivity = useMemo(() => {
+    const map = {};
+    expenses.forEach((e) => { if (e.activityId) (map[e.activityId] = map[e.activityId] || []).push(e); });
+    return map;
+  }, [expenses]);
   const orphanActivities = useMemo(
     () => activities.filter((a) => !days.includes(a.date)).sort((a, b) => (a.date || '').localeCompare(b.date || '') || compareActivities(a, b)),
     [activities, days]
@@ -786,7 +805,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         note={dayNotes[date]}
         logistics={getDayLogistics(trip, date)}
         activities={activitiesByDate[date] || []}
-        onOpenExpenses={setDaySheet}
+        expensesByActivity={expensesByActivity}
+        onEditExpense={editExpense}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -802,41 +822,65 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   return (
     <div className={`mx-auto max-w-2xl ${alerts.length > 0 ? 'pb-32' : 'pb-3'}`}>
       <div ref={stickyRef} style={{ top: 'var(--app-header-h, 0px)' }} className="sticky z-20 -mx-2 space-y-1.5 bg-slate-50 px-2 py-1.5">
-        <div className="rounded-xl border border-slate-200 bg-white px-1 shadow-2xs">
+        <div className="relative rounded-xl border border-slate-200 bg-white px-1 shadow-2xs">
         <div className="flex items-center gap-1">
           <button type="button" onClick={onBack} className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-slate-100" aria-label="כל הטיולים" title="כל הטיולים">
             <ArrowRight className="h-4 w-4" />
           </button>
+          {/* לחיצה על הכותרת פותחת את עריכת הטיול */}
           <button
             type="button"
-            onClick={() => setDetailsOpen((v) => !v)}
-            aria-expanded={detailsOpen}
-            className="flex min-w-0 flex-1 items-center gap-1 py-2 text-start"
+            onClick={onEdit}
+            title="עריכת הטיול"
+            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg py-1.5 text-start hover:bg-slate-50"
           >
             <Plane className="h-4 w-4 shrink-0 text-sky-600" />
-            <h2 className="min-w-0 truncate text-base font-bold text-slate-900">{trip.title}</h2>
-            {detailsOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
+            <span className="min-w-0">
+              <span className="block truncate text-base font-bold leading-tight text-slate-900">{trip.title}</span>
+              <span className="block truncate text-[11px] text-slate-500">
+                {formatTripRange(trip)} · {getTripTypeName(trip.tripType)}{isGuest ? ' · שותף איתכם' : ''}
+              </span>
+            </span>
           </button>
-          <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={onEdit} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="עריכת הטיול">
-              <Pencil className="h-4 w-4" />
-            </button>
-            {isGuest ? (
-              <button type="button" onClick={leaveTrip} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="עזיבת הטיול" title="עזיבת הטיול">
-                <LogOut className="h-4 w-4" />
-              </button>
-            ) : (
-              <>
-                <button type="button" onClick={() => setShareOpen(true)} className={`rounded-lg p-2 hover:bg-slate-100 ${trip.shareCode ? 'text-sky-600' : 'text-slate-500'}`} aria-label="שיתוף הטיול" title="שיתוף הטיול">
-                  <Share2 className="h-4 w-4" />
-                </button>
-                <button type="button" onClick={deleteTrip} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" aria-label="מחיקת הטיול">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="shrink-0 rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+            aria-label="עוד פעולות"
+            aria-expanded={menuOpen}
+          >
+            <MoreVertical className="h-5 w-5" />
+          </button>
         </div>
+        {menuOpen && (
+          <>
+            <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+            <div className="absolute end-1 top-full z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl" role="menu">
+              {[
+                { icon: LayoutGrid, text: 'מבט על', onClick: () => setBoardOpen(true) },
+                { icon: showStrip ? Check : null, text: 'פס ימים (סקירה, ימים ומבט על)', onClick: toggleStrip, keep: true },
+                { icon: Users, text: detailsOpen ? 'הסתר משפחות ומשתתפים' : 'משפחות ומשתתפים', onClick: () => setDetailsOpen((v) => !v) },
+                ...(isGuest
+                  ? [{ icon: LogOut, text: 'עזיבת הטיול', onClick: leaveTrip, danger: true }]
+                  : [
+                      { icon: Share2, text: trip.shareCode ? 'שיתוף הטיול (פעיל)' : 'שיתוף הטיול', onClick: () => setShareOpen(true) },
+                      { icon: Trash2, text: 'מחיקת הטיול', onClick: deleteTrip, danger: true },
+                    ]),
+              ].map((item) => (
+                <button
+                  key={item.text}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { if (!item.keep) setMenuOpen(false); item.onClick(); }}
+                  className={`flex w-full items-center gap-2 px-3 py-2.5 text-start text-sm font-semibold hover:bg-slate-50 ${item.danger ? 'text-rose-600' : 'text-slate-700'}`}
+                >
+                  {item.icon ? <item.icon className="h-4 w-4 shrink-0" /> : <span className="h-4 w-4 shrink-0" />}
+                  {item.text}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {detailsOpen && (
           <div className="max-h-[30vh] space-y-1.5 overflow-y-auto border-t border-slate-100 px-2 py-2">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -878,6 +922,43 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         </div>
 
         {section === 'plan' && (
+        // איפה אני: כותרת היום הנוכחי עם חצים להקודם והבא (גם בלי פס הימים)
+        <div className="flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-1 py-1">
+          <button
+            type="button"
+            disabled={pageIndex === 0}
+            onClick={() => setViewDay(pageIndex <= 1 ? null : days[pageIndex - 2])}
+            className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-white disabled:text-sky-200"
+            aria-label={pageIndex === 1 ? 'לסקירה' : 'היום הקודם'}
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1 text-center">
+            {activeDay ? (
+              <>
+                <div className="truncate text-sm font-bold text-sky-900">יום {pageIndex} מתוך {days.length}</div>
+                <div className="truncate text-xs font-semibold text-sky-700">{formatDayLabel(activeDay)}</div>
+              </>
+            ) : (
+              <>
+                <div className="truncate text-sm font-bold text-sky-900">סקירת הטיול</div>
+                <div className="truncate text-xs font-semibold text-sky-700">{days.length} ימים</div>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={pageIndex >= days.length}
+            onClick={() => setViewDay(days[pageIndex])}
+            className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-white disabled:text-sky-200"
+            aria-label="היום הבא"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        </div>
+        )}
+
+        {section === 'plan' && showStrip && (
         <div className="flex gap-1">
           <button
             type="button"
@@ -941,10 +1022,23 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
 
       {lodging ? (
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
-              <Hotel className="h-4 w-4 text-sky-600" /> לינה והימים בטיול
-            </h3>
+          {/* שורה אחת כברירת מחדל: לינה והימים. לחיצה פותחת את המלונות והימים */}
+          <button
+            type="button"
+            onClick={() => setLodgingOpen((v) => !v)}
+            aria-expanded={lodgingOpen}
+            className="flex w-full items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-start shadow-2xs hover:bg-slate-50"
+          >
+            <Hotel className="h-4 w-4 shrink-0 text-sky-600" />
+            <span className="text-base font-bold text-slate-900">לינה והימים בטיול</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-slate-500">
+              {hotels.length > 0 ? `${hotels.length} ${hotels.length === 1 ? 'מקום לינה' : 'מקומות לינה'}` : 'עוד אין מקום לינה'} · {days.length} ימים
+            </span>
+            {lodgingOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
+          </button>
+          {lodgingOpen && (
+          <>
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => setHotelForm({ hotel: createEmptyHotel(trip.startDate, trip.endDate), isNew: true })}
@@ -1035,6 +1129,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
               <div className="space-y-2">{renderDays(unassigned)}</div>
             </div>
           )}
+          </>
+          )}
         </section>
       ) : (
         <section className="space-y-2">{renderDays(days)}</section>
@@ -1048,7 +1144,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             {orphanActivities.map((a) => (
               <div key={a.id}>
                 <div className="px-1 text-[11px] font-bold text-amber-800">{formatDayLabel(a.date)}</div>
-                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} />
+                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} />
               </div>
             ))}
           </div>
@@ -1057,25 +1153,6 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         </div>
         {days.map((date, dayIdx) => (
         <div key={date} ref={(el) => { pageRefs.current[dayIdx + 1] = el; }} className="w-full shrink-0 snap-center snap-always space-y-3">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              disabled={dayIdx === 0}
-              onClick={() => setViewDay(days[dayIdx - 1])}
-              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
-            >
-              <ChevronRight className="h-4 w-4" /> היום הקודם
-            </button>
-            <span className="text-xs font-semibold text-slate-500">יום {dayIdx + 1} מתוך {days.length}</span>
-            <button
-              type="button"
-              disabled={dayIdx === days.length - 1}
-              onClick={() => setViewDay(days[dayIdx + 1])}
-              className="inline-flex items-center gap-1 text-sm font-bold text-sky-700 disabled:text-slate-300"
-            >
-              היום הבא <ChevronLeft className="h-4 w-4" />
-            </button>
-          </div>
           {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(date)) && (() => {
             const h = hotels.find((x) => (byHotel[x.id] || []).includes(date));
             return (
@@ -1136,19 +1213,6 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
           onSave={saveActivity}
           onDelete={activityForm.isNew ? null : () => deleteActivity(activityForm.activity)}
         />
-      )}
-      {daySheet && (
-        <TripSheet title={`${formatDayLabel(daySheet)} · הוצאות`} onClose={() => setDaySheet(null)}>
-          {lodging && hotels.find((h) => (byHotel[h.id] || []).includes(daySheet)) && (
-            <p className="text-xs font-semibold text-slate-500">לינה: {hotels.find((h) => (byHotel[h.id] || []).includes(daySheet)).name}</p>
-          )}
-          <ExpensesBlock
-            trip={trip}
-            expenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date: daySheet }))}
-            onAdd={() => openNewExpense({ kind: 'day', date: daySheet })}
-            onEdit={editExpense}
-          />
-        </TripSheet>
       )}
       {expenseForm && (
         <ExpenseForm
