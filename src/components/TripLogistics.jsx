@@ -213,7 +213,7 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
   );
 }
 
-function FlightCard({ flight, onEdit }) {
+function FlightCard({ flight, onEdit, showNotes = false }) {
   const url = safeUrl(flight.link);
   return (
     <div
@@ -243,7 +243,7 @@ function FlightCard({ flight, onEdit }) {
           ))}
           <ContactsView contacts={flight.contacts} />
           {flight.cancelDate && <div><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
-          {(flight.bookingRef || url || flight.notes) && (
+          {(flight.bookingRef || url || (showNotes && flight.notes)) && (
             <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
               {flight.bookingRef && <span dir="ltr" className="font-semibold">{flight.bookingRef}</span>}
               {url && (
@@ -251,7 +251,7 @@ function FlightCard({ flight, onEdit }) {
                   <ExternalLink className="h-3 w-3" /> קישור
                 </a>
               )}
-              {flight.notes && <span className="whitespace-pre-wrap break-words">{flight.notes}</span>}
+              {showNotes && flight.notes && <span className="whitespace-pre-wrap break-words">{flight.notes}</span>}
             </div>
           )}
         </div>
@@ -260,7 +260,7 @@ function FlightCard({ flight, onEdit }) {
   );
 }
 
-function CarCard({ car, onEdit }) {
+function CarCard({ car, onEdit, showNotes = false }) {
   const url = safeUrl(car.link);
   return (
     <div
@@ -285,7 +285,7 @@ function CarCard({ car, onEdit }) {
           )}
           <ContactsView contacts={car.contacts} />
           {car.cancelDate && <div className="mt-0.5"><CancelChip date={car.cancelDate} alert={car.cancelAlert} /></div>}
-          {(car.bookingRef || url || car.notes) && (
+          {(car.bookingRef || url || (showNotes && car.notes)) && (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
               {car.bookingRef && <span dir="ltr" className="font-semibold">{car.bookingRef}</span>}
               {url && (
@@ -293,7 +293,7 @@ function CarCard({ car, onEdit }) {
                   <ExternalLink className="h-3 w-3" /> קישור
                 </a>
               )}
-              {car.notes && <span className="whitespace-pre-wrap break-words">{car.notes}</span>}
+              {showNotes && car.notes && <span className="whitespace-pre-wrap break-words">{car.notes}</span>}
             </div>
           )}
         </div>
@@ -303,7 +303,7 @@ function CarCard({ car, onEdit }) {
 }
 
 // טיסות (רק בחו"ל) ורכבים: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נמצאות בתוך הטופס שלהם
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights, showCar = true, expenses, onAddExpense, onEditExpense, onCloseNew }) {
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, showCar = true, showNotes = false, expenses, onAddExpense, onEditExpense, onCloseNew }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null); // { car, isNew }
   const [flightsOpen, setFlightsOpen] = useState(false); // חלוניות סגורות כברירת מחדל
@@ -385,7 +385,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           {flightsOpen && (
             flights.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם טיסות.</p>
-              : flights.map((f) => <FlightCard key={f.id} flight={f} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)
+              : flights.map((f) => <FlightCard key={f.id} flight={f} showNotes={showNotes} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)
           )}
         </section>
       )}
@@ -403,7 +403,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           {carsOpen && (
             cars.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם רכב.</p>
-              : cars.map((c) => <CarCard key={c.id} car={c} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)
+              : cars.map((c) => <CarCard key={c.id} car={c} showNotes={showNotes} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)
           )}
         </section>
       )}

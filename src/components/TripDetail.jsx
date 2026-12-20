@@ -298,13 +298,13 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
 }
 
 // שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
-function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses = [], onEditExpense }) {
+function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses = [], onEditExpense, showNotes = false }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(activity.link);
   const est = activity.estimate;
   const hasEstimate = est && Number.isFinite(Number(est.amount));
   const canRecord = Boolean(onRecordExpense) && hasEstimate && Number(est.amount) > 0;
-  const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || activity.notes || url || activity.address || cleanContacts(activity.contacts).length);
+  const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || (showNotes && activity.notes) || url || activity.address || cleanContacts(activity.contacts).length);
   const expandable = hasDetails || canRecord || expenses.length > 0;
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
@@ -349,7 +349,7 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
             <NavLinks place={activity.address || activity.title} />
           </div>
           <ContactsView contacts={activity.contacts} />
-          {activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
+          {showNotes && activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
           {url && (
             <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
               <ExternalLink className="h-3 w-3" /> קישור
@@ -392,7 +392,7 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, onOpen }) {
+function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, onOpen, showNotes = false }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -405,6 +405,7 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
             יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
           </div>
         )}
+        {showNotes && (
         <button
           type="button"
           onClick={() => onEditNote(date)}
@@ -414,23 +415,29 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
         >
           <StickyNote className="h-4 w-4" /> {!note && 'הערה'}
         </button>
+        )}
       </div>
-      {note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
-      {logistics.length > 0 && (
-        <div className="mt-1.5 space-y-1">
-          {logistics.map((l) => (
-            <div key={l.key} className="flex items-center gap-1.5 rounded-lg bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-900">
-              {l.icon === 'flight' ? <Plane className="h-3.5 w-3.5 shrink-0" /> : <Car className="h-3.5 w-3.5 shrink-0" />}
-              {l.time && !l.hideTime && <span className="font-bold">{l.time}</span>}
-              <span className="min-w-0 break-words">{l.text}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {showNotes && note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
+      {/* טיסות ורכב נראים כמו פעילויות (שעה ושם), בצבע טקסט שונה ובלי רקע סגול, ממוינים לפי שעה */}
       <div className="mt-2 space-y-1.5">
-        {activities.map((a) => (
-          <ActivityRow key={a.id} activity={a} onEdit={onEditActivity} paid={paidActivityIds?.has(a.id)} onRecordExpense={onRecordExpense} expenses={expensesByActivity[a.id] || []} onEditExpense={onEditExpense} />
-        ))}
+        {[
+          ...logistics.map((l) => ({ type: 'logistics', time: l.time || '', key: l.key, l })),
+          ...activities.map((x) => ({ type: 'activity', time: x.time || '', key: x.id, a: x })),
+        ]
+          .sort((p, q) => (p.time && q.time ? p.time.localeCompare(q.time) || (p.type === 'logistics' ? -1 : 1) : p.time ? -1 : q.time ? 1 : p.type === q.type ? 0 : p.type === 'logistics' ? -1 : 1))
+          .map((item) =>
+            item.type === 'logistics' ? (
+              <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-amber-700">
+                  {item.l.time ? <><Clock className="h-3 w-3" />{item.l.time}</> : <span className="text-slate-300">—</span>}
+                </span>
+                {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
+                <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
+              </div>
+            ) : (
+              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} paid={paidActivityIds?.has(item.a.id)} onRecordExpense={onRecordExpense} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} showNotes={showNotes} />
+            )
+          )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-1">
         <button
@@ -470,6 +477,9 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [lodgingOpen, setLodgingOpen] = useState(false); // לינה והימים: שורה אחת כברירת מחדל
   // פס הימים (סקירה, ימים ומבט על) מוצג רק אם הוגדר בעריכת הטיול
   const showStrip = trip.showDayStrip === true;
+  // הערות (של יום, מלון, פעילות, טיסה ורכב) מוסתרות כברירת מחדל. הבחירה נשמרת במכשיר
+  const [showNotes, setShowNotes] = useState(() => localStorage.getItem('family-planner-trip-notes') === '1');
+  const toggleNotes = () => setShowNotes((v) => { localStorage.setItem('family-planner-trip-notes', v ? '0' : '1'); return !v; });
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
   const [boardOpen, setBoardOpen] = useState(false); // מבט על כל הטיול
@@ -813,6 +823,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         expensesByActivity={expensesByActivity}
         onEditExpense={editExpense}
         onOpen={openable ? setViewDay : undefined}
+        showNotes={showNotes}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -864,6 +875,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             <div className="absolute end-1 top-full z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl" role="menu">
               {[
                 { icon: LayoutGrid, text: 'מבט על', onClick: () => setBoardOpen(true) },
+                { icon: showNotes ? Check : StickyNote, text: showNotes ? 'הסתר הערות' : 'הצג הערות', onClick: toggleNotes },
                 { icon: Users, text: detailsOpen ? 'הסתר משפחות ומשתתפים' : 'משפחות ומשתתפים', onClick: () => setDetailsOpen((v) => !v) },
                 ...(isGuest
                   ? [{ icon: LogOut, text: 'עזיבת הטיול', onClick: leaveTrip, danger: true }]
@@ -1009,6 +1021,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         tripDays={days}
         showFlights={getLogisticsNeeds(trip).flights}
         showCar={getLogisticsNeeds(trip).car}
+        showNotes={showNotes}
         expenses={expenses}
         onAddExpense={openNewExpense}
         onEditExpense={editExpense}
@@ -1020,6 +1033,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
           <PanelStrip
             icon={Hotel}
             title="לינה והימים"
+            tone="emerald"
             open={lodgingOpen}
             onToggle={() => setLodgingOpen((v) => !v)}
             onAdd={() => { setLodgingOpen(true); setHotelForm({ hotel: createEmptyHotel(trip.startDate, trip.endDate), isNew: true }); }}
@@ -1063,7 +1077,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                     {isCollapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
                   </button>
                 </div>
-                {(hotel.address || bookingUrl || siteUrl || hotel.notes || cleanContacts(hotel.contacts).length > 0) && !isCollapsed && (
+                {(hotel.address || bookingUrl || siteUrl || (showNotes && hotel.notes) || cleanContacts(hotel.contacts).length > 0) && !isCollapsed && (
                   <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
                     {hotel.address && (
                       <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
@@ -1086,7 +1100,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                       </div>
                     )}
                     <ContactsView contacts={hotel.contacts} />
-                    {hotel.notes && <p className="whitespace-pre-wrap break-words">{hotel.notes}</p>}
+                    {showNotes && hotel.notes && <p className="whitespace-pre-wrap break-words">{hotel.notes}</p>}
                   </div>
                 )}
                 {!isCollapsed && (
@@ -1123,7 +1137,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             {orphanActivities.map((a) => (
               <div key={a.id}>
                 <div className="px-1 text-[11px] font-bold text-amber-800">{formatDayLabel(a.date)}</div>
-                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} />
+                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} showNotes={showNotes} />
               </div>
             ))}
           </div>

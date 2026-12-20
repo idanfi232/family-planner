@@ -15,6 +15,7 @@ const iconBtn =
 const STRIP_TONES = {
   sky: 'border-sky-200 bg-sky-50 text-sky-900',
   purple: 'border-purple-200 bg-purple-50 text-purple-900',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-900',
   slate: 'border-slate-200 bg-white text-slate-900',
 };
 export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel, tone = 'slate' }) {
