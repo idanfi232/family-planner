@@ -163,7 +163,7 @@ export const formatFlightRoute = (f) =>
 
 // שורות לוגיסטיקה (טיסות ורכב) שחלות על יום מסוים, להצגה בתוך היום
 export const getDayLogistics = (trip, date) => {
-  // order = הסדר בראש היום: הלוך (המראה, נחיתה), איסוף רכב, צ׳ק-אין, צ׳ק-אאוט, החזרת רכב, חזור (המראה, נחיתה)
+  // order = הסדר בראש היום: הלוך (המראה, נחיתה), איסוף רכב, צ׳ק-אאוט, צ׳ק-אין, החזרת רכב, חזור (המראה, נחיתה)
   const lines = [];
   normalizeFlights(trip.flights || []).forEach((flight) => {
     getFlightLegs(flight).forEach((leg) => {
@@ -184,10 +184,10 @@ export const getDayLogistics = (trip, date) => {
   (trip.hotels || []).forEach((hotel) => {
     const name = hotel.name ? ` ${hotel.name}` : '';
     if (hotel.checkIn === date && hotel.checkInTime) {
-      lines.push({ key: `${hotel.id}_checkin`, icon: 'hotel', order: 3, time: hotel.checkInTime, text: `צ׳ק-אין${name}` });
+      lines.push({ key: `${hotel.id}_checkin`, icon: 'hotel', order: 4, time: hotel.checkInTime, text: `צ׳ק-אין${name}` });
     }
     if (hotel.checkOut === date && hotel.checkOutTime) {
-      lines.push({ key: `${hotel.id}_checkout`, icon: 'hotel', order: 4, time: hotel.checkOutTime, text: `צ׳ק-אאוט${name}` });
+      lines.push({ key: `${hotel.id}_checkout`, icon: 'hotel', order: 3, time: hotel.checkOutTime, text: `צ׳ק-אאוט${name}` });
     }
   });
   return lines.sort((x, y) => x.order - y.order || (x.time || '99').localeCompare(y.time || '99'));
