@@ -211,8 +211,22 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
 }
 
 // קטע טיסה (הלוך / חזור) בתוך כרטיס ההזמנה: שורה שנפתחת לפרטי הקטע.
-// navCode = שדה התעופה לניווט: בהלוך שדה הנחיתה, בחזרה שדה ההמראה (בצד של היעד)
-function LegPanel({ leg, navCode, open, onToggle }) {
+// מתחת להמראה קישורי הניווט לשדה ההמראה, ומתחת לנחיתה לשדה הנחיתה
+function AirportNav({ code }) {
+  if (!code) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <a href={mapsOpenUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+        <MapPin className="h-3 w-3" /> שדה תעופה {code}
+      </a>
+      <a href={wazeUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+        <Navigation className="h-3 w-3" /> לניווט עם Waze
+      </a>
+    </div>
+  );
+}
+
+function LegPanel({ leg, open, onToggle }) {
   return (
     <div className="overflow-hidden rounded-xl border border-sky-200 bg-white">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-start">
@@ -231,19 +245,11 @@ function LegPanel({ leg, navCode, open, onToggle }) {
           {(leg.depDate || leg.depTime) && (
             <div><span className="font-semibold text-slate-700">המראה: </span>{leg.depDate ? formatShortDate(leg.depDate) : ''} {leg.depTime && <span className="font-bold text-rose-600">{leg.depTime}</span>}</div>
           )}
+          <AirportNav code={leg.from} />
           {(leg.arrDate || leg.arrTime) && (
             <div><span className="font-semibold text-slate-700">נחיתה: </span>{leg.arrDate ? formatShortDate(leg.arrDate) : ''} {leg.arrTime && <span className="font-bold text-rose-600">{leg.arrTime}</span>}</div>
           )}
-          {navCode && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <a href={mapsOpenUrl(`airport ${navCode}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <MapPin className="h-3 w-3" /> שדה תעופה {navCode}
-              </a>
-              <a href={wazeUrl(`airport ${navCode}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <Navigation className="h-3 w-3" /> לניווט עם Waze
-              </a>
-            </div>
-          )}
+          <AirportNav code={leg.to} />
         </div>
       )}
     </div>
@@ -268,11 +274,10 @@ function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExp
         {flight.cancelDate && <div className="mt-1"><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
       </div>
       <div className="space-y-2 border-t border-sky-100 bg-sky-50/30 p-2.5">
-        {legs.map((leg, i) => (
+        {legs.map((leg) => (
           <LegPanel
             key={leg.key}
             leg={leg}
-            navCode={i === 0 ? leg.to : leg.from}
             open={Boolean(openLegs[leg.key])}
             onToggle={() => setOpenLegs((m) => ({ ...m, [leg.key]: !m[leg.key] }))}
           />
