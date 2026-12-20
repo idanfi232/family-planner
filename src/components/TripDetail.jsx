@@ -74,6 +74,32 @@ const HOTEL_COLORS = [
 ];
 const hotelColor = (trip, hotelId) => HOTEL_COLORS[Math.max(0, (trip.hotels || []).findIndex((h) => h.id === hotelId)) % HOTEL_COLORS.length];
 
+// מתקנים בכרטיס המלון הפתוח: שורה אחת שנפתחת (סגורה כברירת מחדל) לשתי הקבוצות, מתקנים במלון ומתקנים בחדר
+function FacilitiesView({ hotel }) {
+  const [open, setOpen] = useState(false);
+  const groups = [['מתקנים במלון', hotel.facilities], ['מתקנים בחדר', hotel.roomFacilities]].filter(([, list]) => (list || []).length > 0);
+  if (groups.length === 0) return null;
+  const total = groups.reduce((n, [, list]) => n + list.length, 0);
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-1 font-semibold text-slate-700">
+        מתקנים ({total})
+        {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+      </button>
+      {open && groups.map(([label, list]) => (
+        <div key={label} className="mt-1">
+          <div className="mb-0.5 font-semibold text-slate-700">{label}:</div>
+          <div className="flex flex-wrap gap-1">
+            {list.map((f) => (
+              <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{f}</span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // בחירת מתקנים בלחיצה על תגיות: רשימה ראשית והצעות נוספות; ערכים ישנים שנשמרו ואינם ברשימה מוצגים כדי שאפשר יהיה להסיר אותם
 function FacilityPicker({ title, main, value, onChange }) {
   const selected = value || [];
@@ -613,6 +639,9 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [pageHeight, setPageHeight] = useState(null);
   const shownRef = useRef(null);
 
+  // פתיחת טיול מהרשימה: מתחילים מראש המסך (אחרת נשארים במיקום הגלילה של הרשימה והחלונית הראשונה מוסתרת)
+  useLayoutEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, []);
+
   const getScrolledPage = () => {
     const c = pagerRef.current.getBoundingClientRect();
     const distances = pageRefs.current.slice(0, days.length + 1).map((el) => {
@@ -1116,16 +1145,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                         {hotel.roomType && <span><span className="font-semibold text-slate-700">סוג חדר:</span> {hotel.roomType}</span>}
                       </div>
                     )}
-                    {[['מתקנים במלון', hotel.facilities], ['מתקנים בחדר', hotel.roomFacilities]].map(([label, list]) => (list || []).length > 0 && (
-                      <div key={label}>
-                        <div className="mb-0.5 font-semibold text-slate-700">{label}:</div>
-                        <div className="flex flex-wrap gap-1">
-                          {list.map((f) => (
-                            <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{f}</span>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+                    <FacilitiesView hotel={hotel} />
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       {hotel.address && (
                         <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
