@@ -417,31 +417,32 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, onOpen, showNotes = false, onAddExpense }) {
+function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, collapsible = false, showNotes = false, onAddExpense }) {
+  // בסקירה היום סגור: רק היום והתאריך, ולחיצה על הכותרת פותחת את הפעילויות. במסך יום בודד הכול פתוח
+  const [open, setOpen] = useState(false);
+  const expanded = !collapsible || open;
+  const title = (
+    <>
+      יום {index + 1} · <span className="font-semibold opacity-80">{formatDayLabel(date)}</span>
+    </>
+  );
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
-      <div className="flex items-center justify-between gap-2">
-        {onOpen ? (
-          <button type="button" onClick={() => onOpen(date)} title="פתח את היום" className="rounded-lg px-1 text-sm font-bold text-slate-800 hover:bg-white">
-            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
-          </button>
-        ) : (
-          <div className="text-sm font-bold text-slate-800">
-            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
-          </div>
-        )}
-        {showNotes && (
+    <div className="overflow-hidden rounded-2xl border border-cyan-200 bg-slate-50">
+      {collapsible ? (
         <button
           type="button"
-          onClick={() => onEditNote(date)}
-          aria-label={note ? 'עריכת הערה' : 'הוספת הערה'}
-          title={note ? 'עריכת הערה' : 'הוספת הערה'}
-          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold hover:bg-white ${note ? 'text-amber-600' : 'text-slate-500 hover:text-slate-800'}`}
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex w-full items-center justify-between gap-2 bg-cyan-100 px-3 py-2 text-start text-sm font-bold text-cyan-950 hover:bg-cyan-200/70"
         >
-          <StickyNote className="h-4 w-4" /> {!note && 'הערה'}
+          <span>{title}</span>
+          {open ? <ChevronUp className="h-4 w-4 shrink-0 text-cyan-700" /> : <ChevronDown className="h-4 w-4 shrink-0 text-cyan-700" />}
         </button>
-        )}
-      </div>
+      ) : (
+        <div className="bg-cyan-100 px-3 py-2 text-sm font-bold text-cyan-950">{title}</div>
+      )}
+      {expanded && (
+      <div className="p-2.5">
       {showNotes && note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
       {/* טיסות ורכב נראים כמו פעילויות (שעה ושם), בצבע טקסט שונה ובלי רקע סגול, ממוינים לפי שעה */}
       <div className="mt-2 space-y-1.5">
@@ -472,6 +473,15 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
         >
           <Plus className="h-3.5 w-3.5" /> הוסף פעילות
         </button>
+        {showNotes && (
+          <button
+            type="button"
+            onClick={() => onEditNote(date)}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold hover:bg-white ${note ? 'text-amber-700' : 'text-slate-500'}`}
+          >
+            <StickyNote className="h-3.5 w-3.5" /> {note ? 'עריכת הערה' : 'הערה'}
+          </button>
+        )}
         {onPlan && (
           <button
             type="button"
@@ -482,6 +492,8 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
           </button>
         )}
       </div>
+      </div>
+      )}
     </div>
   );
 }
@@ -849,7 +861,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         activities={activitiesByDate[date] || []}
         expensesByActivity={expensesByActivity}
         onEditExpense={editExpense}
-        onOpen={openable ? setViewDay : undefined}
+        collapsible={openable}
         showNotes={showNotes}
         onAddExpense={addActivityExpense}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
