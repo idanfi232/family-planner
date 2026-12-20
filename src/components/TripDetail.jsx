@@ -22,6 +22,10 @@ import { useTripCollection, usePersonalExpenses } from '../utils/tripData';
 import {
   getTripTypeName,
   createEmptyHotel,
+  BOARD_TYPES,
+  ROOM_TYPES,
+  HOTEL_FACILITIES,
+  HOTEL_FACILITIES_MORE,
   createEmptyActivity,
   getTripDays,
   assignDaysToHotels,
@@ -120,6 +124,46 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
         <Field label="שעת צ׳ק-אאוט">
           <input type="time" value={hotel.checkOutTime || ''} onChange={(e) => set({ checkOutTime: e.target.value })} className={fieldClass} />
         </Field>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="סוג לינה">
+          <select value={hotel.boardType || ''} onChange={(e) => set({ boardType: e.target.value })} className={fieldClass}>
+            <option value="">לא נבחר</option>
+            {BOARD_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </Field>
+        <Field label="סוג חדר">
+          <select value={hotel.roomType || ''} onChange={(e) => set({ roomType: e.target.value })} className={fieldClass}>
+            <option value="">לא נבחר</option>
+            {ROOM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div>
+        <div className="text-sm font-semibold text-slate-700">מתקנים</div>
+        {[{ title: null, list: HOTEL_FACILITIES }, { title: 'עוד מתקנים', list: HOTEL_FACILITIES_MORE }].map((group) => (
+          <div key={group.title || 'main'} className="mt-1.5">
+            {group.title && <div className="mb-1 text-xs font-semibold text-slate-500">{group.title}</div>}
+            <div className="flex flex-wrap gap-1.5">
+              {group.list.map((f) => {
+                const on = (hotel.facilities || []).includes(f);
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => set({ facilities: on ? hotel.facilities.filter((x) => x !== f) : [...(hotel.facilities || []), f] })}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                      on ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {on && <Check className="h-3 w-3" />}{f}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
       <AddressField
         label="כתובת"
@@ -1057,6 +1101,19 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                         {hotel.checkOutTime && (
                           <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-rose-600" /><span className="font-semibold text-slate-700">צ׳ק-אאוט:</span> <span className="font-bold text-rose-600">{hotel.checkOutTime}</span></span>
                         )}
+                      </div>
+                    )}
+                    {(hotel.boardType || hotel.roomType) && (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                        {hotel.boardType && <span><span className="font-semibold text-slate-700">סוג לינה:</span> {hotel.boardType}</span>}
+                        {hotel.roomType && <span><span className="font-semibold text-slate-700">סוג חדר:</span> {hotel.roomType}</span>}
+                      </div>
+                    )}
+                    {(hotel.facilities || []).length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {hotel.facilities.map((f) => (
+                          <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{f}</span>
+                        ))}
                       </div>
                     )}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

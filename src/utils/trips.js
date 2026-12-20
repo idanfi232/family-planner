@@ -45,6 +45,19 @@ export const createEmptyTrip = (uid = '') => {
   };
 };
 
+// סוג לינה, סוג חדר ומתקנים של מקום לינה (נשמרים כטקסט בעברית על המלון: boardType, roomType, facilities[])
+export const BOARD_TYPES = ['ללא', 'ארוחת בוקר', 'חצי פנסיון', 'פנסיון מלא', 'הכל כלול'];
+export const ROOM_TYPES = ['סטודיו', 'חדר עם הפרדה', 'שני חדרים עם דלת מקשרת', 'שני חדרים נפרדים', 'דירת גן'];
+export const HOTEL_FACILITIES = [
+  'בריכה מקורה', 'בריכה חיצונית', 'ג׳קוזי', 'חדר כושר', 'ספא', 'מרפסת', 'ג׳קוזי חיצוני', 'ג׳קוזי בחדר', 'חדר משחקים',
+];
+// הצעות נוספות למתקנים שחשובים לטיול משפחתי
+export const HOTEL_FACILITIES_MORE = [
+  'חניה', 'חניה בתשלום', 'Wi-Fi', 'מיזוג', 'מטבחון', 'מקרר בחדר', 'מכונת כביסה', 'בריכת ילדים', 'מגלשות מים',
+  'מועדון ילדים', 'גן שעשועים', 'סאונה', 'חוף פרטי / קרוב לים', 'מסעדה באתר', 'אוכל כשר', 'שירות חדרים',
+  'מעלית', 'נגיש לנכים', 'עריסה / מיטת תינוק', 'גריל / מנגל', 'שאטל', 'קבלה 24 שעות',
+];
+
 export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   id: `hotel_${Date.now()}`,
   name: '',
@@ -53,6 +66,9 @@ export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   checkOut,
   checkInTime: '',
   checkOutTime: '',
+  boardType: '',
+  roomType: '',
+  facilities: [],
   address: '',
   link: '',
   cancelDate: '',
