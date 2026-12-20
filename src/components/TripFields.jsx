@@ -44,9 +44,9 @@ export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel,
 const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
 
 // פרטים פתוחים (מלון, פעילות): 85% לפרטים מימין, 15% קבועים משמאל לאייקון העריכה, בלי קשר לתוכן
-export function DetailsLayout({ onEdit, editLabel, children }) {
+export function DetailsLayout({ onEdit, editLabel, children, noBorder = false }) {
   return (
-    <div className="flex border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
+    <div className={`flex px-3 py-2 text-xs text-slate-600 ${noBorder ? '' : 'border-t border-slate-100'}`}>
       <div className="w-[85%] min-w-0 space-y-1.5">{children}</div>
       <div className="flex w-[15%] items-start justify-end">
         <button
