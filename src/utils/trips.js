@@ -204,6 +204,16 @@ export const getDayLogistics = (trip, date) => {
       lines.push({ key: `${car.id}_dropoff`, icon: 'car', time: car.dropoffTime, text: `החזרת רכב${name}${car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}` });
     }
   });
+  // צ׳ק-אין וצ׳ק-אאוט של מלונות (רק כשהוזנה שעה)
+  (trip.hotels || []).forEach((hotel) => {
+    const name = hotel.name ? ` ${hotel.name}` : '';
+    if (hotel.checkIn === date && hotel.checkInTime) {
+      lines.push({ key: `${hotel.id}_checkin`, icon: 'hotel', time: hotel.checkInTime, text: `צ׳ק-אין${name}` });
+    }
+    if (hotel.checkOut === date && hotel.checkOutTime) {
+      lines.push({ key: `${hotel.id}_checkout`, icon: 'hotel', time: hotel.checkOutTime, text: `צ׳ק-אאוט${name}` });
+    }
+  });
   return lines.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 };
 

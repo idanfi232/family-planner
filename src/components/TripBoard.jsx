@@ -65,7 +65,7 @@ export default function TripBoard({ trip, days, hotels, byHotel, activitiesByDat
             cell(day, i, 3, '', getDayLogistics(trip, day).map((l) => (
               <span key={l.key} className="w-full rounded-md bg-purple-100 px-1 py-0.5 text-[10px] font-semibold leading-tight text-purple-900">
                 <span className="flex items-center gap-0.5 font-bold">
-                  {l.icon === 'flight' ? <Plane className="h-3 w-3 shrink-0" /> : <Car className="h-3 w-3 shrink-0" />}
+                  {l.icon === 'flight' ? <Plane className="h-3 w-3 shrink-0" /> : l.icon === 'hotel' ? <Hotel className="h-3 w-3 shrink-0" /> : <Car className="h-3 w-3 shrink-0" />}
                   {l.time}
                 </span>
                 <span className="line-clamp-3 break-words">{l.text}</span>

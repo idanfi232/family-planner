@@ -490,7 +490,7 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
                 <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-rose-600">
                   {item.l.time ? <><Clock className="h-3 w-3" />{item.l.time}</> : <span className="text-slate-300">—</span>}
                 </span>
-                {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
+                {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : item.l.icon === 'hotel' ? <Hotel className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
                 <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
               </div>
             ) : (
