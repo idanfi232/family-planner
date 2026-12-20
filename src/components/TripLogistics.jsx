@@ -210,13 +210,12 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
   );
 }
 
-// קטע טיסה (הלוך / חזור) בתוך כרטיס ההזמנה: שורה שנפתחת לפרטי הקטע
-function LegPanel({ leg }) {
-  const [open, setOpen] = useState(false);
-  const code = leg.from;
+// קטע טיסה (הלוך / חזור) בתוך כרטיס ההזמנה: שורה שנפתחת לפרטי הקטע.
+// navCode = שדה התעופה לניווט: בהלוך שדה הנחיתה, בחזרה שדה ההמראה (בצד של היעד)
+function LegPanel({ leg, navCode, open, onToggle }) {
   return (
     <div className="overflow-hidden rounded-xl border border-sky-200 bg-white">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-start">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-start">
         <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">{leg.label}</span>
         <span className="min-w-0 flex-1 text-xs font-semibold text-slate-700">
           {formatFlightRoute(leg)}
@@ -235,13 +234,12 @@ function LegPanel({ leg }) {
           {(leg.arrDate || leg.arrTime) && (
             <div><span className="font-semibold text-slate-700">נחיתה: </span>{leg.arrDate ? formatShortDate(leg.arrDate) : ''} {leg.arrTime && <span className="font-bold text-rose-600">{leg.arrTime}</span>}</div>
           )}
-          {code && (
+          {navCode && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="font-semibold text-slate-700">שדה תעופה {code}:</span>
-              <a href={mapsOpenUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <MapPin className="h-3 w-3" /> פתח במפות
+              <a href={mapsOpenUrl(`airport ${navCode}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <MapPin className="h-3 w-3" /> שדה תעופה {navCode}
               </a>
-              <a href={wazeUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+              <a href={wazeUrl(`airport ${navCode}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
                 <Navigation className="h-3 w-3" /> לניווט עם Waze
               </a>
             </div>
@@ -252,28 +250,34 @@ function LegPanel({ leg }) {
   );
 }
 
-// כרטיס הזמנת טיסה: ריבוע אחד עם חברת התעופה ככותרת (נפתח וסוגר). בפתיחה: פאנל להלוך ופאנל לחזור (כל אחד נפתח לפרטיו),
-// ומתחתיהם הפרטים המשותפים (85%) ואייקון העריכה (15%): קוד הזמנה, קישור, אנשי קשר והוצאות
+// כרטיס הזמנת טיסה: ריבוע אחד. הכותרת היא שם חברת התעופה (בלי פתיחה וסגירה), ובתוכה פאנל להלוך ופאנל לחזור שכל אחד נפתח לפרטי הקטע שלו.
+// כשלפחות קטע אחד פתוח, בתחתית הכרטיס מופיעים הפרטים המשותפים (85%) ואייקון העריכה (15%): קוד הזמנה, קישור, אנשי קשר והוצאות
 function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExpense, onEditExpense }) {
-  const [open, setOpen] = useState(false);
+  const [openLegs, setOpenLegs] = useState({});
   const url = safeUrl(flight.link);
   const legs = getFlightLegs(flight);
   const airlines = [...new Set(legs.map((l) => (l.airline || '').trim()).filter(Boolean))];
+  const anyOpen = legs.some((l) => openLegs[l.key]);
   return (
     <div className="overflow-hidden rounded-2xl border-2 border-sky-300 bg-white shadow-2xs">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-start gap-2 bg-sky-50 p-3 text-start">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <Plane className="h-4 w-4 shrink-0 text-sky-700" />
-            <span className="break-words text-sm font-bold text-sky-900">{airlines.length ? airlines.join(' / ') : 'טיסה'}</span>
-          </div>
-          {flight.cancelDate && <div className="mt-1"><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
+      <div className="bg-sky-50 p-3">
+        <div className="flex items-center gap-1.5">
+          <Plane className="h-4 w-4 shrink-0 text-sky-700" />
+          <span className="break-words text-sm font-bold text-sky-900">{airlines.length ? airlines.join(' / ') : 'טיסה'}</span>
         </div>
-        {open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />}
-      </button>
-      {open && (
-        <div className="space-y-2 border-t border-sky-100 bg-sky-50/30 p-2.5">
-          {legs.map((leg) => <LegPanel key={leg.key} leg={leg} />)}
+        {flight.cancelDate && <div className="mt-1"><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
+      </div>
+      <div className="space-y-2 border-t border-sky-100 bg-sky-50/30 p-2.5">
+        {legs.map((leg, i) => (
+          <LegPanel
+            key={leg.key}
+            leg={leg}
+            navCode={i === 0 ? leg.to : leg.from}
+            open={Boolean(openLegs[leg.key])}
+            onToggle={() => setOpenLegs((m) => ({ ...m, [leg.key]: !m[leg.key] }))}
+          />
+        ))}
+        {anyOpen && (
           <div className="rounded-xl border border-slate-200 bg-white">
             <DetailsLayout onEdit={() => onEdit(flight)} editLabel="עריכת הזמנת טיסה" noBorder>
               {flight.bookingRef && (
@@ -291,8 +295,8 @@ function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExp
               <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'flight', id: flight.id, date: legs[0]?.depDate || '' })} onEdit={onEditExpense} />
             </DetailsLayout>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
