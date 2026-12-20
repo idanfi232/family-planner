@@ -279,6 +279,19 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
           <p className="mt-1 text-xs text-slate-500">בלי טיסות ובלי רכב, חלונית "טיסות ורכב" לא מוצגת בטיול. נתונים שכבר הוזנו נשמרים.</p>
         </div>
 
+        <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+          <input
+            type="checkbox"
+            checked={trip.showDayStrip === true}
+            onChange={(e) => set({ showDayStrip: e.target.checked })}
+            className="mt-0.5 h-4 w-4 rounded text-sky-600 focus:ring-sky-500"
+          />
+          <span>
+            <span className="block text-sm font-semibold text-slate-700">הצג פס ימים בתכנון</span>
+            <span className="block text-xs text-slate-500">פס עם מבט על, סקירה וכל הימים לניווט מהיר. בלעדיו עוברים בין ימים בגלילה, בחצים או בלחיצה על כותרת היום.</span>
+          </span>
+        </label>
+
         <div className={`grid gap-2 ${isDay ? 'grid-cols-1' : 'grid-cols-2'}`}>
           <Field label={isDay ? 'תאריך' : 'תאריך התחלה'}>
             <input type="date" value={trip.startDate} onChange={(e) => set({ startDate: e.target.value })} className={fieldClass} />

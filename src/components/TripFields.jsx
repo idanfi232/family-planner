@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound } from 'lucide-react';
+import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound, ChevronDown, ChevronUp } from 'lucide-react';
 import { fieldClass } from './TripSheet';
 import { safeUrl } from '../utils/trips';
 import { mapsSearchUrl, wazeUrl, telHref, createEmptyContact, cleanContacts } from '../utils/tripContacts';
@@ -10,6 +10,29 @@ const labelClass = 'block text-sm font-semibold text-slate-700';
 
 const iconBtn =
   'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-slate-500 hover:bg-slate-50';
+
+// פס של חלונית בתכנון (טיסות / רכב / לינה): לחיצה על הפס פותחת וסוגרת, ולחצן + בכותרת מוסיף פריט
+const STRIP_TONES = {
+  sky: 'border-sky-200 bg-sky-50 text-sky-900',
+  purple: 'border-purple-200 bg-purple-50 text-purple-900',
+  slate: 'border-slate-200 bg-white text-slate-900',
+};
+export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel, tone = 'slate' }) {
+  return (
+    <div className={`flex items-center gap-1 rounded-2xl border px-1 shadow-2xs ${STRIP_TONES[tone]}`}>
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2.5 text-start">
+        <Icon className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-base font-bold">{title}</span>
+        {open ? <ChevronUp className="h-4 w-4 shrink-0 opacity-60" /> : <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />}
+      </button>
+      {onAdd && (
+        <button type="button" onClick={onAdd} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-current shadow-2xs hover:bg-white" aria-label={addLabel} title={addLabel}>
+          <Plus className="h-5 w-5" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 // שדה קישור: אפשר לפתוח את הקישור (כשהוא תקין) ולנקות אותו
 export function LinkField({ label, value, onChange, placeholder = 'https://' }) {

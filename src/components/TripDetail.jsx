@@ -13,7 +13,7 @@ import TripFamilySetup from './TripFamilySetup';
 import TripPlanner from './TripPlanner';
 import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
 import NotesField from './NotesField';
-import { LinkField, AddressField, NavLinks, ContactsField, ContactsView } from './TripFields';
+import { LinkField, AddressField, NavLinks, ContactsField, ContactsView, PanelStrip } from './TripFields';
 import { cleanContacts } from '../utils/tripContacts';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
@@ -392,13 +392,19 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense }) {
+function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, onOpen }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-sm font-bold text-slate-800">
-          יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
-        </div>
+        {onOpen ? (
+          <button type="button" onClick={() => onOpen(date)} title="פתח את היום" className="rounded-lg px-1 text-sm font-bold text-slate-800 hover:bg-white">
+            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
+          </button>
+        ) : (
+          <div className="text-sm font-bold text-slate-800">
+            יום {index + 1} · <span className="text-slate-600">{formatDayLabel(date)}</span>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => onEditNote(date)}
@@ -430,7 +436,7 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
         <button
           type="button"
           onClick={() => onAddActivity(date)}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-sky-700 hover:bg-white"
+          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
         >
           <Plus className="h-3.5 w-3.5" /> הוסף פעילות
         </button>
@@ -462,9 +468,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const myFamilyId = getMyFamilyId(trip, auth.currentUser?.uid, isGuest);
   const [menuOpen, setMenuOpen] = useState(false); // תפריט "⋯" בכותרת
   const [lodgingOpen, setLodgingOpen] = useState(false); // לינה והימים: שורה אחת כברירת מחדל
-  // פס הימים (סקירה, ימים ומבט על) אפשר להסתיר. הבחירה נשמרת במכשיר
-  const [showStrip, setShowStrip] = useState(() => localStorage.getItem('family-planner-trip-strip') !== '0');
-  const toggleStrip = () => setShowStrip((v) => { localStorage.setItem('family-planner-trip-strip', v ? '0' : '1'); return !v; });
+  // פס הימים (סקירה, ימים ומבט על) מוצג רק אם הוגדר בעריכת הטיול
+  const showStrip = trip.showDayStrip === true;
   const shoppingItems = useTripCollection(familyRef, trip.id, 'shopping');
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
   const [boardOpen, setBoardOpen] = useState(false); // מבט על כל הטיול
@@ -796,7 +801,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
     }, 'שגיאה בעזיבת הטיול.');
   };
 
-  const renderDays = (list) =>
+  const renderDays = (list, openable = true) =>
     list.map((date) => (
       <DayBlock
         key={date}
@@ -807,6 +812,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         activities={activitiesByDate[date] || []}
         expensesByActivity={expensesByActivity}
         onEditExpense={editExpense}
+        onOpen={openable ? setViewDay : undefined}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -858,7 +864,6 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             <div className="absolute end-1 top-full z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl" role="menu">
               {[
                 { icon: LayoutGrid, text: 'מבט על', onClick: () => setBoardOpen(true) },
-                { icon: showStrip ? Check : null, text: 'פס ימים (סקירה, ימים ומבט על)', onClick: toggleStrip, keep: true },
                 { icon: Users, text: detailsOpen ? 'הסתר משפחות ומשתתפים' : 'משפחות ומשתתפים', onClick: () => setDetailsOpen((v) => !v) },
                 ...(isGuest
                   ? [{ icon: LogOut, text: 'עזיבת הטיול', onClick: leaveTrip, danger: true }]
@@ -921,30 +926,20 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
           ))}
         </div>
 
-        {section === 'plan' && (
+        {section === 'plan' && !showStrip && activeDay && (
         // איפה אני: כותרת היום הנוכחי עם חצים להקודם והבא (גם בלי פס הימים)
         <div className="flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-1 py-1">
           <button
             type="button"
-            disabled={pageIndex === 0}
             onClick={() => setViewDay(pageIndex <= 1 ? null : days[pageIndex - 2])}
-            className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-white disabled:text-sky-200"
-            aria-label={pageIndex === 1 ? 'לסקירה' : 'היום הקודם'}
+            className="shrink-0 rounded-lg p-2 text-sky-700 hover:bg-white"
+            aria-label={pageIndex === 1 ? 'חזרה לסקירה' : 'היום הקודם'}
           >
             <ChevronRight className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1 text-center">
-            {activeDay ? (
-              <>
-                <div className="truncate text-sm font-bold text-sky-900">יום {pageIndex} מתוך {days.length}</div>
-                <div className="truncate text-xs font-semibold text-sky-700">{formatDayLabel(activeDay)}</div>
-              </>
-            ) : (
-              <>
-                <div className="truncate text-sm font-bold text-sky-900">סקירת הטיול</div>
-                <div className="truncate text-xs font-semibold text-sky-700">{days.length} ימים</div>
-              </>
-            )}
+            <div className="truncate text-sm font-bold text-sky-900">יום {pageIndex} מתוך {days.length}</div>
+            <div className="truncate text-xs font-semibold text-sky-700">{formatDayLabel(activeDay)}</div>
           </div>
           <button
             type="button"
@@ -1022,32 +1017,16 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
 
       {lodging ? (
         <section className="space-y-3">
-          {/* שורה אחת כברירת מחדל: לינה והימים. לחיצה פותחת את המלונות והימים */}
-          <button
-            type="button"
-            onClick={() => setLodgingOpen((v) => !v)}
-            aria-expanded={lodgingOpen}
-            className="flex w-full items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 text-start shadow-2xs hover:bg-slate-50"
-          >
-            <Hotel className="h-4 w-4 shrink-0 text-sky-600" />
-            <span className="text-base font-bold text-slate-900">לינה והימים בטיול</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-slate-500">
-              {hotels.length > 0 ? `${hotels.length} ${hotels.length === 1 ? 'מקום לינה' : 'מקומות לינה'}` : 'עוד אין מקום לינה'} · {days.length} ימים
-            </span>
-            {lodgingOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
-          </button>
+          <PanelStrip
+            icon={Hotel}
+            title="לינה והימים"
+            open={lodgingOpen}
+            onToggle={() => setLodgingOpen((v) => !v)}
+            onAdd={() => { setLodgingOpen(true); setHotelForm({ hotel: createEmptyHotel(trip.startDate, trip.endDate), isNew: true }); }}
+            addLabel="הוסף מלון"
+          />
           {lodgingOpen && (
           <>
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setHotelForm({ hotel: createEmptyHotel(trip.startDate, trip.endDate), isNew: true })}
-              className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
-            >
-              <Plus className="h-3.5 w-3.5" /> הוסף מלון
-            </button>
-          </div>
-
           {hotels.map((hotel) => {
             const hotelDays = byHotel[hotel.id] || [];
             const nights = nightsBetween(hotel.checkIn, hotel.checkOut);
@@ -1060,14 +1039,13 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                 <div className={`flex items-start gap-2 p-3 ${color.head}`}>
                   <button
                     type="button"
-                    onClick={() => setCollapsed((c) => ({ ...c, [hotel.id]: !c[hotel.id] }))}
+                    onClick={() => setHotelForm({ hotel: { ...hotel }, isNew: false })}
                     className="min-w-0 flex-1 text-start"
-                    aria-expanded={!isCollapsed}
+                    title="עריכת מקום הלינה"
                   >
                     <div className="flex items-center gap-1.5">
                       <Hotel className={`h-4 w-4 shrink-0 ${color.title}`} />
                       <span className={`break-words text-sm font-bold ${color.title}`}>{hotel.name}</span>
-                      {isCollapsed ? <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />}
                     </div>
                     <div className="mt-0.5 text-xs text-slate-500">
                       {hotel.destination ? `${hotel.destination} · ` : ''}
@@ -1077,11 +1055,12 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                   </button>
                   <button
                     type="button"
-                    onClick={() => setHotelForm({ hotel: { ...hotel }, isNew: false })}
-                    className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    aria-label="עריכת מקום הלינה"
+                    onClick={() => setCollapsed((c) => ({ ...c, [hotel.id]: !c[hotel.id] }))}
+                    aria-expanded={!isCollapsed}
+                    className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                    aria-label={isCollapsed ? 'הצג פרטים וימים' : 'הסתר פרטים וימים'}
                   >
-                    <Pencil className="h-4 w-4" />
+                    {isCollapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
                   </button>
                 </div>
                 {(hotel.address || bookingUrl || siteUrl || hotel.notes || cleanContacts(hotel.contacts).length > 0) && !isCollapsed && (
@@ -1161,7 +1140,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
               </p>
             );
           })()}
-          {renderDays([date])}
+          {renderDays([date], false)}
         </div>
         ))}
       </div>
