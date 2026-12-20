@@ -168,17 +168,19 @@ export const getDayLogistics = (trip, date) => {
   normalizeFlights(trip.flights || []).forEach((flight) => {
     getFlightLegs(flight).forEach((leg) => {
       const base = leg.label === 'הלוך' ? 0 : 6;
+      const airline = leg.airline ? ` · ${leg.airline}` : '';
       if (leg.depDate === date) {
-        lines.push({ key: `${leg.key}_dep`, icon: 'flight', order: base, time: leg.depTime, text: `טיסה ${leg.label} - המראה` });
+        lines.push({ key: `${leg.key}_dep`, icon: 'flight', order: base, time: leg.depTime, text: `טיסה ${leg.label} - המראה${airline}` });
       }
       if ((leg.arrDate || leg.depDate) === date && (leg.arrTime || leg.arrDate)) {
-        lines.push({ key: `${leg.key}_arr`, icon: 'flight', order: base + 1, time: leg.arrTime, text: `טיסה ${leg.label} - נחיתה` });
+        lines.push({ key: `${leg.key}_arr`, icon: 'flight', order: base + 1, time: leg.arrTime, text: `טיסה ${leg.label} - נחיתה${airline}` });
       }
     });
   });
   getCars(trip).forEach((car) => {
-    if (car.pickupDate === date) lines.push({ key: `${car.id}_pickup`, icon: 'car', order: 2, time: car.pickupTime, text: 'איסוף רכב' });
-    if (car.dropoffDate === date) lines.push({ key: `${car.id}_dropoff`, icon: 'car', order: 5, time: car.dropoffTime, text: 'החזרת רכב' });
+    const company = car.company ? ` · ${car.company}` : '';
+    if (car.pickupDate === date) lines.push({ key: `${car.id}_pickup`, icon: 'car', order: 2, time: car.pickupTime, text: `איסוף רכב${company}` });
+    if (car.dropoffDate === date) lines.push({ key: `${car.id}_dropoff`, icon: 'car', order: 5, time: car.dropoffTime, text: `החזרת רכב${company}` });
   });
   // צ׳ק-אין וצ׳ק-אאוט של מלונות (רק כשהוזנה שעה)
   (trip.hotels || []).forEach((hotel) => {
