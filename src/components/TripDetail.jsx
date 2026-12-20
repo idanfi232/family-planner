@@ -25,9 +25,7 @@ import {
   BOARD_TYPES,
   ROOM_TYPES,
   HOTEL_FACILITIES,
-  HOTEL_FACILITIES_MORE,
   ROOM_FACILITIES,
-  ROOM_FACILITIES_MORE,
   createEmptyActivity,
   getTripDays,
   assignDaysToHotels,
@@ -77,9 +75,9 @@ const HOTEL_COLORS = [
 const hotelColor = (trip, hotelId) => HOTEL_COLORS[Math.max(0, (trip.hotels || []).findIndex((h) => h.id === hotelId)) % HOTEL_COLORS.length];
 
 // בחירת מתקנים בלחיצה על תגיות: רשימה ראשית והצעות נוספות; ערכים ישנים שנשמרו ואינם ברשימה מוצגים כדי שאפשר יהיה להסיר אותם
-function FacilityPicker({ title, main, more, value, onChange }) {
+function FacilityPicker({ title, main, value, onChange }) {
   const selected = value || [];
-  const extra = selected.filter((f) => !main.includes(f) && !more.includes(f));
+  const extra = selected.filter((f) => !main.includes(f));
   const chip = (f) => {
     const on = selected.includes(f);
     return (
@@ -100,8 +98,6 @@ function FacilityPicker({ title, main, more, value, onChange }) {
     <div>
       <div className="text-sm font-semibold text-slate-700">{title}</div>
       <div className="mt-1.5 flex flex-wrap gap-1.5">{[...main, ...extra].map(chip)}</div>
-      <div className="mb-1 mt-2 text-xs font-semibold text-slate-500">עוד</div>
-      <div className="flex flex-wrap gap-1.5">{more.map(chip)}</div>
     </div>
   );
 }
@@ -173,8 +169,8 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
           </select>
         </Field>
       </div>
-      <FacilityPicker title="מתקנים במלון" main={HOTEL_FACILITIES} more={HOTEL_FACILITIES_MORE} value={hotel.facilities} onChange={(facilities) => set({ facilities })} />
-      <FacilityPicker title="מתקנים בחדר" main={ROOM_FACILITIES} more={ROOM_FACILITIES_MORE} value={hotel.roomFacilities} onChange={(roomFacilities) => set({ roomFacilities })} />
+      <FacilityPicker title="מתקנים במלון" main={HOTEL_FACILITIES} value={hotel.facilities} onChange={(facilities) => set({ facilities })} />
+      <FacilityPicker title="מתקנים בחדר" main={ROOM_FACILITIES} value={hotel.roomFacilities} onChange={(roomFacilities) => set({ roomFacilities })} />
       <AddressField
         label="כתובת"
         value={hotel.address}
