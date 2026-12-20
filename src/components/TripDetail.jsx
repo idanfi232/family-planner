@@ -13,7 +13,7 @@ import TripFamilySetup from './TripFamilySetup';
 import TripPlanner from './TripPlanner';
 import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
 import NotesField from './NotesField';
-import { LinkField, AddressField, NavLinks, ContactsField, ContactsView, PanelStrip } from './TripFields';
+import { LinkField, AddressField, ContactsField, ContactsView, PanelStrip } from './TripFields';
 import { cleanContacts, wazeUrl } from '../utils/tripContacts';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
@@ -297,8 +297,27 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
   );
 }
 
-const boxClass = 'rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5';
 const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
+
+// פרטים פתוחים (מלון, פעילות): 70% לפרטים מימין, 30% קבועים משמאל לאייקון העריכה, בלי קשר לתוכן
+function DetailsLayout({ onEdit, editLabel, children }) {
+  return (
+    <div className="flex border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
+      <div className="w-[70%] min-w-0 space-y-1.5">{children}</div>
+      <div className="flex w-[30%] items-start justify-end">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+          aria-label={editLabel}
+          title="עריכה"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 // תיבת הוצאות (פעילות, מלון): תמיד מוצגת, עם לחצן + להוספה, ולחיצה על הוצאה פותחת אותה לעריכה
 function ExpenseBox({ expenses, onAdd, onEdit }) {
@@ -364,58 +383,42 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
         </button>
       </div>
       {open && expandable && (
-        <div className="relative space-y-1.5 border-t border-slate-100 py-2 pe-11 ps-3 text-xs text-slate-600">
-          <button
-            type="button"
-            onClick={() => onEdit(activity)}
-            className="absolute end-2 top-2 rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-            aria-label="עריכת פעילות"
-            title="עריכה"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-          {/* תיבות באותו סגנון: שעות ועלות, מיקום, קישור ואנשי קשר, ובתחתית ההוצאות (תמיד מוצגת, עם לחצן הוספה) */}
-          {(activity.openingHours || hasEstimate || activity.routeStop) && (
-            <div className={boxClass}>
-              <div className={boxTitle}><Clock className="h-3 w-3" /> שעות ועלות</div>
-              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-semibold">
-                {activity.openingHours && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-sky-800">
-                    <Clock className="h-3 w-3" />שעות פתיחה: {activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
-                  </span>
-                )}
-                {hasEstimate && (
-                  <span className="rounded-full bg-white px-2 py-0.5 text-slate-700 ring-1 ring-slate-200">
-                    {Number(est.amount) === 0 ? 'כניסה חינם' : `עלות משוערת: ${formatMoney(est.amount, est.currency)}`}{est.source === 'ai' ? ' (הערכה)' : ''}
-                  </span>
-                )}
-                {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
-              </div>
-            </div>
-          )}
-          <div className={boxClass}>
-            <div className={boxTitle}><MapPin className="h-3 w-3" /> מיקום</div>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
-              {activity.address && <span className="break-words font-semibold">{activity.address}</span>}
-              <NavLinks place={activity.address || activity.title} />
-            </div>
+        <DetailsLayout onEdit={() => onEdit(activity)} editLabel="עריכת פעילות">
+          {/* פרטים כמו במלון: בלי תיבות חוץ מההוצאות, קישורים בכחול */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {activity.address && (
+              <a href={mapsUrl(activity.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <MapPin className="h-3 w-3" /> {activity.address}
+              </a>
+            )}
+            {activity.address && (
+              <a href={wazeUrl(activity.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <Navigation className="h-3 w-3" /> לניווט עם Waze
+              </a>
+            )}
           </div>
-          {(url || cleanContacts(activity.contacts).length > 0 || (showNotes && activity.notes)) && (
-            <div className={boxClass}>
-              <div className={boxTitle}><ExternalLink className="h-3 w-3" /> קישור ואנשי קשר</div>
-              <div className="mt-1 space-y-1">
-                {url && (
-                  <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
-                    <ExternalLink className="h-3 w-3" /> קישור למקום
-                  </a>
-                )}
-                <ContactsView contacts={activity.contacts} />
-                {showNotes && activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
-              </div>
+          {url && (
+            <div>
+              <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <ExternalLink className="h-3 w-3" /> קישור לאטרקציה
+              </a>
             </div>
           )}
+          <div>
+            <span className="font-semibold text-slate-700">שעות פתיחה: </span>
+            {activity.openingHours ? <>{activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}</> : <span className="text-slate-400">לא הוזנו</span>}
+          </div>
+          <div>
+            <span className="font-semibold text-slate-700">עלות: </span>
+            {hasEstimate
+              ? <>{Number(est.amount) === 0 ? 'כניסה חינם' : formatMoney(est.amount, est.currency)}{est.source === 'ai' ? ' (הערכה)' : ''}</>
+              : <span className="text-slate-400">לא הוזנה</span>}
+          </div>
+          {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
+          <ContactsView contacts={activity.contacts} />
+          {showNotes && activity.notes && <p className="whitespace-pre-wrap break-words">{activity.notes}</p>}
           <ExpenseBox expenses={expenses} onAdd={onAddExpense ? () => onAddExpense(activity) : null} onEdit={onEditExpense} />
-        </div>
+        </DetailsLayout>
       )}
     </div>
   );
@@ -1095,16 +1098,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                   </button>
                 </div>
                 {!isCollapsed && (
-                  <div className="relative space-y-1.5 border-t border-slate-100 py-2 pe-11 ps-3 text-xs text-slate-600">
-                    <button
-                      type="button"
-                      onClick={() => setHotelForm({ hotel: { ...hotel }, isNew: false })}
-                      className="absolute end-2 top-2 rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
-                      aria-label="עריכת מקום הלינה"
-                      title="עריכה"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
+                  <DetailsLayout onEdit={() => setHotelForm({ hotel: { ...hotel }, isNew: false })} editLabel="עריכת מקום הלינה">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       {hotel.address && (
                         <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
@@ -1143,7 +1137,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                       onAdd={() => openNewExpense({ kind: 'hotel', id: hotel.id, date: hotel.checkIn || trip.startDate })}
                       onEdit={editExpense}
                     />
-                  </div>
+                  </DetailsLayout>
                 )}
                 {!isCollapsed && (
                   <div className={`space-y-2 border-t border-slate-100 p-2.5 ${color.body}`}>
