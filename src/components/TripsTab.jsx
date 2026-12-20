@@ -18,6 +18,7 @@ import {
   isFamilyClaimed,
   getCancellationAlerts,
   cancelDaysText,
+  getLogisticsNeeds,
 } from '../utils/trips';
 import { useBackHandler } from '../utils/backStack';
 
@@ -166,6 +167,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
   const [trip, setTrip] = useState(() => withFamilies(initial, uid));
   const myFamilyId = getMyFamilyId(trip, uid, isGuest);
   const isDay = trip.tripType === 'domestic_day';
+  const needs = getLogisticsNeeds(trip);
   const set = (patch) => setTrip((prev) => ({ ...prev, ...patch }));
 
   const effectiveEnd = isDay ? trip.startDate : trip.endDate;
@@ -241,7 +243,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => set({ tripType: t.id })}
+                onClick={() => set(initial.created_at && initial.title ? { tripType: t.id } : { tripType: t.id, needsFlight: t.id === 'abroad' })}
                 className={`rounded-xl border px-2 py-2 text-center text-sm font-bold ${
                   trip.tripType === t.id
                     ? 'border-sky-500 bg-sky-50 text-sky-800'
@@ -253,6 +255,28 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
             ))}
           </div>
           <p className="mt-1 text-xs text-slate-500">{TRIP_TYPES.find((t) => t.id === trip.tripType)?.hint}</p>
+        </div>
+
+        <div>
+          <div className="text-sm font-semibold text-slate-700">צריך בטיול הזה:</div>
+          <div className="mt-1 grid grid-cols-2 gap-1.5">
+            {[
+              { key: 'needsFlight', name: 'טיסות', on: needs.flights },
+              { key: 'needsCar', name: 'רכב', on: needs.car },
+            ].map((o) => (
+              <button
+                key={o.key}
+                type="button"
+                onClick={() => set({ needsFlight: needs.flights, needsCar: needs.car, [o.key]: !o.on })}
+                className={`rounded-xl border px-2 py-2 text-center text-sm font-bold ${
+                  o.on ? 'border-sky-500 bg-sky-50 text-sky-800' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                }`}
+              >
+                {o.on ? '✓ ' : ''}{o.name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">בלי טיסות ובלי רכב, חלונית "טיסות ורכב" לא מוצגת בטיול. נתונים שכבר הוזנו נשמרים.</p>
         </div>
 
         <div className={`grid gap-2 ${isDay ? 'grid-cols-1' : 'grid-cols-2'}`}>

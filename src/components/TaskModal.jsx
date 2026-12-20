@@ -387,9 +387,7 @@ export default function TaskModal({ isOpen, onClose, onSave, onDelete, initialTa
                 }}
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
               >
-                {EVENT_CATEGORIES.filter(
-                  (cat) => cat.id !== 'school_schedule' || showSchoolSchedule || isSchoolSchedule
-                ).map((cat) => (
+                {EVENT_CATEGORIES.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>

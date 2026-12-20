@@ -764,14 +764,19 @@ export default function ShoppingAndPantryTab({ familyRef }) {
 
             <form onSubmit={handleAddPantryItem} className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="relative flex-1 min-w-0">
-                <ProductInput
-                  names={productNames}
+                <input
+                  type="text"
+                  list="product-catalog-list"
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
-                  value={newShoppingName}
-                  onChange={setNewShoppingName}
-                  placeholder="חפש בקניות או הוסף מוצר..."
-                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 py-2 pr-3 pl-7 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+                  value={newPantryName}
+                  onChange={(e) => {
+                    setNewPantryName(e.target.value);
+                    setShowAllPantry(false);
+                    if (pantryError) setPantryError('');
+                  }}
+                  placeholder="חפש במלאי או הוסף מוצר חדש..."
+                  className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 py-2 pr-3 pl-7 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
                 />
                 {newPantryName && (
                   <button
@@ -837,13 +842,12 @@ export default function ShoppingAndPantryTab({ familyRef }) {
 
             <form onSubmit={(e) => handleAddShoppingItem(e)} className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="relative flex-1 min-w-0">
-                <input
-                  type="text"
-                  list="product-catalog-list"
+                <ProductInput
+                  names={productNames}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
                   value={newShoppingName}
-                  onChange={(e) => setNewShoppingName(e.target.value)}
+                  onChange={setNewShoppingName}
                   placeholder="חפש בקניות או הוסף מוצר..."
                   className="w-full min-w-0 rounded-xl border border-slate-300 bg-slate-50 py-2 pr-3 pl-7 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
                 />

@@ -335,8 +335,10 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
     () => [...expenses, ...shoppingAsExpenses(shoppingItems)].map((e) => resolveExpense(trip, e)),
     [expenses, shoppingItems, trip]
   );
-  const sharedList = useMemo(() => resolved.filter(isSharedExpense), [resolved]);
-  const personalList = useMemo(() => resolved.filter((e) => !isSharedExpense(e)), [resolved]);
+  // משפחה אחת: אין התחשבנות ואין הבחנה בין משותף לאישי, הכול נספר יחד
+  const single = parties.length <= 1;
+  const sharedList = useMemo(() => (single ? resolved : resolved.filter(isSharedExpense)), [resolved, single]);
+  const personalList = useMemo(() => (single ? [] : resolved.filter((e) => !isSharedExpense(e))), [resolved, single]);
   const balances = useMemo(() => computeBalances(sharedList, parties), [sharedList, parties]);
   const transfers = useMemo(() => computeSettlements(balances), [balances]);
   const totalAgorot = useMemo(() => sharedList.reduce((sum, e) => sum + expenseAgorot(e), 0), [sharedList]);
@@ -387,11 +389,12 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
       )}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div className="text-xs font-semibold text-slate-500">סך ההוצאות המשותפות</div>
+        <div className="text-xs font-semibold text-slate-500">{single ? 'סך ההוצאות' : 'סך ההוצאות המשותפות'}</div>
         <div className="text-2xl font-bold text-slate-900">{formatAgorot(totalAgorot)}</div>
         {personalTotal > 0 && <div className="mt-0.5 text-xs text-slate-500">בנוסף הוצאות אישיות (לא בהתחשבנות): {formatAgorot(personalTotal)}</div>}
       </div>
 
+      {!single && (
       <section className="rounded-2xl border border-slate-200 bg-white shadow-2xs">
         <h3 className="border-b px-4 py-2.5 text-sm font-bold text-slate-900">מאזן לכל משתתף</h3>
         <div className="divide-y divide-slate-100">
@@ -409,7 +412,9 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
         </div>
         <p className="border-t px-4 py-2 text-[11px] text-slate-500">פלוס: מגיע לו כסף. מינוס: הוא חייב.</p>
       </section>
+      )}
 
+      {!single && (
       <section className="rounded-2xl border border-slate-200 bg-white shadow-2xs">
         <h3 className="border-b px-4 py-2.5 text-sm font-bold text-slate-900">התחשבנות</h3>
         {transfers.length === 0 ? (
@@ -427,6 +432,7 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
           </ul>
         )}
       </section>
+      )}
 
       <section className="space-y-2">
         <div className="flex items-center justify-between">
@@ -457,7 +463,7 @@ export function ExpensesOverview({ trip, expenses, shoppingItems, activities, on
                     <div className="min-w-0 flex-1">
                       <div className="break-words text-sm font-bold text-slate-900">{e.title}</div>
                       <div className="text-xs text-slate-500">
-                        שילם: {nameOf(e.paidBy)} · חלוקה: {everyone ? 'כולם' : split.map(nameOf).join(', ')}{e.splitMode === 'members' ? ' (לפי מספר האנשים)' : ''}
+                        {single ? '' : `שילם: ${nameOf(e.paidBy)} · חלוקה: ${everyone ? 'כולם' : split.map(nameOf).join(', ')}${e.splitMode === 'members' ? ' (לפי מספר האנשים)' : ''}`}
                         {e.activityId && activityTitle(e.activityId) ? ` · ${activityTitle(e.activityId)}` : ''}
                       </div>
                     </div>

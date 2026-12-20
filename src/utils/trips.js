@@ -17,12 +17,20 @@ export const TRIP_SUBCOLLECTIONS = ['activities', 'expenses', 'personalExpenses'
 export const hasLodging = (trip) => trip?.tripType !== 'domestic_day';
 
 // משפחה אחת (המשפחה של היוצר) מוגדרת מראש; הוצאות והתחשבנות הן תמיד לפי משפחות
+// האם הטיול כולל טיסות ורכב (נבחר בטופס הטיול). טיול ישן בלי הבחירה: טיסות רק בחו"ל או אם כבר הוזנו, ורכב תמיד
+export const getLogisticsNeeds = (trip) => ({
+  flights: typeof trip.needsFlight === 'boolean' ? trip.needsFlight : trip.tripType === 'abroad' || (trip.flights || []).length > 0,
+  car: typeof trip.needsCar === 'boolean' ? trip.needsCar : true,
+});
+
 export const createEmptyTrip = (uid = '') => {
   const familyId = `fam_${Date.now()}`;
   return {
   id: `trip_${Date.now()}`,
   title: '',
   tripType: 'abroad',
+  needsFlight: true,
+  needsCar: false,
   startDate: '',
   endDate: '',
   participants: [],

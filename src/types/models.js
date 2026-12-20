@@ -10,6 +10,7 @@ export const EVENT_CATEGORIES = [
   { id: 'task', name: 'משימה', color: 'bg-violet-100 text-violet-700 border-violet-300' },
   { id: 'doctor', name: 'רופא', color: 'bg-rose-100 text-rose-700 border-rose-300' },
   { id: 'school_schedule', name: 'מערכת שעות', color: 'bg-teal-100 text-teal-700 border-teal-300' },
+  { id: 'other', name: 'אחר', color: 'bg-slate-100 text-slate-700 border-slate-300' },
 ];
 
 // נרמול קטגוריות ישנות כך שיוצגו בצורה תקינה (למשל חתונה/יומולדת תחת אירוע)

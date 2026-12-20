@@ -303,7 +303,7 @@ function CarCard({ car, onEdit }) {
 }
 
 // טיסות (רק בחו"ל) ורכבים: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נמצאות בתוך הטופס שלהם
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights, expenses, onAddExpense, onEditExpense, onCloseNew }) {
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, showCar = true, expenses, onAddExpense, onEditExpense, onCloseNew }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null); // { car, isNew }
   const tripRef = doc(familyRef, 'trips', trip.id);
@@ -365,11 +365,13 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
 
   const scoped = (scope) => expenses.filter((e) => expenseInScope(e, scope));
 
+  if (!showFlights && !showCar) return null;
+
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
-          <Car className="h-4 w-4 text-sky-600" /> {showFlights ? 'טיסות ורכב' : 'רכב ולוגיסטיקה'}
+          <Car className="h-4 w-4 text-sky-600" /> {showFlights && showCar ? 'טיסות ורכב' : showFlights ? 'טיסות' : 'רכב ולוגיסטיקה'}
         </h3>
         <div className="flex items-center gap-1.5">
           {showFlights && (
@@ -381,6 +383,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
               <Plus className="h-3.5 w-3.5" /> טיסה
             </button>
           )}
+          {showCar && (
           <button
             type="button"
             onClick={() => setCarForm({ car: createEmptyCar(), isNew: true })}
@@ -388,18 +391,19 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           >
             <Plus className="h-3.5 w-3.5" /> רכב
           </button>
+          )}
         </div>
       </div>
 
       {showFlights && flights.map((f) => (
         <FlightCard key={f.id} flight={f} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />
       ))}
-      {cars.map((c) => (
+      {showCar && cars.map((c) => (
         <CarCard key={c.id} car={c} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />
       ))}
-      {cars.length === 0 && (!showFlights || flights.length === 0) && (
+      {(!showCar || cars.length === 0) && (!showFlights || flights.length === 0) && (
         <p className="px-1 text-xs text-slate-400">
-          {showFlights ? 'עוד לא הוספתם טיסות או רכב.' : 'עוד לא הוספתם רכב.'}
+          {showFlights && showCar ? 'עוד לא הוספתם טיסות או רכב.' : showFlights ? 'עוד לא הוספתם טיסות.' : 'עוד לא הוספתם רכב.'}
         </p>
       )}
 

@@ -32,6 +32,7 @@ import {
   deleteTripCascade,
   safeUrl,
   getDayLogistics,
+  getLogisticsNeeds,
   createEmptyExpense,
   expenseInScope,
   scopeLink,
@@ -341,13 +342,12 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense }) {
               {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
             </div>
           )}
-          {activity.address && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-              <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
-              <span className="break-words">{activity.address}</span>
-              <NavLinks place={activity.address} />
-            </div>
-          )}
+          {/* בלי כתובת מנווטים לפי שם הפעילות (למשל אטרקציה שהוצעה במתכנן) */}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+            <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+            {activity.address && <span className="break-words">{activity.address}</span>}
+            <NavLinks place={activity.address || activity.title} />
+          </div>
           <ContactsView contacts={activity.contacts} />
           {activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
           {url && (
@@ -931,7 +931,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         trip={trip}
         familyRef={familyRef}
         tripDays={days}
-        showFlights={trip.tripType === 'abroad'}
+        showFlights={getLogisticsNeeds(trip).flights}
+        showCar={getLogisticsNeeds(trip).car}
         expenses={expenses}
         onAddExpense={openNewExpense}
         onEditExpense={editExpense}

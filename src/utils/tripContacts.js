@@ -1,7 +1,8 @@
 // עזרים לשדות הטיול: קישורי ניווט ואנשי קשר (שם וטלפונים)
 
-export const mapsSearchUrl = (place) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
-export const wazeUrl = (place) => `https://waze.com/ul?q=${encodeURIComponent(place)}&navigate=yes`;
+// ניווט: Google Maps בפורמט הוראות הגעה (היעד כבר ממולא ואפשר להתחיל לנווט), ו-Waze עם www (בלי ההפניה שמאבדת את החיפוש באפליקציה)
+export const mapsSearchUrl = (place) => `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}&travelmode=driving`;
+export const wazeUrl = (place) => `https://www.waze.com/ul?q=${encodeURIComponent(place)}&navigate=yes`;
 
 export const telHref = (phone) => `tel:${String(phone).replace(/[^\d+]/g, '')}`;
 
