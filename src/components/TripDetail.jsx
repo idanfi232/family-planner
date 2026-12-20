@@ -332,20 +332,11 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
             >
               <Pencil className="h-3 w-3" /> עריכה
             </button>
-            {onAddExpense && (
-              <button
-                type="button"
-                onClick={() => onAddExpense(activity)}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-              >
-                <Plus className="h-3 w-3" /> הוסף הוצאה
-              </button>
-            )}
           </div>
           {(activity.openingHours || hasEstimate || activity.routeStop) && (
             <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold">
               {activity.openingHours && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-sky-800">
                   <Clock className="h-3 w-3" />{activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
                 </span>
               )}
@@ -357,11 +348,46 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
               {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
             </div>
           )}
-          {/* בלי כתובת מנווטים לפי שם הפעילות (למשל אטרקציה שהוצעה במתכנן) */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-            <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
-            {activity.address && <span className="break-words">{activity.address}</span>}
-            <NavLinks place={activity.address || activity.title} />
+          {/* תיבות באותו גודל: מיקום (כתובת וקישורי ניווט; בלי כתובת מנווטים לפי שם הפעילות) והוצאות (תמיד מוצגת, עם לחצן הוספה) */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+            <div className="flex items-center gap-1 text-[11px] font-bold text-slate-600"><MapPin className="h-3 w-3" /> מיקום</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-700">
+              {activity.address && <span className="break-words font-semibold">{activity.address}</span>}
+              <NavLinks place={activity.address || activity.title} />
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="flex items-center gap-1 text-[11px] font-bold text-slate-600"><Wallet className="h-3 w-3" /> הוצאות</span>
+              {onAddExpense && (
+                <button
+                  type="button"
+                  onClick={() => onAddExpense(activity)}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  aria-label="הוסף הוצאה"
+                  title="הוסף הוצאה"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            {expenses.length === 0 ? (
+              <div className="mt-1 text-xs text-slate-400">אין הוצאות</div>
+            ) : (
+              <div className="mt-1 space-y-0.5">
+                {expenses.map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => onEditExpense?.(e)}
+                    className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
+                  >
+                    <span className="min-w-0 break-words font-semibold">{e.title}</span>
+                    <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <ContactsView contacts={activity.contacts} />
           {showNotes && activity.notes && <div className="whitespace-pre-wrap break-words text-xs text-slate-500">{activity.notes}</div>}
@@ -369,22 +395,6 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
             <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline">
               <ExternalLink className="h-3 w-3" /> קישור
             </a>
-          )}
-          {expenses.length > 0 && (
-            <div className="space-y-0.5 rounded-lg bg-emerald-50 px-2 py-1.5">
-              <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-800"><Wallet className="h-3 w-3" /> הוצאות</div>
-              {expenses.map((e) => (
-                <button
-                  key={e.id}
-                  type="button"
-                  onClick={() => onEditExpense?.(e)}
-                  className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
-                >
-                  <span className="min-w-0 break-words font-semibold">{e.title}</span>
-                  <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
-                </button>
-              ))}
-            </div>
           )}
           {canRecord && (
             <div>
@@ -443,7 +453,7 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
           .map((item) =>
             item.type === 'logistics' ? (
               <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-amber-700">
+                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-sky-700">
                   {item.l.time ? <><Clock className="h-3 w-3" />{item.l.time}</> : <span className="text-slate-300">—</span>}
                 </span>
                 {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
