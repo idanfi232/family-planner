@@ -298,14 +298,14 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
 }
 
 // שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
-function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses = [], onEditExpense, showNotes = false }) {
+function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses = [], onEditExpense, showNotes = false, onAddExpense }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(activity.link);
   const est = activity.estimate;
   const hasEstimate = est && Number.isFinite(Number(est.amount));
   const canRecord = Boolean(onRecordExpense) && hasEstimate && Number(est.amount) > 0;
-  const hasDetails = Boolean(activity.openingHours || hasEstimate || activity.routeStop || (showNotes && activity.notes) || url || activity.address || cleanContacts(activity.contacts).length);
-  const expandable = hasDetails || canRecord || expenses.length > 0;
+  // לחיצה על השורה תמיד פותחת: עריכה, הוספת הוצאה ושאר הפרטים
+  const expandable = true;
   return (
     <div className="rounded-xl border border-slate-200 bg-white">
       <div className="flex items-start gap-2 px-3 py-2">
@@ -321,12 +321,27 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
           <span className="min-w-0 flex-1 break-words text-sm font-bold text-slate-900">{activity.title}</span>
           {expandable && (open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />)}
         </button>
-        <button type="button" onClick={() => onEdit(activity)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="עריכת פעילות">
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
       </div>
       {open && expandable && (
         <div className="space-y-1 border-t border-slate-100 py-2 pe-3 ps-[4.25rem]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onEdit(activity)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil className="h-3 w-3" /> עריכה
+            </button>
+            {onAddExpense && (
+              <button
+                type="button"
+                onClick={() => onAddExpense(activity)}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+              >
+                <Plus className="h-3 w-3" /> הוסף הוצאה
+              </button>
+            )}
+          </div>
           {(activity.openingHours || hasEstimate || activity.routeStop) && (
             <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold">
               {activity.openingHours && (
@@ -392,7 +407,7 @@ function ActivityRow({ activity, onEdit, paid = false, onRecordExpense, expenses
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, onOpen, showNotes = false }) {
+function DayBlock({ date, index, note, logistics = [], activities, paidActivityIds, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, onRecordExpense, expensesByActivity = {}, onEditExpense, onOpen, showNotes = false, onAddExpense }) {
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-center justify-between gap-2">
@@ -435,7 +450,7 @@ function DayBlock({ date, index, note, logistics = [], activities, paidActivityI
                 <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
               </div>
             ) : (
-              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} paid={paidActivityIds?.has(item.a.id)} onRecordExpense={onRecordExpense} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} showNotes={showNotes} />
+              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} paid={paidActivityIds?.has(item.a.id)} onRecordExpense={onRecordExpense} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} showNotes={showNotes} onAddExpense={onAddExpense} />
             )
           )}
       </div>
@@ -738,6 +753,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
 
   // הערכת העלות של פעילות הופכת להוצאה בפועל: הטופס נפתח עם הנתונים, והמשתמש מאשר או מתקן לפני השמירה.
   // ההוצאה מקושרת לפעילות (activityId), והלשונית הזו היא שמראה אם כבר נרשמה הוצאה
+  const addActivityExpense = (activity) => openNewExpense({ kind: 'activity', id: activity.id, date: activity.date });
+
   const recordActivityExpense = (activity) => {
     const est = activity.estimate;
     const partyIds = getParties(trip).map((p) => p.id);
@@ -824,6 +841,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         onEditExpense={editExpense}
         onOpen={openable ? setViewDay : undefined}
         showNotes={showNotes}
+        onAddExpense={addActivityExpense}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onEditNote={setNoteDate}
@@ -1137,7 +1155,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             {orphanActivities.map((a) => (
               <div key={a.id}>
                 <div className="px-1 text-[11px] font-bold text-amber-800">{formatDayLabel(a.date)}</div>
-                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} showNotes={showNotes} />
+                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} showNotes={showNotes} onAddExpense={addActivityExpense} />
               </div>
             ))}
           </div>
