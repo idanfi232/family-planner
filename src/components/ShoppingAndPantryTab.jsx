@@ -645,12 +645,6 @@ export default function ShoppingAndPantryTab({ familyRef }) {
       onTouchEnd={handleTouchEnd}
       className="mx-auto max-w-3xl w-full select-none sm:select-auto"
     >
-      <datalist id="product-catalog-list">
-        {catalog.map(item => (
-          <option key={item.id} value={item.name} />
-        ))}
-      </datalist>
-
       {/* כל החלק העליון שמעל רשימת המוצרים מקובע יחד בזמן גלילה */}
       <div className="sticky top-[88px] sm:top-[108px] z-20 space-y-3 bg-slate-50/95 pt-1 pb-3 backdrop-blur-md">
         {/* בורר טאבי משנה: מלאי (ברירת מחדל) / רשימת קניות */}
@@ -764,14 +758,13 @@ export default function ShoppingAndPantryTab({ familyRef }) {
 
             <form onSubmit={handleAddPantryItem} className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="relative flex-1 min-w-0">
-                <input
-                  type="text"
-                  list="product-catalog-list"
+                <ProductInput
+                  names={productNames}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
                   value={newPantryName}
-                  onChange={(e) => {
-                    setNewPantryName(e.target.value);
+                  onChange={(text) => {
+                    setNewPantryName(text);
                     setShowAllPantry(false);
                     if (pantryError) setPantryError('');
                   }}
