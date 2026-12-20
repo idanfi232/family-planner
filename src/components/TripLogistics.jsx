@@ -1,11 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Plane, Car, Trash2, ExternalLink } from 'lucide-react';
+import { Plane, Car, Trash2, ExternalLink, MapPin, Navigation, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
 import NotesField from './NotesField';
-import { LinkField, AddressField, NavLinks, ContactsField, ContactsView, PanelStrip } from './TripFields';
-import { cleanContacts } from '../utils/tripContacts';
+import { LinkField, AddressField, NavLinks, ContactsField, ContactsView, PanelStrip, DetailsLayout, ExpenseBox } from './TripFields';
+import { cleanContacts, mapsOpenUrl, wazeUrl } from '../utils/tripContacts';
 import {
   createEmptyFlight,
   createEmptyLeg,
@@ -260,44 +260,64 @@ function FlightCard({ flight, onEdit, showNotes = false }) {
   );
 }
 
-function CarCard({ car, onEdit, showNotes = false }) {
+// כרטיס רכב שכור, כמו כרטיס מלון: כותרת (חברה, איסוף והחזרה בתאריך ושעה, תקופת ביטול) שפותחת וסוגרת,
+// ובפתיחה הפרטים (85%) ואייקון העריכה (15%): כתובות עם ניווט, קוד הזמנה, קישורים, אנשי קשר והוצאות
+function CarCard({ car, onEdit, showNotes = false, expenses = [], onAddExpense, onEditExpense }) {
+  const [open, setOpen] = useState(false);
   const url = safeUrl(car.link);
+  const when = (label, date, time) =>
+    (date || time) && (
+      <span>
+        {label} {date ? formatShortDate(date) : ''} {time && <span className="font-bold text-rose-600">{time}</span>}
+      </span>
+    );
+  const place = (label, location) =>
+    location && (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-semibold text-slate-700">{label}:</span>
+        <a href={mapsOpenUrl(location)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+          <MapPin className="h-3 w-3" /> {location}
+        </a>
+        <a href={wazeUrl(location)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+          <Navigation className="h-3 w-3" /> לניווט עם Waze
+        </a>
+      </div>
+    );
   return (
-    <div
-      className="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 hover:bg-slate-50"
-      onClick={(e) => { if (!e.target.closest('a,button')) onEdit(); }}
-    >
-      <div className="flex items-start gap-2">
-        <Car className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+    <div className="overflow-hidden rounded-2xl border-2 border-purple-300 bg-white shadow-2xs">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-start gap-2 bg-purple-50 p-3 text-start">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-bold text-slate-900">רכב שכור{car.company ? ` · ${car.company}` : ''}</div>
-          {(car.pickupDate || car.pickupLocation) && (
-            <div className="mt-0.5 text-xs text-slate-600">
-              איסוף {dateTime(car.pickupDate, car.pickupTime)}{car.pickupLocation ? ` · ${car.pickupLocation}` : ''}
-              {car.pickupLocation && <NavLinks place={car.pickupLocation} className="ms-1.5 align-middle" />}
-            </div>
+          <div className="flex items-center gap-1.5">
+            <Car className="h-4 w-4 shrink-0 text-purple-700" />
+            <span className="break-words text-sm font-bold text-purple-900">רכב שכור{car.company ? ` · ${car.company}` : ''}</span>
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600">
+            {when('איסוף', car.pickupDate, car.pickupTime)}
+            {when('החזרה', car.dropoffDate, car.dropoffTime)}
+          </div>
+          {car.cancelDate && <div className="mt-1"><CancelChip date={car.cancelDate} alert={car.cancelAlert} /></div>}
+        </div>
+        {open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />}
+      </button>
+      {open && (
+        <DetailsLayout onEdit={onEdit} editLabel="עריכת רכב">
+          {place('מקום איסוף', car.pickupLocation)}
+          {place('מקום החזרה', car.dropoffLocation)}
+          {car.bookingRef && (
+            <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{car.bookingRef}</span></div>
           )}
-          {(car.dropoffDate || car.dropoffLocation) && (
-            <div className="text-xs text-slate-600">
-              החזרה {dateTime(car.dropoffDate, car.dropoffTime)}{car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}
-              {car.dropoffLocation && <NavLinks place={car.dropoffLocation} className="ms-1.5 align-middle" />}
+          {url && (
+            <div>
+              <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <ExternalLink className="h-3 w-3" /> קישור להזמנה
+              </a>
             </div>
           )}
           <ContactsView contacts={car.contacts} />
-          {car.cancelDate && <div className="mt-0.5"><CancelChip date={car.cancelDate} alert={car.cancelAlert} /></div>}
-          {(car.bookingRef || url || (showNotes && car.notes)) && (
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
-              {car.bookingRef && <span dir="ltr" className="font-semibold">{car.bookingRef}</span>}
-              {url && (
-                <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                  <ExternalLink className="h-3 w-3" /> קישור
-                </a>
-              )}
-              {showNotes && car.notes && <span className="whitespace-pre-wrap break-words">{car.notes}</span>}
-            </div>
-          )}
-        </div>
-      </div>
+          {showNotes && car.notes && <p className="whitespace-pre-wrap break-words">{car.notes}</p>}
+          <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'car', id: car.id, date: car.pickupDate || '' })} onEdit={onEditExpense} />
+        </DetailsLayout>
+      )}
     </div>
   );
 }
@@ -401,7 +421,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           >
             {cars.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם רכב.</p>
-              : cars.map((c) => <CarCard key={c.id} car={c} showNotes={showNotes} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)}
+              : cars.map((c) => <CarCard key={c.id} car={c} showNotes={showNotes} expenses={scoped({ kind: 'car', id: c.id })} onAddExpense={(scope) => onAddExpense({ ...scope, date: scope.date || trip.startDate })} onEditExpense={onEditExpense} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)}
           </PanelStrip>
         </section>
       )}

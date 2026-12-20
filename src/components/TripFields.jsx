@@ -1,7 +1,7 @@
 import React from 'react';
-import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound, ChevronDown, ChevronUp } from 'lucide-react';
+import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound, ChevronDown, ChevronUp, Pencil, Wallet } from 'lucide-react';
 import { fieldClass } from './TripSheet';
-import { safeUrl } from '../utils/trips';
+import { safeUrl, formatMoney } from '../utils/trips';
 import { mapsSearchUrl, wazeUrl, telHref, createEmptyContact, cleanContacts } from '../utils/tripContacts';
 
 // שדות משותפים לטפסי הטיול (מלון, פעילות, רכב, טיסה): קישור, כתובת עם ניווט ואנשי קשר
@@ -37,6 +37,67 @@ export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel,
         )}
       </div>
       {open && children && <div className={`space-y-2 border-t border-black/5 p-2.5 ${t.body}`}>{children}</div>}
+    </div>
+  );
+}
+
+const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
+
+// פרטים פתוחים (מלון, פעילות): 85% לפרטים מימין, 15% קבועים משמאל לאייקון העריכה, בלי קשר לתוכן
+export function DetailsLayout({ onEdit, editLabel, children }) {
+  return (
+    <div className="flex border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
+      <div className="w-[85%] min-w-0 space-y-1.5">{children}</div>
+      <div className="flex w-[15%] items-start justify-end">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+          aria-label={editLabel}
+          title="עריכה"
+        >
+          <Pencil className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// תיבת הוצאות (פעילות, מלון): תמיד מוצגת, עם לחצן + להוספה, ולחיצה על הוצאה פותחת אותה לעריכה
+export function ExpenseBox({ expenses, onAdd, onEdit }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
+      <div className="flex items-center justify-between gap-1">
+        <span className={boxTitle}><Wallet className="h-3 w-3" /> הוצאות</span>
+        {onAdd && (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="inline-flex h-5 w-5 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            aria-label="הוסף הוצאה"
+            title="הוסף הוצאה"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {expenses.length === 0 ? (
+        <div className="text-xs text-slate-400">אין הוצאות</div>
+      ) : (
+        <div className="mt-1 space-y-0.5">
+          {expenses.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              onClick={() => onEdit?.(e)}
+              className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
+            >
+              <span className="min-w-0 break-words font-semibold">{e.title}</span>
+              <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
