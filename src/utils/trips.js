@@ -51,6 +51,8 @@ export const createEmptyHotel = (checkIn = '', checkOut = '') => ({
   destination: '',
   checkIn,
   checkOut,
+  checkInTime: '',
+  checkOutTime: '',
   address: '',
   link: '',
   cancelDate: '',
