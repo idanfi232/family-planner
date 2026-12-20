@@ -161,60 +161,36 @@ export const safeUrl = (url) => {
 export const formatFlightRoute = (f) =>
   f.from && f.to ? `מ-${f.from} ל-${f.to}` : f.from ? `מ-${f.from}` : f.to ? `ל-${f.to}` : '';
 
-const shortDay = (dateStr) => {
-  const [, m, d] = dateStr.split('-');
-  return `${d}/${m}`;
-};
-
 // שורות לוגיסטיקה (טיסות ורכב) שחלות על יום מסוים, להצגה בתוך היום
 export const getDayLogistics = (trip, date) => {
+  // order = הסדר בראש היום: הלוך (המראה, נחיתה), איסוף רכב, צ׳ק-אין, צ׳ק-אאוט, החזרת רכב, חזור (המראה, נחיתה)
   const lines = [];
   normalizeFlights(trip.flights || []).forEach((flight) => {
     getFlightLegs(flight).forEach((leg) => {
-      const who = [leg.airline, leg.flightNumber].filter(Boolean).join(' ');
-      const route = formatFlightRoute(leg);
+      const base = leg.label === 'הלוך' ? 0 : 6;
       if (leg.depDate === date) {
-        const land = leg.arrTime
-          ? `נחיתה ${leg.arrTime}${leg.arrDate && leg.arrDate !== leg.depDate ? ` (${shortDay(leg.arrDate)})` : ''}`
-          : '';
-        lines.push({
-          key: `${leg.key}_dep`,
-          icon: 'flight',
-          time: leg.depTime,
-          text: [`טיסת ${leg.label}`, who, route, leg.depTime ? `המראה ${leg.depTime}` : '', land].filter(Boolean).join(' · '),
-          hideTime: true,
-        });
-      } else if (leg.arrDate === date) {
-        lines.push({
-          key: `${leg.key}_arr`,
-          icon: 'flight',
-          time: leg.arrTime,
-          text: [`טיסת ${leg.label}`, who, route, leg.arrTime ? `נחיתה ${leg.arrTime}` : ''].filter(Boolean).join(' · '),
-          hideTime: true,
-        });
+        lines.push({ key: `${leg.key}_dep`, icon: 'flight', order: base, time: leg.depTime, text: `טיסה ${leg.label} - המראה` });
+      }
+      if ((leg.arrDate || leg.depDate) === date && (leg.arrTime || leg.arrDate)) {
+        lines.push({ key: `${leg.key}_arr`, icon: 'flight', order: base + 1, time: leg.arrTime, text: `טיסה ${leg.label} - נחיתה` });
       }
     });
   });
   getCars(trip).forEach((car) => {
-    const name = car.company ? ` ${car.company}` : '';
-    if (car.pickupDate === date) {
-      lines.push({ key: `${car.id}_pickup`, icon: 'car', time: car.pickupTime, text: `איסוף רכב${name}${car.pickupLocation ? ` · ${car.pickupLocation}` : ''}` });
-    }
-    if (car.dropoffDate === date) {
-      lines.push({ key: `${car.id}_dropoff`, icon: 'car', time: car.dropoffTime, text: `החזרת רכב${name}${car.dropoffLocation ? ` · ${car.dropoffLocation}` : ''}` });
-    }
+    if (car.pickupDate === date) lines.push({ key: `${car.id}_pickup`, icon: 'car', order: 2, time: car.pickupTime, text: 'איסוף רכב' });
+    if (car.dropoffDate === date) lines.push({ key: `${car.id}_dropoff`, icon: 'car', order: 5, time: car.dropoffTime, text: 'החזרת רכב' });
   });
   // צ׳ק-אין וצ׳ק-אאוט של מלונות (רק כשהוזנה שעה)
   (trip.hotels || []).forEach((hotel) => {
     const name = hotel.name ? ` ${hotel.name}` : '';
     if (hotel.checkIn === date && hotel.checkInTime) {
-      lines.push({ key: `${hotel.id}_checkin`, icon: 'hotel', time: hotel.checkInTime, text: `צ׳ק-אין${name}` });
+      lines.push({ key: `${hotel.id}_checkin`, icon: 'hotel', order: 3, time: hotel.checkInTime, text: `צ׳ק-אין${name}` });
     }
     if (hotel.checkOut === date && hotel.checkOutTime) {
-      lines.push({ key: `${hotel.id}_checkout`, icon: 'hotel', time: hotel.checkOutTime, text: `צ׳ק-אאוט${name}` });
+      lines.push({ key: `${hotel.id}_checkout`, icon: 'hotel', order: 4, time: hotel.checkOutTime, text: `צ׳ק-אאוט${name}` });
     }
   });
-  return lines.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+  return lines.sort((x, y) => x.order - y.order || (x.time || '99').localeCompare(y.time || '99'));
 };
 
 // ---------- מטבעות ושערים ----------

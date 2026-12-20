@@ -483,7 +483,8 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
           ...logistics.map((l) => ({ type: 'logistics', time: l.time || '', key: l.key, l })),
           ...activities.map((x) => ({ type: 'activity', time: x.time || '', key: x.id, a: x })),
         ]
-          .sort((p, q) => (q.l?.icon === 'hotel') - (p.l?.icon === 'hotel') || (p.l?.icon === 'hotel' ? (p.time || '99').localeCompare(q.time || '99') : 0) || (p.time && q.time ? p.time.localeCompare(q.time) || (p.type === 'logistics' ? -1 : 1) : p.time ? -1 : q.time ? 1 : p.type === q.type ? 0 : p.type === 'logistics' ? -1 : 1))
+          // הלוגיסטיקה בראש היום לפי הסדר שנקבע ב-getDayLogistics, ואחריה הפעילויות לפי שעה
+          .sort((p, q) => (p.type === q.type ? (p.type === 'logistics' ? 0 : (p.time && q.time ? p.time.localeCompare(q.time) : p.time ? -1 : q.time ? 1 : 0)) : p.type === 'logistics' ? -1 : 1))
           .map((item) =>
             item.type === 'logistics' ? (
               <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
