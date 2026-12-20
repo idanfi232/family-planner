@@ -375,7 +375,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
           aria-expanded={expandable ? open : undefined}
           className={`flex min-w-0 flex-1 items-start gap-2 text-start ${expandable ? 'cursor-pointer' : 'cursor-default'}`}
         >
-          <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-sky-700">
+          <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-emerald-700">
             {activity.time ? <><Clock className="h-3 w-3" />{activity.time}</> : <span className="text-slate-300">—</span>}
           </span>
           <span className="min-w-0 flex-1 break-words text-sm font-bold text-slate-900">{activity.title}</span>
@@ -404,16 +404,18 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
               </a>
             </div>
           )}
-          <div>
-            <span className="font-semibold text-slate-700">שעות פתיחה: </span>
-            {activity.openingHours ? <>{activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}</> : <span className="text-slate-400">לא הוזנו</span>}
-          </div>
-          <div>
-            <span className="font-semibold text-slate-700">עלות: </span>
-            {hasEstimate
-              ? <>{Number(est.amount) === 0 ? 'כניסה חינם' : formatMoney(est.amount, est.currency)}{est.source === 'ai' ? ' (הערכה)' : ''}</>
-              : <span className="text-slate-400">לא הוזנה</span>}
-          </div>
+          {activity.openingHours && (
+            <div>
+              <span className="font-semibold text-slate-700">שעות פתיחה: </span>
+              {activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
+            </div>
+          )}
+          {hasEstimate && (
+            <div>
+              <span className="font-semibold text-slate-700">עלות: </span>
+              {Number(est.amount) === 0 ? 'כניסה חינם' : formatMoney(est.amount, est.currency)}{est.source === 'ai' ? ' (הערכה)' : ''}
+            </div>
+          )}
           {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
           <ContactsView contacts={activity.contacts} />
           {showNotes && activity.notes && <p className="whitespace-pre-wrap break-words">{activity.notes}</p>}
@@ -461,7 +463,7 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
           .map((item) =>
             item.type === 'logistics' ? (
               <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-sky-700">
+                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-emerald-700">
                   {item.l.time ? <><Clock className="h-3 w-3" />{item.l.time}</> : <span className="text-slate-300">—</span>}
                 </span>
                 {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
@@ -1064,7 +1066,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             onToggle={() => setLodgingOpen((v) => !v)}
             onAdd={() => { setLodgingOpen(true); setHotelForm({ hotel: createEmptyHotel(trip.startDate, trip.endDate), isNew: true }); }}
             addLabel="הוסף מלון"
-          />
+          >
           {lodgingOpen && (
           <>
           {hotels.map((hotel) => {
@@ -1160,6 +1162,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
           )}
           </>
           )}
+          </PanelStrip>
         </section>
       ) : (
         <section className="space-y-2">{renderDays(days)}</section>

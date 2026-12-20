@@ -13,24 +13,30 @@ const iconBtn =
 
 // פס של חלונית בתכנון (טיסות / רכב / לינה): לחיצה על הפס פותחת וסוגרת, ולחצן + בכותרת מוסיף פריט
 const STRIP_TONES = {
-  sky: 'border-sky-200 bg-sky-50 text-sky-900',
-  purple: 'border-purple-200 bg-purple-50 text-purple-900',
-  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-900',
-  slate: 'border-slate-200 bg-white text-slate-900',
+  sky: { box: 'border-sky-300', head: 'bg-sky-100 text-sky-900', body: 'bg-sky-50/40' },
+  purple: { box: 'border-purple-300', head: 'bg-purple-100 text-purple-900', body: 'bg-purple-50/40' },
+  emerald: { box: 'border-emerald-300', head: 'bg-emerald-100 text-emerald-900', body: 'bg-emerald-50/40' },
+  slate: { box: 'border-slate-200', head: 'bg-white text-slate-900', body: 'bg-slate-50' },
 };
-export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel, tone = 'slate' }) {
+// חלונית בתכנון (טיסות / רכב / לינה): הכותרת והתוכן באותו מסגרת. לחיצה על הכותרת פותחת וסוגרת, ולחצן + מוסיף פריט.
+// התוכן (children) מוצג בתוך החלונית כשהיא פתוחה
+export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel, tone = 'slate', children }) {
+  const t = STRIP_TONES[tone];
   return (
-    <div className={`flex items-center gap-1 rounded-2xl border px-1 shadow-2xs ${STRIP_TONES[tone]}`}>
-      <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2.5 text-start">
-        <Icon className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-base font-bold">{title}</span>
-        {open ? <ChevronUp className="h-4 w-4 shrink-0 opacity-60" /> : <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />}
-      </button>
-      {onAdd && (
-        <button type="button" onClick={onAdd} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-current shadow-2xs hover:bg-white" aria-label={addLabel} title={addLabel}>
-          <Plus className="h-5 w-5" />
+    <div className={`overflow-hidden rounded-2xl border-2 shadow-2xs ${t.box}`}>
+      <div className={`flex items-center gap-1 px-1 ${t.head}`}>
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-2.5 text-start">
+          <Icon className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-base font-bold">{title}</span>
+          {open ? <ChevronUp className="h-4 w-4 shrink-0 opacity-60" /> : <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />}
         </button>
-      )}
+        {onAdd && (
+          <button type="button" onClick={onAdd} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/80 text-current shadow-2xs hover:bg-white" aria-label={addLabel} title={addLabel}>
+            <Plus className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+      {open && children && <div className={`space-y-2 border-t border-black/5 p-2.5 ${t.body}`}>{children}</div>}
     </div>
   );
 }

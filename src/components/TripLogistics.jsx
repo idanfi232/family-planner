@@ -381,12 +381,11 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
             onToggle={() => setFlightsOpen((v) => !v)}
             onAdd={() => { setFlightsOpen(true); setFlightForm({ flight: createEmptyFlight(trip), isNew: true }); }}
             addLabel="הוסף טיסה"
-          />
-          {flightsOpen && (
-            flights.length === 0
+          >
+            {flights.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם טיסות.</p>
-              : flights.map((f) => <FlightCard key={f.id} flight={f} showNotes={showNotes} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)
-          )}
+              : flights.map((f) => <FlightCard key={f.id} flight={f} showNotes={showNotes} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)}
+          </PanelStrip>
         </section>
       )}
       {showCar && (
@@ -399,12 +398,11 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
             onToggle={() => setCarsOpen((v) => !v)}
             onAdd={() => { setCarsOpen(true); setCarForm({ car: createEmptyCar(), isNew: true }); }}
             addLabel="הוסף רכב"
-          />
-          {carsOpen && (
-            cars.length === 0
+          >
+            {cars.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם רכב.</p>
-              : cars.map((c) => <CarCard key={c.id} car={c} showNotes={showNotes} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)
-          )}
+              : cars.map((c) => <CarCard key={c.id} car={c} showNotes={showNotes} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)}
+          </PanelStrip>
         </section>
       )}
 

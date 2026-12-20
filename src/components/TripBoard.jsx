@@ -78,7 +78,7 @@ export default function TripBoard({ trip, days, hotels, byHotel, activitiesByDat
               <>
                 {(activitiesByDate[day] || []).map((a) => (
                   <span key={a.id} className="w-full rounded-md border border-sky-200 bg-sky-50 px-1 py-0.5 text-[11px] leading-tight text-slate-900">
-                    {a.time && <span className="block text-[10px] font-bold text-sky-700">{a.time}</span>}
+                    {a.time && <span className="block text-[10px] font-bold text-emerald-700">{a.time}</span>}
                     <span className="break-words font-semibold">{a.title}</span>
                   </span>
                 ))}
