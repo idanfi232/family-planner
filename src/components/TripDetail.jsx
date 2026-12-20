@@ -1111,14 +1111,16 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                           <MapPin className="h-3 w-3" /> {hotel.address}
                         </a>
                       )}
-                      <a
-                        href={wazeUrl(hotel.address || [hotel.name, hotel.destination].filter(Boolean).join(' '))}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
-                      >
-                        <Navigation className="h-3 w-3" /> לניווט עם Waze
-                      </a>
+                      {hotel.address && (
+                        <a
+                          href={wazeUrl(hotel.address)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
+                        >
+                          <Navigation className="h-3 w-3" /> לניווט עם Waze
+                        </a>
+                      )}
                     </div>
                     {siteUrl && (
                       <div>
