@@ -303,14 +303,14 @@ const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
 // תיבת הוצאות (פעילות, מלון): תמיד מוצגת, עם לחצן + להוספה, ולחיצה על הוצאה פותחת אותה לעריכה
 function ExpenseBox({ expenses, onAdd, onEdit }) {
   return (
-    <div className={boxClass}>
+    <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
       <div className="flex items-center justify-between gap-1">
         <span className={boxTitle}><Wallet className="h-3 w-3" /> הוצאות</span>
         {onAdd && (
           <button
             type="button"
             onClick={onAdd}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            className="inline-flex h-5 w-5 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
             aria-label="הוסף הוצאה"
             title="הוסף הוצאה"
           >
@@ -319,7 +319,7 @@ function ExpenseBox({ expenses, onAdd, onEdit }) {
         )}
       </div>
       {expenses.length === 0 ? (
-        <div className="mt-1 text-xs text-slate-400">אין הוצאות</div>
+        <div className="text-xs text-slate-400">אין הוצאות</div>
       ) : (
         <div className="mt-1 space-y-0.5">
           {expenses.map((e) => (
@@ -364,16 +364,16 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
         </button>
       </div>
       {open && expandable && (
-        <div className="space-y-1.5 border-t border-slate-100 py-2 pe-3 ps-[4.25rem]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => onEdit(activity)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <Pencil className="h-3 w-3" /> עריכה
-            </button>
-          </div>
+        <div className="relative space-y-1.5 border-t border-slate-100 py-2 pe-11 ps-[4.25rem]">
+          <button
+            type="button"
+            onClick={() => onEdit(activity)}
+            className="absolute end-2 top-2 rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+            aria-label="עריכת פעילות"
+            title="עריכה"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
           {/* תיבות באותו סגנון: שעות ועלות, מיקום, קישור ואנשי קשר, ובתחתית ההוצאות (תמיד מוצגת, עם לחצן הוספה) */}
           {(activity.openingHours || hasEstimate || activity.routeStop) && (
             <div className={boxClass}>
@@ -1095,13 +1095,15 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                   </button>
                 </div>
                 {!isCollapsed && (
-                  <div className="space-y-1.5 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
+                  <div className="relative space-y-1.5 border-t border-slate-100 py-2 pe-11 ps-3 text-xs text-slate-600">
                     <button
                       type="button"
                       onClick={() => setHotelForm({ hotel: { ...hotel }, isNew: false })}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                      className="absolute end-2 top-2 rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+                      aria-label="עריכת מקום הלינה"
+                      title="עריכה"
                     >
-                      <Pencil className="h-3 w-3" /> עריכה
+                      <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       {hotel.address && (
