@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Pencil, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical, Navigation,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -14,7 +14,7 @@ import TripPlanner from './TripPlanner';
 import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
 import NotesField from './NotesField';
 import { LinkField, AddressField, NavLinks, ContactsField, ContactsView, PanelStrip } from './TripFields';
-import { cleanContacts } from '../utils/tripContacts';
+import { cleanContacts, wazeUrl } from '../utils/tripContacts';
 import { deleteShareInvite, leaveSharedTrip } from '../utils/tripSharing';
 import { ExpenseForm, ExpensesOverview, ExpensesBlock } from './TripExpenses';
 import { PackingList, TripShoppingList } from './TripLists';
@@ -300,6 +300,45 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
 const boxClass = 'rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5';
 const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
 
+// תיבת הוצאות (פעילות, מלון): תמיד מוצגת, עם לחצן + להוספה, ולחיצה על הוצאה פותחת אותה לעריכה
+function ExpenseBox({ expenses, onAdd, onEdit }) {
+  return (
+    <div className={boxClass}>
+      <div className="flex items-center justify-between gap-1">
+        <span className={boxTitle}><Wallet className="h-3 w-3" /> הוצאות</span>
+        {onAdd && (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            aria-label="הוסף הוצאה"
+            title="הוסף הוצאה"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+      {expenses.length === 0 ? (
+        <div className="mt-1 text-xs text-slate-400">אין הוצאות</div>
+      ) : (
+        <div className="mt-1 space-y-0.5">
+          {expenses.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              onClick={() => onEdit?.(e)}
+              className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
+            >
+              <span className="min-w-0 break-words font-semibold">{e.title}</span>
+              <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
 function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes = false, onAddExpense }) {
   const [open, setOpen] = useState(false);
@@ -375,39 +414,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
               </div>
             </div>
           )}
-          <div className={boxClass}>
-            <div className="flex items-center justify-between gap-1">
-              <span className={boxTitle}><Wallet className="h-3 w-3" /> הוצאות</span>
-              {onAddExpense && (
-                <button
-                  type="button"
-                  onClick={() => onAddExpense(activity)}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                  aria-label="הוסף הוצאה"
-                  title="הוסף הוצאה"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-            {expenses.length === 0 ? (
-              <div className="mt-1 text-xs text-slate-400">אין הוצאות</div>
-            ) : (
-              <div className="mt-1 space-y-0.5">
-                {expenses.map((e) => (
-                  <button
-                    key={e.id}
-                    type="button"
-                    onClick={() => onEditExpense?.(e)}
-                    className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
-                  >
-                    <span className="min-w-0 break-words font-semibold">{e.title}</span>
-                    <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <ExpenseBox expenses={expenses} onAdd={onAddExpense ? () => onAddExpense(activity) : null} onEdit={onEditExpense} />
         </div>
       )}
     </div>
@@ -1069,38 +1076,48 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                 <div className={`flex items-start gap-2 p-3 ${color.head}`}>
                   <button
                     type="button"
-                    onClick={() => setHotelForm({ hotel: { ...hotel }, isNew: false })}
-                    className="min-w-0 flex-1 text-start"
-                    title="עריכת מקום הלינה"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Hotel className={`h-4 w-4 shrink-0 ${color.title}`} />
-                      <span className={`break-words text-sm font-bold ${color.title}`}>{hotel.name}</span>
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
-                      {hotel.destination ? `${hotel.destination} · ` : ''}
-                      {formatTripRange({ startDate: hotel.checkIn, endDate: hotel.checkOut })} · {nights} {nights === 1 ? 'לילה' : 'לילות'}
-                    </div>
-                    {hotel.cancelDate && <div className="mt-1"><CancelChip date={hotel.cancelDate} alert={hotel.cancelAlert} /></div>}
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setCollapsed((c) => ({ ...c, [hotel.id]: !c[hotel.id] }))}
                     aria-expanded={!isCollapsed}
-                    className="shrink-0 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                    aria-label={isCollapsed ? 'הצג פרטים וימים' : 'הסתר פרטים וימים'}
+                    className="flex min-w-0 flex-1 items-start gap-2 text-start"
                   >
-                    {isCollapsed ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <Hotel className={`h-4 w-4 shrink-0 ${color.title}`} />
+                        <span className={`break-words text-sm font-bold ${color.title}`}>{hotel.name}</span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-500">
+                        {hotel.destination ? `${hotel.destination} · ` : ''}
+                        {formatTripRange({ startDate: hotel.checkIn, endDate: hotel.checkOut })} · {nights} {nights === 1 ? 'לילה' : 'לילות'}
+                      </div>
+                      {hotel.cancelDate && <div className="mt-1"><CancelChip date={hotel.cancelDate} alert={hotel.cancelAlert} /></div>}
+                    </div>
+                    {isCollapsed ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> : <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />}
                   </button>
                 </div>
-                {(hotel.address || bookingUrl || siteUrl || (showNotes && hotel.notes) || cleanContacts(hotel.contacts).length > 0) && !isCollapsed && (
-                  <div className="space-y-1 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
-                    {hotel.address && (
-                      <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                        <MapPin className="h-3 w-3" /> {hotel.address}
+                {!isCollapsed && (
+                  <div className="space-y-1.5 border-t border-slate-100 px-3 py-2 text-xs text-slate-600">
+                    <button
+                      type="button"
+                      onClick={() => setHotelForm({ hotel: { ...hotel }, isNew: false })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3 w-3" /> עריכה
+                    </button>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      {hotel.address && (
+                        <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                          <MapPin className="h-3 w-3" /> {hotel.address}
+                        </a>
+                      )}
+                      <a
+                        href={wazeUrl(hotel.address || [hotel.name, hotel.destination].filter(Boolean).join(' '))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
+                      >
+                        <Navigation className="h-3 w-3" /> לניווט עם Waze
                       </a>
-                    )}
-                    <NavLinks place={hotel.address || [hotel.name, hotel.destination].filter(Boolean).join(' ')} />
+                    </div>
                     {siteUrl && (
                       <div>
                         <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
@@ -1117,6 +1134,11 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                     )}
                     <ContactsView contacts={hotel.contacts} />
                     {showNotes && hotel.notes && <p className="whitespace-pre-wrap break-words">{hotel.notes}</p>}
+                    <ExpenseBox
+                      expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotel.id }))}
+                      onAdd={() => openNewExpense({ kind: 'hotel', id: hotel.id, date: hotel.checkIn || trip.startDate })}
+                      onEdit={editExpense}
+                    />
                   </div>
                 )}
                 {!isCollapsed && (
