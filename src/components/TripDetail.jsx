@@ -477,13 +477,13 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
       {expanded && (
       <div className="p-2.5">
       {showNotes && note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
-      {/* טיסות ורכב נראים כמו פעילויות (שעה ושם), בצבע טקסט שונה ובלי רקע סגול, ממוינים לפי שעה */}
+      {/* טיסות ורכב נראים כמו פעילויות (שעה ושם), בצבע טקסט שונה ובלי רקע סגול, ממוינים לפי שעה. צ׳ק-אין וצ׳ק-אאוט תמיד בתחילת היום */}
       <div className="mt-2 space-y-1.5">
         {[
           ...logistics.map((l) => ({ type: 'logistics', time: l.time || '', key: l.key, l })),
           ...activities.map((x) => ({ type: 'activity', time: x.time || '', key: x.id, a: x })),
         ]
-          .sort((p, q) => (p.time && q.time ? p.time.localeCompare(q.time) || (p.type === 'logistics' ? -1 : 1) : p.time ? -1 : q.time ? 1 : p.type === q.type ? 0 : p.type === 'logistics' ? -1 : 1))
+          .sort((p, q) => (q.l?.icon === 'hotel') - (p.l?.icon === 'hotel') || (p.l?.icon === 'hotel' ? (p.time || '99').localeCompare(q.time || '99') : 0) || (p.time && q.time ? p.time.localeCompare(q.time) || (p.type === 'logistics' ? -1 : 1) : p.time ? -1 : q.time ? 1 : p.type === q.type ? 0 : p.type === 'logistics' ? -1 : 1))
           .map((item) =>
             item.type === 'logistics' ? (
               <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
