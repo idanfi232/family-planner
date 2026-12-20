@@ -26,6 +26,8 @@ import {
   ROOM_TYPES,
   HOTEL_FACILITIES,
   HOTEL_FACILITIES_MORE,
+  ROOM_FACILITIES,
+  ROOM_FACILITIES_MORE,
   createEmptyActivity,
   getTripDays,
   assignDaysToHotels,
@@ -51,6 +53,8 @@ import {
   CURRENCIES,
 } from '../utils/trips';
 import { useBackHandler } from '../utils/backStack';
+import { DAYS_OF_WEEK } from '../types/models';
+import { parseLocalDateStr } from '../utils/dates';
 
 const mapsUrl = (query) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 
@@ -71,6 +75,36 @@ const HOTEL_COLORS = [
   { card: 'border-yellow-500', head: 'bg-yellow-100', title: 'text-yellow-900', chip: 'bg-yellow-100 text-yellow-900', body: 'bg-yellow-50/60' },
 ];
 const hotelColor = (trip, hotelId) => HOTEL_COLORS[Math.max(0, (trip.hotels || []).findIndex((h) => h.id === hotelId)) % HOTEL_COLORS.length];
+
+// בחירת מתקנים בלחיצה על תגיות: רשימה ראשית והצעות נוספות; ערכים ישנים שנשמרו ואינם ברשימה מוצגים כדי שאפשר יהיה להסיר אותם
+function FacilityPicker({ title, main, more, value, onChange }) {
+  const selected = value || [];
+  const extra = selected.filter((f) => !main.includes(f) && !more.includes(f));
+  const chip = (f) => {
+    const on = selected.includes(f);
+    return (
+      <button
+        key={f}
+        type="button"
+        aria-pressed={on}
+        onClick={() => onChange(on ? selected.filter((x) => x !== f) : [...selected, f])}
+        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+          on ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+        }`}
+      >
+        {on && <Check className="h-3 w-3" />}{f}
+      </button>
+    );
+  };
+  return (
+    <div>
+      <div className="text-sm font-semibold text-slate-700">{title}</div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">{[...main, ...extra].map(chip)}</div>
+      <div className="mb-1 mt-2 text-xs font-semibold text-slate-500">עוד</div>
+      <div className="flex flex-wrap gap-1.5">{more.map(chip)}</div>
+    </div>
+  );
+}
 
 function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
   const [hotel, setHotel] = useState(initial);
@@ -139,32 +173,8 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
           </select>
         </Field>
       </div>
-      <div>
-        <div className="text-sm font-semibold text-slate-700">מתקנים</div>
-        {[{ title: null, list: HOTEL_FACILITIES }, { title: 'עוד מתקנים', list: HOTEL_FACILITIES_MORE }].map((group) => (
-          <div key={group.title || 'main'} className="mt-1.5">
-            {group.title && <div className="mb-1 text-xs font-semibold text-slate-500">{group.title}</div>}
-            <div className="flex flex-wrap gap-1.5">
-              {group.list.map((f) => {
-                const on = (hotel.facilities || []).includes(f);
-                return (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => set({ facilities: on ? hotel.facilities.filter((x) => x !== f) : [...(hotel.facilities || []), f] })}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                      on ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {on && <Check className="h-3 w-3" />}{f}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
+      <FacilityPicker title="מתקנים במלון" main={HOTEL_FACILITIES} more={HOTEL_FACILITIES_MORE} value={hotel.facilities} onChange={(facilities) => set({ facilities })} />
+      <FacilityPicker title="מתקנים בחדר" main={ROOM_FACILITIES} more={ROOM_FACILITIES_MORE} value={hotel.roomFacilities} onChange={(roomFacilities) => set({ roomFacilities })} />
       <AddressField
         label="כתובת"
         value={hotel.address}
@@ -996,7 +1006,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             <span className="block text-[10px] font-bold">מבט על</span>
           </button>
           <div ref={pillsRef} className="flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label="ניווט בין ימי הטיול">
-            {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
+            {[{ key: 'overview', day: null, top: 'סקירה', bottom: '' }, ...days.map((d, i) => ({ key: d, day: d, top: `יום ${i + 1}`, weekday: `יום ${DAYS_OF_WEEK[parseLocalDateStr(d).getDay()].name}`, bottom: `${d.slice(8)}/${d.slice(5, 7)}` }))].map((p) => (
               <button
                 key={p.key}
                 type="button"
@@ -1006,6 +1016,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                 }`}
               >
                 <span className="block text-xs font-bold">{p.top}</span>
+                {p.weekday && <span className="block text-[10px] font-semibold">{p.weekday}</span>}
                 {p.bottom && <span className="block text-[10px] opacity-75">{p.bottom}</span>}
               </button>
             ))}
@@ -1109,13 +1120,16 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                         {hotel.roomType && <span><span className="font-semibold text-slate-700">סוג חדר:</span> {hotel.roomType}</span>}
                       </div>
                     )}
-                    {(hotel.facilities || []).length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {hotel.facilities.map((f) => (
-                          <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{f}</span>
-                        ))}
+                    {[['מתקנים במלון', hotel.facilities], ['מתקנים בחדר', hotel.roomFacilities]].map(([label, list]) => (list || []).length > 0 && (
+                      <div key={label}>
+                        <div className="mb-0.5 font-semibold text-slate-700">{label}:</div>
+                        <div className="flex flex-wrap gap-1">
+                          {list.map((f) => (
+                            <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{f}</span>
+                          ))}
+                        </div>
                       </div>
-                    )}
+                    ))}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       {hotel.address && (
                         <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
