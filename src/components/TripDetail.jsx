@@ -364,7 +364,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
         </button>
       </div>
       {open && expandable && (
-        <div className="relative space-y-1.5 border-t border-slate-100 py-2 pe-11 ps-[4.25rem]">
+        <div className="relative space-y-1.5 border-t border-slate-100 py-2 pe-11 ps-3 text-xs text-slate-600">
           <button
             type="button"
             onClick={() => onEdit(activity)}
