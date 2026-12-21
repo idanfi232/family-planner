@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound, ChevronDown, ChevronUp, Pencil, Wallet, StickyNote } from 'lucide-react';
 import NoteViewer from './NoteViewer';
+import { useBackHandler } from '../utils/backStack';
 import { fieldClass } from './TripSheet';
 import { safeUrl, formatMoney } from '../utils/trips';
 import { mapsSearchUrl, wazeUrl, telHref, createEmptyContact, cleanContacts } from '../utils/tripContacts';
@@ -45,9 +46,45 @@ export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel,
 const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
 
 // פרטים פתוחים (מלון, פעילות): 85% לפרטים מימין, 15% קבועים משמאל לאייקון העריכה, בלי קשר לתוכן
-// note + noteTitle: כשיש הערה, מתחת לעיפרון מופיע אייקון הערה שפותח אותה במסך גדול
-export function DetailsLayout({ onEdit, editLabel, children, noBorder = false, note = '', noteTitle = 'הערה' }) {
+// עורך הערה במסך גדול: שמירה או ביטול
+function NoteEditor({ title, initial, onSave, onClose }) {
+  const [text, setText] = useState(initial || '');
+  useBackHandler(true, onClose);
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-2 border-b px-5 py-3">
+          <h4 className="flex min-w-0 items-center gap-1.5 text-base font-bold text-slate-800">
+            <StickyNote className="h-4 w-4 shrink-0 text-amber-600" />
+            <span className="truncate">{title || 'הערה'}</span>
+          </h4>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="סגור">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="הוסף הערה..."
+            autoFocus={!initial}
+            className="h-[50vh] w-full resize-none rounded-xl border border-slate-300 px-3 py-2.5 text-base leading-relaxed text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+          />
+        </div>
+        <div className="flex justify-end gap-2 border-t px-5 py-3">
+          <button type="button" onClick={onClose} className="rounded-xl px-5 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">ביטול</button>
+          <button type="button" onClick={() => { onSave(text.trim()); onClose(); }} className="rounded-xl bg-blue-600 px-6 py-2 text-sm font-semibold text-white hover:bg-blue-700">שמור</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// note + noteTitle + onSaveNote: מתחת לעיפרון אייקון הערה (תמיד, אם אפשר לערוך) שפותח את ההערה במסך גדול לעריכה ושמירה.
+// בלי onSaveNote האייקון מופיע רק כשיש הערה ופותח אותה לקריאה
+export function DetailsLayout({ onEdit, editLabel, children, noBorder = false, note = '', noteTitle = 'הערה', onSaveNote }) {
   const [noteOpen, setNoteOpen] = useState(false);
+  const showNoteButton = Boolean(note) || Boolean(onSaveNote);
   return (
     <div className={`flex px-3 py-2 text-sm text-slate-600 ${noBorder ? '' : 'border-t border-slate-100'}`}>
       <div className="w-[85%] min-w-0 space-y-1.5">{children}</div>
@@ -61,19 +98,21 @@ export function DetailsLayout({ onEdit, editLabel, children, noBorder = false, n
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
-        {note && (
+        {showNoteButton && (
           <button
             type="button"
             onClick={() => setNoteOpen(true)}
-            className="rounded-lg border border-amber-300 bg-amber-50 p-1.5 text-amber-700 hover:bg-amber-100"
-            aria-label="הצג הערה"
-            title="הערה"
+            className={`rounded-lg border p-1.5 ${note ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-slate-300 bg-white text-slate-500 hover:bg-slate-50'}`}
+            aria-label={note ? 'הצג הערה' : 'הוסף הערה'}
+            title={note ? 'הערה' : 'הוסף הערה'}
           >
             <StickyNote className="h-3.5 w-3.5" />
           </button>
         )}
       </div>
-      {noteOpen && <NoteViewer title={noteTitle} notes={note} onClose={() => setNoteOpen(false)} />}
+      {noteOpen && (onSaveNote
+        ? <NoteEditor title={noteTitle} initial={note} onSave={onSaveNote} onClose={() => setNoteOpen(false)} />
+        : <NoteViewer title={noteTitle} notes={note} onClose={() => setNoteOpen(false)} />)}
     </div>
   );
 }

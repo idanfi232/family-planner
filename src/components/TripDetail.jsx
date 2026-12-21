@@ -383,7 +383,7 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
 
 
 // שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
-function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpense }) {
+function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpense, onSaveNote }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(activity.link);
   const est = activity.estimate;
@@ -407,7 +407,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpe
         </button>
       </div>
       {open && expandable && (
-        <DetailsLayout onEdit={() => onEdit(activity)} editLabel="עריכת פעילות" note={activity.notes} noteTitle={activity.title || 'הערה לפעילות'}>
+        <DetailsLayout onEdit={() => onEdit(activity)} editLabel="עריכת פעילות" note={activity.notes} noteTitle={activity.title || 'הערה לפעילות'} onSaveNote={onSaveNote ? (text) => onSaveNote(activity, text) : undefined}>
           {/* פרטים כמו במלון: בלי תיבות חוץ מההוצאות, קישורים בכחול */}
           {activity.address && (
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -448,7 +448,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpe
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onEditNote, onPlan, planLabel, expensesByActivity = {}, onEditExpense, collapsible = false, showNotes = false, onAddExpense }) {
+function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onSaveActivityNote, onEditNote, onPlan, planLabel, expensesByActivity = {}, onEditExpense, collapsible = false, showNotes = false, onAddExpense }) {
   // בסקירה היום סגור: רק היום והתאריך, ולחיצה על הכותרת פותחת את הפעילויות. במסך יום בודד הכול פתוח
   const [open, setOpen] = useState(false);
   const expanded = !collapsible || open;
@@ -493,7 +493,7 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
                 <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
               </div>
             ) : (
-              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} onAddExpense={onAddExpense} />
+              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} onAddExpense={onAddExpense} onSaveNote={onSaveActivityNote} />
             )
           )}
       </div>
@@ -755,6 +755,10 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
       setActivityForm(null);
     }, 'שגיאה בשמירת הפעילות.');
 
+  // שמירת הערה בלבד, מהאייקון בפרטים (בלי לפתוח טופס)
+  const saveActivityNote = (activity, text) => saveActivity({ ...activity, notes: text });
+  const saveHotelNote = (hotel, text) => saveHotel({ ...hotel, notes: text });
+
   const scheduleActivity = (activity) =>
     guard(async () => {
       const event = activityToScheduleEvent(trip, activity);
@@ -885,6 +889,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         onAddExpense={addActivityExpense}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
+        onSaveActivityNote={saveActivityNote}
         onEditNote={setNoteDate}
         onPlan={plannerEnabled ? setPlannerDate : undefined}
         planLabel={getDayPlannerContext(trip, date, { days, hotels, byHotel }).searchType === 'along_route' ? 'עצירות בדרך' : 'תכנן עם AI'}
@@ -1140,7 +1145,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                   </button>
                 )}
                 {!isCollapsed && hotelDetailsOpen[hotel.id] && (
-                  <DetailsLayout onEdit={() => setHotelForm({ hotel: { ...hotel }, isNew: false })} editLabel="עריכת מקום הלינה" note={hotel.notes} noteTitle={hotel.name || 'הערה למקום הלינה'}>
+                  <DetailsLayout onEdit={() => setHotelForm({ hotel: { ...hotel }, isNew: false })} editLabel="עריכת מקום הלינה" note={hotel.notes} noteTitle={hotel.name || 'הערה למקום הלינה'} onSaveNote={(text) => saveHotelNote(hotel, text)}>
                     {(hotel.checkInTime || hotel.checkOutTime) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         {hotel.checkInTime && (
@@ -1226,7 +1231,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             {orphanActivities.map((a) => (
               <div key={a.id}>
                 <div className="px-1 text-[11px] font-bold text-amber-800">{formatDayLabel(a.date)}</div>
-                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} onAddExpense={addActivityExpense} />
+                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} onAddExpense={addActivityExpense} onSaveNote={saveActivityNote} />
               </div>
             ))}
           </div>
