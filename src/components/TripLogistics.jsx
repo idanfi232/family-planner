@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plane, Car, Trash2, ExternalLink, MapPin, Navigation, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plane, Car, Trash2, ExternalLink, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
@@ -215,12 +215,13 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
 function AirportNav({ code }) {
   if (!code) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
       <a href={mapsOpenUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-        <MapPin className="h-3 w-3" /> שדה תעופה {code}
+        <MapPin className="h-3.5 w-3.5" /> שדה תעופה {code}
       </a>
-      <a href={wazeUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-        <Navigation className="h-3 w-3" /> לניווט עם Waze
+      <span className="text-slate-400">/</span>
+      <a href={wazeUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
+        Waze
       </a>
     </div>
   );
@@ -319,13 +320,14 @@ function CarCard({ car, onEdit, showNotes = false, expenses = [], onAddExpense, 
     );
   const place = (label, location) =>
     location && (
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold text-slate-700">{label}:</span>
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <span className="me-1.5 font-semibold text-slate-700">{label}:</span>
         <a href={mapsOpenUrl(location)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-          <MapPin className="h-3 w-3" /> {location}
+          <MapPin className="h-3.5 w-3.5" /> {location}
         </a>
-        <a href={wazeUrl(location)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-          <Navigation className="h-3 w-3" /> לניווט עם Waze
+        <span className="text-slate-400">/</span>
+        <a href={wazeUrl(location)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
+          Waze
         </a>
       </div>
     );

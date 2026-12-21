@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical, Navigation,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -409,18 +409,17 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
       {open && expandable && (
         <DetailsLayout onEdit={() => onEdit(activity)} editLabel="עריכת פעילות">
           {/* פרטים כמו במלון: בלי תיבות חוץ מההוצאות, קישורים בכחול */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {activity.address && (
+          {activity.address && (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <a href={mapsUrl(activity.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <MapPin className="h-3 w-3" /> {activity.address}
+                <MapPin className="h-3.5 w-3.5" /> {activity.address}
               </a>
-            )}
-            {activity.address && (
-              <a href={wazeUrl(activity.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <Navigation className="h-3 w-3" /> לניווט עם Waze
+              <span className="text-slate-400">/</span>
+              <a href={wazeUrl(activity.address)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
+                Waze
               </a>
-            )}
-          </div>
+            </div>
+          )}
           {url && (
             <div>
               <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
