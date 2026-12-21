@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plane, Car, Trash2, ExternalLink, MapPin, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plane, Car, Trash2, ExternalLink, MapPin, Clock, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
@@ -18,6 +18,7 @@ import {
   formatFlightRoute,
   formatShortDate,
   expenseInScope,
+  nightsBetween,
 } from '../utils/trips';
 
 // קטע טיסה אחד (הלוך או חזור) בתוך טופס ההזמנה
@@ -234,7 +235,14 @@ function LegPanel({ leg, open, onToggle }) {
         <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800">{leg.label}</span>
         <span className="min-w-0 flex-1 text-xs font-semibold text-slate-700">
           {formatFlightRoute(leg)}
-          {leg.depDate || leg.depTime ? <> · {leg.depDate ? formatShortDate(leg.depDate) : ''} {leg.depTime && <span className="font-bold text-rose-600">{leg.depTime}</span>}</> : null}
+          {leg.depDate ? <> · {formatShortDate(leg.depDate)}</> : null}
+          {leg.depTime && (
+            <span className="ms-2 inline-flex items-center gap-1 align-middle">
+              <Clock className="h-3.5 w-3.5 text-rose-600" />
+              <span>שעת המראה</span>
+              <span className="font-bold text-rose-600">{leg.depTime}</span>
+            </span>
+          )}
         </span>
         {open ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
       </button>
@@ -261,10 +269,10 @@ function LegPanel({ leg, open, onToggle }) {
 // כשלפחות קטע אחד פתוח, בתחתית הכרטיס מופיעים הפרטים המשותפים (85%) ואייקון העריכה (15%): קוד הזמנה, קישור, אנשי קשר והוצאות
 function FlightCard({ flight, onEdit, onSaveNote, expenses = [], onAddExpense, onEditExpense }) {
   const [openLegs, setOpenLegs] = useState({});
+  const [detailsOpen, setDetailsOpen] = useState(false); // פרטי ההזמנה סגורים כברירת מחדל
   const url = safeUrl(flight.link);
   const legs = getFlightLegs(flight);
   const airlines = [...new Set(legs.map((l) => (l.airline || '').trim()).filter(Boolean))];
-  const anyOpen = legs.some((l) => openLegs[l.key]);
   return (
     <div className="overflow-hidden rounded-2xl border-2 border-sky-300 bg-white shadow-2xs">
       <div className="bg-sky-50 p-3">
@@ -274,6 +282,31 @@ function FlightCard({ flight, onEdit, onSaveNote, expenses = [], onAddExpense, o
         </div>
         {flight.cancelDate && <div className="mt-1"><CancelChip date={flight.cancelDate} alert={flight.cancelAlert} /></div>}
       </div>
+      <button
+        type="button"
+        onClick={() => setDetailsOpen((v) => !v)}
+        aria-expanded={detailsOpen}
+        className="flex w-full items-center justify-between gap-2 border-t border-slate-200 bg-slate-100 px-3 py-2 text-start text-sm font-bold text-slate-800 hover:bg-slate-200/70"
+      >
+        פרטי ההזמנה
+        {detailsOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
+      </button>
+      {detailsOpen && (
+        <DetailsLayout onEdit={() => onEdit(flight)} editLabel="עריכת הזמנת טיסה" note={flight.notes} noteTitle="הערה להזמנת הטיסה" onSaveNote={onSaveNote}>
+          {flight.bookingRef && (
+            <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{flight.bookingRef}</span></div>
+          )}
+          {url && (
+            <div>
+              <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                <ExternalLink className="h-3.5 w-3.5" /> קישור להזמנה
+              </a>
+            </div>
+          )}
+          <ContactsView contacts={flight.contacts} />
+          <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'flight', id: flight.id, date: legs[0]?.depDate || '' })} onEdit={onEditExpense} />
+        </DetailsLayout>
+      )}
       <div className="space-y-2 border-t border-sky-100 bg-sky-50/30 p-2.5">
         {legs.map((leg) => (
           <LegPanel
@@ -283,24 +316,6 @@ function FlightCard({ flight, onEdit, onSaveNote, expenses = [], onAddExpense, o
             onToggle={() => setOpenLegs((m) => ({ ...m, [leg.key]: !m[leg.key] }))}
           />
         ))}
-        {anyOpen && (
-          <div className="rounded-xl border border-slate-200 bg-white">
-            <DetailsLayout onEdit={() => onEdit(flight)} editLabel="עריכת הזמנת טיסה" noBorder note={flight.notes} noteTitle="הערה להזמנת הטיסה" onSaveNote={onSaveNote}>
-              {flight.bookingRef && (
-                <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{flight.bookingRef}</span></div>
-              )}
-              {url && (
-                <div>
-                  <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                    <ExternalLink className="h-3 w-3" /> קישור להזמנה
-                  </a>
-                </div>
-              )}
-              <ContactsView contacts={flight.contacts} />
-              <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'flight', id: flight.id, date: legs[0]?.depDate || '' })} onEdit={onEditExpense} />
-            </DetailsLayout>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -311,6 +326,7 @@ function FlightCard({ flight, onEdit, onSaveNote, expenses = [], onAddExpense, o
 function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditExpense }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(car.link);
+  const rentalDays = nightsBetween(car.pickupDate, car.dropoffDate);
   const when = (label, date, time) =>
     (date || time) && (
       <span>
@@ -348,6 +364,9 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
       </button>
       {open && (
         <DetailsLayout onEdit={onEdit} editLabel="עריכת רכב" note={car.notes} noteTitle={car.company ? `הערה · ${car.company}` : 'הערה לרכב'} onSaveNote={onSaveNote}>
+          {rentalDays > 0 && (
+            <div><span className="font-semibold text-slate-700">ימי שכירות: </span><span className="font-bold">{rentalDays}</span></div>
+          )}
           {place('מקום איסוף', car.pickupLocation)}
           {place('מקום החזרה', car.dropoffLocation)}
           {car.bookingRef && (
