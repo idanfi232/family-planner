@@ -243,12 +243,12 @@ export function ContactsView({ contacts }) {
   return (
     <div className="space-y-0.5">
       {list.map((c) => (
-        <div key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
-          <UserRound className="h-3 w-3 shrink-0 text-slate-400" />
+        <div key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
+          <UserRound className="h-4 w-4 shrink-0 text-slate-400" />
           {c.name && <span className="font-semibold text-slate-700">{c.name}</span>}
           {c.phones.map((p) => (
             <a key={p} href={telHref(p)} dir="ltr" className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
-              <Phone className="h-3 w-3" />{p}
+              <Phone className="h-4 w-4" />{p}
             </a>
           ))}
         </div>
