@@ -548,7 +548,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [menuOpen, setMenuOpen] = useState(false); // תפריט "⋯" בכותרת
   const [lodgingOpen, setLodgingOpen] = useState(false); // לינה והימים: שורה אחת כברירת מחדל
   // פס הימים (סקירה, ימים ומבט על) מוצג רק אם הוגדר בעריכת הטיול
-  const showStrip = trip.showDayStrip === true;
+  const showStrip = trip.showDayStrip !== false;
   // הערות (של יום, מלון, פעילות, טיסה ורכב) מוסתרות כברירת מחדל. הבחירה נשמרת במכשיר
   const [showNotes, setShowNotes] = useState(() => localStorage.getItem('family-planner-trip-notes') === '1');
   const toggleNotes = () => setShowNotes((v) => { localStorage.setItem('family-planner-trip-notes', v ? '0' : '1'); return !v; });

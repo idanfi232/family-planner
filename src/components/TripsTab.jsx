@@ -282,7 +282,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
         <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
           <input
             type="checkbox"
-            checked={trip.showDayStrip === true}
+            checked={trip.showDayStrip !== false}
             onChange={(e) => set({ showDayStrip: e.target.checked })}
             className="mt-0.5 h-4 w-4 rounded text-sky-600 focus:ring-sky-500"
           />
