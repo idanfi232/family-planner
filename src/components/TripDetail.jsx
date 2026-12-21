@@ -1159,35 +1159,29 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                       </div>
                     )}
                     <FacilitiesView hotel={hotel} />
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      {hotel.address && (
+                    {hotel.address && (
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                         <a href={mapsUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                          <MapPin className="h-3 w-3" /> {hotel.address}
+                          <MapPin className="h-3.5 w-3.5" /> {hotel.address}
                         </a>
-                      )}
-                      {hotel.address && (
-                        <a
-                          href={wazeUrl(hotel.address)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"
-                        >
-                          <Navigation className="h-3 w-3" /> לניווט עם Waze
-                        </a>
-                      )}
-                    </div>
-                    {siteUrl && (
-                      <div>
-                        <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                          <ExternalLink className="h-3 w-3" /> אתר המלון
+                        <span className="text-slate-400">/</span>
+                        <a href={wazeUrl(hotel.address)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
+                          Waze
                         </a>
                       </div>
                     )}
-                    {bookingUrl && (
-                      <div>
-                        <a href={bookingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                          <ExternalLink className="h-3 w-3" /> קישור להזמנה
-                        </a>
+                    {(siteUrl || bookingUrl) && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {siteUrl && (
+                          <a href={siteUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                            <ExternalLink className="h-3.5 w-3.5" /> אתר המלון
+                          </a>
+                        )}
+                        {bookingUrl && (
+                          <a href={bookingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+                            <ExternalLink className="h-3.5 w-3.5" /> קישור להזמנה
+                          </a>
+                        )}
                       </div>
                     )}
                     <ContactsView contacts={hotel.contacts} />
