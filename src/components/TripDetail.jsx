@@ -539,6 +539,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [activityForm, setActivityForm] = useState(null); // { activity, isNew }
   const [noteDate, setNoteDate] = useState(null);
   const [collapsed, setCollapsed] = useState({});
+  const [hotelDetailsOpen, setHotelDetailsOpen] = useState({}); // פרטי המלון סגורים כברירת מחדל, בתוך המלון הפתוח
   const [sharedExpenses, setExpenses] = useState([]);
   const [expenseForm, setExpenseForm] = useState(null); // { expense, isNew }
   const [viewDay, setViewDay] = useState(null); // יום פתוח בתכנון (או null לסקירה), נבחר מהניווט
@@ -1129,6 +1130,17 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                   </button>
                 </div>
                 {!isCollapsed && (
+                  <button
+                    type="button"
+                    onClick={() => setHotelDetailsOpen((m) => ({ ...m, [hotel.id]: !m[hotel.id] }))}
+                    aria-expanded={Boolean(hotelDetailsOpen[hotel.id])}
+                    className="flex w-full items-center justify-between gap-2 border-t border-slate-200 bg-slate-100 px-3 py-2 text-start text-sm font-bold text-slate-800 hover:bg-slate-200/70"
+                  >
+                    פרטי המלון
+                    {hotelDetailsOpen[hotel.id] ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
+                  </button>
+                )}
+                {!isCollapsed && hotelDetailsOpen[hotel.id] && (
                   <DetailsLayout onEdit={() => setHotelForm({ hotel: { ...hotel }, isNew: false })} editLabel="עריכת מקום הלינה">
                     {(hotel.checkInTime || hotel.checkOutTime) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
