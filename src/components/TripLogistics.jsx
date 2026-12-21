@@ -72,26 +72,28 @@ function LegFields({ title, leg, onChange }) {
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <Field label="שדה תעופה">
-                  <input value={c.airport} onChange={(e) => setConn({ airport: e.target.value })} placeholder="FRA" dir="ltr" className={fieldClass} />
+                <Field label="יציאה מ">
+                  <input value={c.from || ''} onChange={(e) => setConn({ from: e.target.value })} placeholder="FRA" dir="ltr" className={fieldClass} />
                 </Field>
-                <span />
-                <Field label="תאריך נחיתה בקונקשן">
-                  <input type="date" value={c.arrDate} onChange={(e) => setConn({ arrDate: e.target.value })} className={fieldClass} />
+                <Field label="נחיתה ב">
+                  <input value={c.to || ''} onChange={(e) => setConn({ to: e.target.value })} placeholder="PRG" dir="ltr" className={fieldClass} />
                 </Field>
-                <Field label="שעת נחיתה בקונקשן">
-                  <input type="time" value={c.arrTime} onChange={(e) => setConn({ arrTime: e.target.value })} className={fieldClass} />
-                </Field>
-                <Field label="תאריך המראה מהקונקשן">
+                <Field label="תאריך המראה">
                   <input type="date" value={c.depDate} onChange={(e) => setConn({ depDate: e.target.value })} className={fieldClass} />
                 </Field>
-                <Field label="שעת המראה מהקונקשן">
+                <Field label="שעת המראה">
                   <input type="time" value={c.depTime} onChange={(e) => setConn({ depTime: e.target.value })} className={fieldClass} />
                 </Field>
-                <Field label="חברת תעופה (המשך)">
+                <Field label="תאריך נחיתה">
+                  <input type="date" value={c.arrDate} min={c.depDate || undefined} onChange={(e) => setConn({ arrDate: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="שעת נחיתה">
+                  <input type="time" value={c.arrTime} onChange={(e) => setConn({ arrTime: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="חברת תעופה">
                   <input value={c.airline} onChange={(e) => setConn({ airline: e.target.value })} className={fieldClass} />
                 </Field>
-                <Field label="מספר טיסה (המשך)">
+                <Field label="מספר טיסה">
                   <input value={c.flightNumber} onChange={(e) => setConn({ flightNumber: e.target.value })} dir="ltr" className={fieldClass} />
                 </Field>
               </div>
@@ -315,14 +317,7 @@ function LegPanel({ leg, open, onToggle }) {
           <AirportNav code={leg.from} />
           {(leg.connections || []).map((c, i) => (
             <div key={c.id} className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/50 px-2.5 py-1.5">
-              <div className="font-semibold text-amber-900">קונקשן {(leg.connections || []).length > 1 ? i + 1 : ''}{c.airport ? ` · ${c.airport}` : ''}</div>
-              {(c.arrDate || c.arrTime) && (
-                <div className="flex flex-wrap items-center gap-x-1.5">
-                  <span className="font-semibold text-slate-700">נחיתה:</span>
-                  {c.arrDate && <span>{formatShortDate(c.arrDate)}</span>}
-                  {c.arrTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{c.arrTime}</span></span>}
-                </div>
-              )}
+              <div className="font-semibold text-amber-900">קונקשן {(leg.connections || []).length > 1 ? i + 1 : ''}{formatFlightRoute(c) ? ` · ${formatFlightRoute(c)}` : ''}</div>
               {(c.depDate || c.depTime) && (
                 <div className="flex flex-wrap items-center gap-x-1.5">
                   <span className="font-semibold text-slate-700">המראה:</span>
@@ -330,10 +325,16 @@ function LegPanel({ leg, open, onToggle }) {
                   {c.depTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{c.depTime}</span></span>}
                 </div>
               )}
+              {(c.arrDate || c.arrTime) && (
+                <div className="flex flex-wrap items-center gap-x-1.5">
+                  <span className="font-semibold text-slate-700">נחיתה:</span>
+                  {c.arrDate && <span>{formatShortDate(c.arrDate)}</span>}
+                  {c.arrTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{c.arrTime}</span></span>}
+                </div>
+              )}
               {(c.airline || c.flightNumber) && (
                 <div><span className="font-semibold text-slate-700">טיסה: </span>{[c.airline, c.flightNumber].filter(Boolean).join(' ')}</div>
               )}
-              <AirportNav code={c.airport} />
             </div>
           ))}
           {(leg.arrDate || leg.arrTime) && (
