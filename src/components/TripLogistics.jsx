@@ -326,11 +326,12 @@ function FlightCard({ flight, onEdit, onSaveNote, expenses = [], onAddExpense, o
 function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditExpense }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(car.link);
-  const rentalDays = nightsBetween(car.pickupDate, car.dropoffDate);
+  // ימי שכירות כולל יום האיסוף ויום ההחזרה
+  const rentalDays = car.pickupDate && car.dropoffDate && car.dropoffDate >= car.pickupDate ? nightsBetween(car.pickupDate, car.dropoffDate) + 1 : 0;
   const when = (label, date, time) =>
     (date || time) && (
       <span>
-        {label} {date ? formatShortDate(date) : ''} {time && <span className="font-bold text-rose-600">{time}</span>}
+        {label}{date ? formatShortDate(date) : ''} {time && <span className="font-bold text-rose-600">{time}</span>}
       </span>
     );
   const place = (label, location) =>
@@ -355,8 +356,8 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
             <span className="break-words text-sm font-bold text-purple-900">רכב שכור{car.company ? ` · ${car.company}` : ''}</span>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600">
-            {when('איסוף', car.pickupDate, car.pickupTime)}
-            {when('החזרה', car.dropoffDate, car.dropoffTime)}
+            {when('איסוף מ-', car.pickupDate, car.pickupTime)}
+            {when('החזרה ב-', car.dropoffDate, car.dropoffTime)}
           </div>
           {car.cancelDate && <div className="mt-1"><CancelChip date={car.cancelDate} alert={car.cancelAlert} /></div>}
         </div>
