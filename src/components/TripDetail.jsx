@@ -383,7 +383,7 @@ function DayNoteForm({ date, initialText, onClose, onSave }) {
 
 
 // שורת פעילות: בצורה סגורה רק שעה ושם. הפרטים (שעות פתיחה, עלות, הערות, קישור, הוצאה) נפתחים בלחיצה
-function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes = false, onAddExpense }) {
+function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpense }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(activity.link);
   const est = activity.estimate;
@@ -407,7 +407,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
         </button>
       </div>
       {open && expandable && (
-        <DetailsLayout onEdit={() => onEdit(activity)} editLabel="עריכת פעילות">
+        <DetailsLayout onEdit={() => onEdit(activity)} editLabel="עריכת פעילות" note={activity.notes} noteTitle={activity.title || 'הערה לפעילות'}>
           {/* פרטים כמו במלון: בלי תיבות חוץ מההוצאות, קישורים בכחול */}
           {activity.address && (
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -430,7 +430,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
           {activity.openingHours && (
             <div>
               <span className="font-semibold text-slate-700">שעות פתיחה: </span>
-              {activity.openingHours}{activity.openingHoursSource === 'ai' ? ' (הערכה)' : ''}
+              {activity.openingHours}
             </div>
           )}
           {hasEstimate && (
@@ -441,7 +441,6 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, showNotes
           )}
           {activity.routeStop && <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-semibold text-purple-800"><Route className="h-3 w-3" />עצירה בדרך</span>}
           <ContactsView contacts={activity.contacts} />
-          {showNotes && activity.notes && <p className="whitespace-pre-wrap break-words">{activity.notes}</p>}
           <ExpenseBox expenses={expenses} onAdd={onAddExpense ? () => onAddExpense(activity) : null} onEdit={onEditExpense} />
         </DetailsLayout>
       )}
@@ -494,27 +493,29 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
                 <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
               </div>
             ) : (
-              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} showNotes={showNotes} onAddExpense={onAddExpense} />
+              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} onAddExpense={onAddExpense} />
             )
           )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-1">
-        <button
-          type="button"
-          onClick={() => onAddActivity(date)}
-          className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-        >
-          <Plus className="h-3.5 w-3.5" /> הוסף פעילות
-        </button>
-        {showNotes && (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onAddActivity(date)}
+            className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+          >
+            <Plus className="h-3.5 w-3.5" /> הוסף פעילות
+          </button>
           <button
             type="button"
             onClick={() => onEditNote(date)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold hover:bg-white ${note ? 'text-amber-700' : 'text-slate-500'}`}
+            className={`inline-flex items-center rounded-lg border p-1.5 ${note ? 'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100' : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'}`}
+            aria-label={note ? 'עריכת הערה ליום' : 'הוספת הערה ליום'}
+            title={note ? 'עריכת הערה ליום' : 'הוספת הערה ליום'}
           >
-            <StickyNote className="h-3.5 w-3.5" /> {note ? 'עריכת הערה' : 'הערה'}
+            <StickyNote className="h-3.5 w-3.5" />
           </button>
-        )}
+        </div>
         {onPlan && (
           <button
             type="button"
@@ -1078,7 +1079,6 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         tripDays={days}
         showFlights={getLogisticsNeeds(trip).flights}
         showCar={getLogisticsNeeds(trip).car}
-        showNotes={showNotes}
         expenses={expenses}
         onAddExpense={openNewExpense}
         onEditExpense={editExpense}
@@ -1140,7 +1140,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                   </button>
                 )}
                 {!isCollapsed && hotelDetailsOpen[hotel.id] && (
-                  <DetailsLayout onEdit={() => setHotelForm({ hotel: { ...hotel }, isNew: false })} editLabel="עריכת מקום הלינה">
+                  <DetailsLayout onEdit={() => setHotelForm({ hotel: { ...hotel }, isNew: false })} editLabel="עריכת מקום הלינה" note={hotel.notes} noteTitle={hotel.name || 'הערה למקום הלינה'}>
                     {(hotel.checkInTime || hotel.checkOutTime) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         {hotel.checkInTime && (
@@ -1184,7 +1184,6 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                       </div>
                     )}
                     <ContactsView contacts={hotel.contacts} />
-                    {showNotes && hotel.notes && <p className="whitespace-pre-wrap break-words">{hotel.notes}</p>}
                     <ExpenseBox
                       expenses={expenses.filter((e) => expenseInScope(e, { kind: 'hotel', id: hotel.id }))}
                       onAdd={() => openNewExpense({ kind: 'hotel', id: hotel.id, date: hotel.checkIn || trip.startDate })}
@@ -1227,7 +1226,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             {orphanActivities.map((a) => (
               <div key={a.id}>
                 <div className="px-1 text-[11px] font-bold text-amber-800">{formatDayLabel(a.date)}</div>
-                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} showNotes={showNotes} onAddExpense={addActivityExpense} />
+                <ActivityRow activity={a} onEdit={(act) => setActivityForm({ activity: { ...act }, isNew: false })} expenses={expensesByActivity[a.id] || []} onEditExpense={editExpense} onAddExpense={addActivityExpense} />
               </div>
             ))}
           </div>

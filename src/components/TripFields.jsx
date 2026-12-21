@@ -1,5 +1,6 @@
-import React from 'react';
-import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound, ChevronDown, ChevronUp, Pencil, Wallet } from 'lucide-react';
+import React, { useState } from 'react';
+import { ExternalLink, X, Phone, Plus, Navigation, Trash2, UserRound, ChevronDown, ChevronUp, Pencil, Wallet, StickyNote } from 'lucide-react';
+import NoteViewer from './NoteViewer';
 import { fieldClass } from './TripSheet';
 import { safeUrl, formatMoney } from '../utils/trips';
 import { mapsSearchUrl, wazeUrl, telHref, createEmptyContact, cleanContacts } from '../utils/tripContacts';
@@ -44,11 +45,13 @@ export function PanelStrip({ icon: Icon, title, open, onToggle, onAdd, addLabel,
 const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
 
 // פרטים פתוחים (מלון, פעילות): 85% לפרטים מימין, 15% קבועים משמאל לאייקון העריכה, בלי קשר לתוכן
-export function DetailsLayout({ onEdit, editLabel, children, noBorder = false }) {
+// note + noteTitle: כשיש הערה, מתחת לעיפרון מופיע אייקון הערה שפותח אותה במסך גדול
+export function DetailsLayout({ onEdit, editLabel, children, noBorder = false, note = '', noteTitle = 'הערה' }) {
+  const [noteOpen, setNoteOpen] = useState(false);
   return (
     <div className={`flex px-3 py-2 text-sm text-slate-600 ${noBorder ? '' : 'border-t border-slate-100'}`}>
       <div className="w-[85%] min-w-0 space-y-1.5">{children}</div>
-      <div className="flex w-[15%] items-start justify-end">
+      <div className="flex w-[15%] flex-col items-end gap-1.5">
         <button
           type="button"
           onClick={onEdit}
@@ -58,7 +61,19 @@ export function DetailsLayout({ onEdit, editLabel, children, noBorder = false })
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
+        {note && (
+          <button
+            type="button"
+            onClick={() => setNoteOpen(true)}
+            className="rounded-lg border border-amber-300 bg-amber-50 p-1.5 text-amber-700 hover:bg-amber-100"
+            aria-label="הצג הערה"
+            title="הערה"
+          >
+            <StickyNote className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
+      {noteOpen && <NoteViewer title={noteTitle} notes={note} onClose={() => setNoteOpen(false)} />}
     </div>
   );
 }

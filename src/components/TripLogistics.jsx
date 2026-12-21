@@ -259,7 +259,7 @@ function LegPanel({ leg, open, onToggle }) {
 
 // כרטיס הזמנת טיסה: ריבוע אחד. הכותרת היא שם חברת התעופה (בלי פתיחה וסגירה), ובתוכה פאנל להלוך ופאנל לחזור שכל אחד נפתח לפרטי הקטע שלו.
 // כשלפחות קטע אחד פתוח, בתחתית הכרטיס מופיעים הפרטים המשותפים (85%) ואייקון העריכה (15%): קוד הזמנה, קישור, אנשי קשר והוצאות
-function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExpense, onEditExpense }) {
+function FlightCard({ flight, onEdit, expenses = [], onAddExpense, onEditExpense }) {
   const [openLegs, setOpenLegs] = useState({});
   const url = safeUrl(flight.link);
   const legs = getFlightLegs(flight);
@@ -285,7 +285,7 @@ function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExp
         ))}
         {anyOpen && (
           <div className="rounded-xl border border-slate-200 bg-white">
-            <DetailsLayout onEdit={() => onEdit(flight)} editLabel="עריכת הזמנת טיסה" noBorder>
+            <DetailsLayout onEdit={() => onEdit(flight)} editLabel="עריכת הזמנת טיסה" noBorder note={flight.notes} noteTitle="הערה להזמנת הטיסה">
               {flight.bookingRef && (
                 <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{flight.bookingRef}</span></div>
               )}
@@ -297,7 +297,6 @@ function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExp
                 </div>
               )}
               <ContactsView contacts={flight.contacts} />
-              {showNotes && flight.notes && <p className="whitespace-pre-wrap break-words">{flight.notes}</p>}
               <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'flight', id: flight.id, date: legs[0]?.depDate || '' })} onEdit={onEditExpense} />
             </DetailsLayout>
           </div>
@@ -309,7 +308,7 @@ function FlightCard({ flight, onEdit, showNotes = false, expenses = [], onAddExp
 
 // כרטיס רכב שכור, כמו כרטיס מלון: כותרת (חברה, איסוף והחזרה בתאריך ושעה, תקופת ביטול) שפותחת וסוגרת,
 // ובפתיחה הפרטים (85%) ואייקון העריכה (15%): כתובות עם ניווט, קוד הזמנה, קישורים, אנשי קשר והוצאות
-function CarCard({ car, onEdit, showNotes = false, expenses = [], onAddExpense, onEditExpense }) {
+function CarCard({ car, onEdit, expenses = [], onAddExpense, onEditExpense }) {
   const [open, setOpen] = useState(false);
   const url = safeUrl(car.link);
   const when = (label, date, time) =>
@@ -348,7 +347,7 @@ function CarCard({ car, onEdit, showNotes = false, expenses = [], onAddExpense, 
         {open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />}
       </button>
       {open && (
-        <DetailsLayout onEdit={onEdit} editLabel="עריכת רכב">
+        <DetailsLayout onEdit={onEdit} editLabel="עריכת רכב" note={car.notes} noteTitle={car.company ? `הערה · ${car.company}` : 'הערה לרכב'}>
           {place('מקום איסוף', car.pickupLocation)}
           {place('מקום החזרה', car.dropoffLocation)}
           {car.bookingRef && (
@@ -362,7 +361,6 @@ function CarCard({ car, onEdit, showNotes = false, expenses = [], onAddExpense, 
             </div>
           )}
           <ContactsView contacts={car.contacts} />
-          {showNotes && car.notes && <p className="whitespace-pre-wrap break-words">{car.notes}</p>}
           <ExpenseBox expenses={expenses} onAdd={() => onAddExpense({ kind: 'car', id: car.id, date: car.pickupDate || '' })} onEdit={onEditExpense} />
         </DetailsLayout>
       )}
@@ -371,7 +369,7 @@ function CarCard({ car, onEdit, showNotes = false, expenses = [], onAddExpense, 
 }
 
 // טיסות (רק בחו"ל) ורכבים: בלוק אחד בתוך מסך הטיול. ההוצאות של כל טיסה / רכב נמצאות בתוך הטופס שלהם
-export default function TripLogistics({ trip, familyRef, tripDays, showFlights, showCar = true, showNotes = false, expenses, onAddExpense, onEditExpense, onCloseNew }) {
+export default function TripLogistics({ trip, familyRef, tripDays, showFlights, showCar = true, expenses, onAddExpense, onEditExpense, onCloseNew }) {
   const [flightForm, setFlightForm] = useState(null); // { flight, isNew }
   const [carForm, setCarForm] = useState(null); // { car, isNew }
   const [flightsOpen, setFlightsOpen] = useState(false); // חלוניות סגורות כברירת מחדל
@@ -452,7 +450,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           >
             {flights.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם טיסות.</p>
-              : flights.map((f) => <FlightCard key={f.id} flight={f} showNotes={showNotes} expenses={scoped({ kind: 'flight', id: f.id })} onAddExpense={(scope) => onAddExpense({ ...scope, date: scope.date || trip.startDate })} onEditExpense={onEditExpense} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)}
+              : flights.map((f) => <FlightCard key={f.id} flight={f} expenses={scoped({ kind: 'flight', id: f.id })} onAddExpense={(scope) => onAddExpense({ ...scope, date: scope.date || trip.startDate })} onEditExpense={onEditExpense} onEdit={(x) => setFlightForm({ flight: { ...x }, isNew: false })} />)}
           </PanelStrip>
         </section>
       )}
@@ -469,7 +467,7 @@ export default function TripLogistics({ trip, familyRef, tripDays, showFlights, 
           >
             {cars.length === 0
               ? <p className="px-1 text-xs text-slate-400">עוד לא הוספתם רכב.</p>
-              : cars.map((c) => <CarCard key={c.id} car={c} showNotes={showNotes} expenses={scoped({ kind: 'car', id: c.id })} onAddExpense={(scope) => onAddExpense({ ...scope, date: scope.date || trip.startDate })} onEditExpense={onEditExpense} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)}
+              : cars.map((c) => <CarCard key={c.id} car={c} expenses={scoped({ kind: 'car', id: c.id })} onAddExpense={(scope) => onAddExpense({ ...scope, date: scope.date || trip.startDate })} onEditExpense={onEditExpense} onEdit={() => setCarForm({ car: { ...createEmptyCar(), ...c }, isNew: false })} />)}
           </PanelStrip>
         </section>
       )}
