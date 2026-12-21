@@ -328,11 +328,19 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
   const url = safeUrl(car.link);
   // ימי שכירות כולל יום האיסוף ויום ההחזרה
   const rentalDays = car.pickupDate && car.dropoffDate && car.dropoffDate >= car.pickupDate ? nightsBetween(car.pickupDate, car.dropoffDate) + 1 : 0;
-  const when = (label, date, time) =>
-    (date || time) && (
-      <span>
-        {label}{date ? formatShortDate(date) : ''} {time && <span className="font-bold text-rose-600">{time}</span>}
-      </span>
+  // שורה בכותרת: "איסוף מ-<מקום> · תאריך" ואחריו אייקון שעה אדום והשעה
+  const when = (label, location, date, time) =>
+    (location || date || time) && (
+      <div className="flex flex-wrap items-center gap-x-1.5">
+        <span className="font-semibold text-slate-700">{label}{location}</span>
+        {date && <span>· {formatShortDate(date)}</span>}
+        {time && (
+          <span className="inline-flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5 text-rose-600" />
+            <span className="font-bold text-rose-600">{time}</span>
+          </span>
+        )}
+      </div>
     );
   const place = (label, location) =>
     location && (
@@ -355,9 +363,9 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
             <Car className="h-4 w-4 shrink-0 text-purple-700" />
             <span className="break-words text-sm font-bold text-purple-900">רכב שכור{car.company ? ` · ${car.company}` : ''}</span>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-600">
-            {when('איסוף מ-', car.pickupDate, car.pickupTime)}
-            {when('החזרה ב-', car.dropoffDate, car.dropoffTime)}
+          <div className="mt-0.5 space-y-0.5 text-xs text-slate-600">
+            {when('איסוף מ-', car.pickupLocation, car.pickupDate, car.pickupTime)}
+            {when('החזרה ב-', car.dropoffLocation, car.dropoffDate, car.dropoffTime)}
           </div>
           {car.cancelDate && <div className="mt-1"><CancelChip date={car.cancelDate} alert={car.cancelAlert} /></div>}
         </div>
