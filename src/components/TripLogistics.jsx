@@ -222,7 +222,7 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
 function AirportNav({ code }) {
   if (!code) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 ps-4">
       <a href={mapsOpenUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
         <MapPin className="h-3.5 w-3.5" /> שדה תעופה {code}
       </a>
@@ -258,11 +258,19 @@ function LegPanel({ leg, open, onToggle }) {
             <div><span className="font-semibold text-slate-700">טיסה: </span>{[leg.airline, leg.flightNumber].filter(Boolean).join(' ')}</div>
           )}
           {(leg.depDate || leg.depTime) && (
-            <div><span className="font-semibold text-slate-700">המראה: </span>{leg.depDate ? formatShortDate(leg.depDate) : ''} {leg.depTime && <span className="font-bold text-rose-600">{leg.depTime}</span>}</div>
+            <div className="flex flex-wrap items-center gap-x-1.5">
+              <span className="font-semibold text-slate-700">המראה:</span>
+              {leg.depDate && <span>{formatShortDate(leg.depDate)}</span>}
+              {leg.depTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{leg.depTime}</span></span>}
+            </div>
           )}
           <AirportNav code={leg.from} />
           {(leg.arrDate || leg.arrTime) && (
-            <div><span className="font-semibold text-slate-700">נחיתה: </span>{leg.arrDate ? formatShortDate(leg.arrDate) : ''} {leg.arrTime && <span className="font-bold text-rose-600">{leg.arrTime}</span>}</div>
+            <div className="flex flex-wrap items-center gap-x-1.5">
+              <span className="font-semibold text-slate-700">נחיתה:</span>
+              {leg.arrDate && <span>{formatShortDate(leg.arrDate)}</span>}
+              {leg.arrTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{leg.arrTime}</span></span>}
+            </div>
           )}
           <AirportNav code={leg.to} />
         </div>
@@ -348,19 +356,33 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
         )}
       </div>
     );
-  // בפרטים: הניווט לפי הכתובת (ואם אין כתובת, לפי המקום)
-  const place = (label, address, location) => {
+  // בפרטים: שורת "איסוף: תאריך 🕒 שעה" ומתחתיה, מוזזת קצת, הכתובת עם ניווט (ואם אין כתובת, לפי המקום)
+  const place = (label, date, time, address, location) => {
     const target = address || location;
-    return target && (
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-        <span className="me-1.5 font-semibold text-slate-700">{label}:</span>
-        <a href={mapsOpenUrl(target)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-          <MapPin className="h-3.5 w-3.5" /> {target}
-        </a>
-        <span className="text-slate-400">/</span>
-        <a href={wazeUrl(target)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
-          Waze
-        </a>
+    if (!date && !time && !target) return null;
+    return (
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-x-1.5">
+          <span className="font-semibold text-slate-700">{label}:</span>
+          {date && <span>{formatShortDate(date)}</span>}
+          {time && (
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5 text-rose-600" />
+              <span className="font-bold text-rose-600">{time}</span>
+            </span>
+          )}
+        </div>
+        {target && (
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 ps-4">
+            <a href={mapsOpenUrl(target)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+              <MapPin className="h-3.5 w-3.5" /> {target}
+            </a>
+            <span className="text-slate-400">/</span>
+            <a href={wazeUrl(target)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
+              Waze
+            </a>
+          </div>
+        )}
       </div>
     );
   };
@@ -385,8 +407,8 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
           {rentalDays > 0 && (
             <div><span className="font-semibold text-slate-700">ימי שכירות: </span><span className="font-bold">{rentalDays}</span></div>
           )}
-          {place('איסוף', car.pickupAddress, car.pickupLocation)}
-          {place('החזרה', car.dropoffAddress, car.dropoffLocation)}
+          {place('איסוף', car.pickupDate, car.pickupTime, car.pickupAddress, car.pickupLocation)}
+          {place('החזרה', car.dropoffDate, car.dropoffTime, car.dropoffAddress, car.dropoffLocation)}
           {car.bookingRef && (
             <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{car.bookingRef}</span></div>
           )}
