@@ -222,7 +222,7 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
 function AirportNav({ code }) {
   if (!code) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 ps-4">
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 ps-2">
       <a href={mapsOpenUrl(`airport ${code}`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
         <MapPin className="h-3.5 w-3.5" /> שדה תעופה {code}
       </a>
@@ -373,7 +373,7 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
           )}
         </div>
         {target && (
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 ps-4">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 ps-2">
             <a href={mapsOpenUrl(target)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
               <MapPin className="h-3.5 w-3.5" /> {target}
             </a>
