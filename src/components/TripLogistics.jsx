@@ -238,7 +238,7 @@ function LegPanel({ leg, open, onToggle }) {
         {open ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />}
       </button>
       {open && (
-        <div className="space-y-1 border-t border-sky-100 px-3 py-2 text-xs text-slate-600">
+        <div className="space-y-1 border-t border-sky-100 px-3 py-2 text-sm text-slate-600">
           {(leg.airline || leg.flightNumber) && (
             <div><span className="font-semibold text-slate-700">טיסה: </span>{[leg.airline, leg.flightNumber].filter(Boolean).join(' ')}</div>
           )}

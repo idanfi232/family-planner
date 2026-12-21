@@ -46,7 +46,7 @@ const boxTitle = 'flex items-center gap-1 text-[11px] font-bold text-slate-600';
 // פרטים פתוחים (מלון, פעילות): 85% לפרטים מימין, 15% קבועים משמאל לאייקון העריכה, בלי קשר לתוכן
 export function DetailsLayout({ onEdit, editLabel, children, noBorder = false }) {
   return (
-    <div className={`flex px-3 py-2 text-xs text-slate-600 ${noBorder ? '' : 'border-t border-slate-100'}`}>
+    <div className={`flex px-3 py-2 text-sm text-slate-600 ${noBorder ? '' : 'border-t border-slate-100'}`}>
       <div className="w-[85%] min-w-0 space-y-1.5">{children}</div>
       <div className="flex w-[15%] items-start justify-end">
         <button
@@ -82,7 +82,7 @@ export function ExpenseBox({ expenses, onAdd, onEdit }) {
         )}
       </div>
       {expenses.length === 0 ? (
-        <div className="text-xs text-slate-400">אין הוצאות</div>
+        <div className="text-sm text-slate-400">אין הוצאות</div>
       ) : (
         <div className="mt-1 space-y-0.5">
           {expenses.map((e) => (
@@ -90,7 +90,7 @@ export function ExpenseBox({ expenses, onAdd, onEdit }) {
               key={e.id}
               type="button"
               onClick={() => onEdit?.(e)}
-              className="flex w-full items-center justify-between gap-2 text-start text-xs text-slate-700 hover:text-slate-900"
+              className="flex w-full items-center justify-between gap-2 text-start text-sm text-slate-700 hover:text-slate-900"
             >
               <span className="min-w-0 break-words font-semibold">{e.title}</span>
               <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
@@ -241,16 +241,21 @@ export function ContactsView({ contacts }) {
   const list = cleanContacts(contacts);
   if (list.length === 0) return null;
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-1.5 text-sm text-slate-600">
       {list.map((c) => (
-        <div key={c.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-600">
-          <UserRound className="h-4 w-4 shrink-0 text-slate-400" />
-          {c.name && <span className="font-semibold text-slate-700">{c.name}</span>}
-          {c.phones.map((p) => (
-            <a key={p} href={telHref(p)} dir="ltr" className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline">
-              <Phone className="h-4 w-4" />{p}
-            </a>
-          ))}
+        <div key={c.id}>
+          <div className="flex items-center gap-1.5">
+            <UserRound className="h-4 w-4 shrink-0 text-slate-400" />
+            <span className="font-semibold text-slate-700">{c.name || 'איש קשר'}</span>
+          </div>
+          {/* הטלפונים אחד מתחת לשני, מיושרים מתחת לשם */}
+          <div className="ps-[22px]">
+            {c.phones.map((p) => (
+              <a key={p} href={telHref(p)} dir="ltr" className="flex w-fit items-center gap-1.5 py-0.5 font-semibold text-emerald-700 hover:underline">
+                <Phone className="h-4 w-4 shrink-0" />{p}
+              </a>
+            ))}
+          </div>
         </div>
       ))}
     </div>

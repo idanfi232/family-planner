@@ -91,7 +91,7 @@ function FacilitiesView({ hotel }) {
           <div className="mb-0.5 font-semibold text-slate-700">{label}:</div>
           <div className="flex flex-wrap gap-1">
             {list.map((f) => (
-              <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{f}</span>
+              <span key={f} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{f}</span>
             ))}
           </div>
         </div>
