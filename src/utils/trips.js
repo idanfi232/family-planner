@@ -86,6 +86,20 @@ export const createEmptyLeg = (from = '', to = '', date = '') => ({
   arrTime: '',
 });
 
+// קונקשן בתוך קטע טיסה: שדה הביניים, הנחיתה בו וההמראה ממנו (עם החברה ומספר הטיסה של ההמשך)
+export const createEmptyConnection = () => ({
+  id: `conn_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+  airport: '',
+  arrDate: '',
+  arrTime: '',
+  depDate: '',
+  depTime: '',
+  airline: '',
+  flightNumber: '',
+});
+export const cleanConnections = (list) =>
+  (Array.isArray(list) ? list : []).filter((c) => c.airport || c.arrTime || c.depTime || c.flightNumber || c.airline);
+
 export const createEmptyFlight = (trip) => ({
   id: `flight_${Date.now()}`,
   outbound: createEmptyLeg('', '', trip.startDate || ''),

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plane, Car, Trash2, ExternalLink, MapPin, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plane, Car, Trash2, ExternalLink, MapPin, Clock, Plus, ChevronDown, ChevronUp } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import { ExpensesBlock } from './TripExpenses';
@@ -9,6 +9,8 @@ import { cleanContacts, mapsOpenUrl, wazeUrl } from '../utils/tripContacts';
 import {
   createEmptyFlight,
   createEmptyLeg,
+  createEmptyConnection,
+  cleanConnections,
   createEmptyCar,
   normalizeFlights,
   getFlightLegs,
@@ -58,6 +60,52 @@ function LegFields({ title, leg, onChange }) {
           <input type="time" value={leg.arrTime} onChange={(e) => set({ arrTime: e.target.value })} className={fieldClass} />
         </Field>
       </div>
+      <div className="space-y-2">
+        {(leg.connections || []).map((c, i) => {
+          const setConn = (patch) => set({ connections: leg.connections.map((x) => (x.id === c.id ? { ...x, ...patch } : x)) });
+          return (
+            <div key={c.id} className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/40 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-amber-900">קונקשן {i + 1}</span>
+                <button type="button" onClick={() => set({ connections: leg.connections.filter((x) => x.id !== c.id) })} className="rounded-lg p-1 text-rose-600 hover:bg-rose-50" aria-label="מחק קונקשן">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="שדה תעופה">
+                  <input value={c.airport} onChange={(e) => setConn({ airport: e.target.value })} placeholder="FRA" dir="ltr" className={fieldClass} />
+                </Field>
+                <span />
+                <Field label="תאריך נחיתה בקונקשן">
+                  <input type="date" value={c.arrDate} onChange={(e) => setConn({ arrDate: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="שעת נחיתה בקונקשן">
+                  <input type="time" value={c.arrTime} onChange={(e) => setConn({ arrTime: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="תאריך המראה מהקונקשן">
+                  <input type="date" value={c.depDate} onChange={(e) => setConn({ depDate: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="שעת המראה מהקונקשן">
+                  <input type="time" value={c.depTime} onChange={(e) => setConn({ depTime: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="חברת תעופה (המשך)">
+                  <input value={c.airline} onChange={(e) => setConn({ airline: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label="מספר טיסה (המשך)">
+                  <input value={c.flightNumber} onChange={(e) => setConn({ flightNumber: e.target.value })} dir="ltr" className={fieldClass} />
+                </Field>
+              </div>
+            </div>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => set({ connections: [...(leg.connections || []), createEmptyConnection()] })}
+          className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
+        >
+          <Plus className="h-3.5 w-3.5" /> הוסף קונקשן
+        </button>
+      </div>
       {(leg.from || leg.to) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
           {leg.from && <span className="inline-flex items-center gap-1">ניווט ל-{leg.from}: <NavLinks place={`airport ${leg.from}`} /></span>}
@@ -103,7 +151,7 @@ function FlightForm({ initial, isNew, trip, expenses, onAddExpense, onEditExpens
           <button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ ...f, outbound: f.outbound, inbound: hasReturn ? f.inbound : null, contacts: cleanContacts(f.contacts) })}
+            onClick={() => onSave({ ...f, outbound: { ...f.outbound, connections: cleanConnections(f.outbound.connections) }, inbound: hasReturn ? { ...f.inbound, connections: cleanConnections(f.inbound.connections) } : null, contacts: cleanContacts(f.contacts) })}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -265,6 +313,29 @@ function LegPanel({ leg, open, onToggle }) {
             </div>
           )}
           <AirportNav code={leg.from} />
+          {(leg.connections || []).map((c, i) => (
+            <div key={c.id} className="space-y-1 rounded-lg border border-amber-200 bg-amber-50/50 px-2.5 py-1.5">
+              <div className="font-semibold text-amber-900">קונקשן {(leg.connections || []).length > 1 ? i + 1 : ''}{c.airport ? ` · ${c.airport}` : ''}</div>
+              {(c.arrDate || c.arrTime) && (
+                <div className="flex flex-wrap items-center gap-x-1.5">
+                  <span className="font-semibold text-slate-700">נחיתה:</span>
+                  {c.arrDate && <span>{formatShortDate(c.arrDate)}</span>}
+                  {c.arrTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{c.arrTime}</span></span>}
+                </div>
+              )}
+              {(c.depDate || c.depTime) && (
+                <div className="flex flex-wrap items-center gap-x-1.5">
+                  <span className="font-semibold text-slate-700">המראה:</span>
+                  {c.depDate && <span>{formatShortDate(c.depDate)}</span>}
+                  {c.depTime && <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-rose-600" /><span className="font-bold text-rose-600">{c.depTime}</span></span>}
+                </div>
+              )}
+              {(c.airline || c.flightNumber) && (
+                <div><span className="font-semibold text-slate-700">טיסה: </span>{[c.airline, c.flightNumber].filter(Boolean).join(' ')}</div>
+              )}
+              <AirportNav code={c.airport} />
+            </div>
+          ))}
           {(leg.arrDate || leg.arrTime) && (
             <div className="flex flex-wrap items-center gap-x-1.5">
               <span className="font-semibold text-slate-700">נחיתה:</span>
