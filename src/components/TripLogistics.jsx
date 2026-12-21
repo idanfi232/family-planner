@@ -174,8 +174,14 @@ function CarForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEdi
         <input value={car.company} onChange={(e) => set({ company: e.target.value })} className={fieldClass} autoFocus={isNew} />
       </Field>
       <div className="grid grid-cols-2 gap-2">
-        <AddressField label="מקום איסוף" value={car.pickupLocation} onChange={(pickupLocation) => set({ pickupLocation })} />
-        <AddressField label="מקום החזרה" value={car.dropoffLocation} onChange={(dropoffLocation) => set({ dropoffLocation })} />
+        <Field label="מקום איסוף">
+          <input value={car.pickupLocation || ''} onChange={(e) => set({ pickupLocation: e.target.value })} placeholder="מוצג בכותרת, למשל נמל התעופה" className={fieldClass} />
+        </Field>
+        <Field label="מקום החזרה">
+          <input value={car.dropoffLocation || ''} onChange={(e) => set({ dropoffLocation: e.target.value })} placeholder="מוצג בכותרת" className={fieldClass} />
+        </Field>
+        <AddressField label="כתובת איסוף" value={car.pickupAddress} onChange={(pickupAddress) => set({ pickupAddress })} />
+        <AddressField label="כתובת החזרה" value={car.dropoffAddress} onChange={(dropoffAddress) => set({ dropoffAddress })} />
         <Field label="תאריך איסוף">
           <input type="date" value={car.pickupDate} min={first} max={last} onChange={(e) => set({ pickupDate: e.target.value })} className={fieldClass} />
         </Field>
@@ -342,19 +348,22 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
         )}
       </div>
     );
-  const place = (label, location) =>
-    location && (
+  // בפרטים: הניווט לפי הכתובת (ואם אין כתובת, לפי המקום)
+  const place = (label, address, location) => {
+    const target = address || location;
+    return target && (
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <span className="me-1.5 font-semibold text-slate-700">{label}:</span>
-        <a href={mapsOpenUrl(location)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-          <MapPin className="h-3.5 w-3.5" /> {location}
+        <a href={mapsOpenUrl(target)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
+          <MapPin className="h-3.5 w-3.5" /> {target}
         </a>
         <span className="text-slate-400">/</span>
-        <a href={wazeUrl(location)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
+        <a href={wazeUrl(target)} target="_blank" rel="noopener noreferrer" className="font-semibold text-sky-700 hover:underline">
           Waze
         </a>
       </div>
     );
+  };
   return (
     <div className="overflow-hidden rounded-2xl border-2 border-purple-300 bg-white shadow-2xs">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-start gap-2 bg-purple-50 p-3 text-start">
@@ -376,8 +385,8 @@ function CarCard({ car, onEdit, onSaveNote, expenses = [], onAddExpense, onEditE
           {rentalDays > 0 && (
             <div><span className="font-semibold text-slate-700">ימי שכירות: </span><span className="font-bold">{rentalDays}</span></div>
           )}
-          {place('מקום איסוף', car.pickupLocation)}
-          {place('מקום החזרה', car.dropoffLocation)}
+          {place('איסוף', car.pickupAddress, car.pickupLocation)}
+          {place('החזרה', car.dropoffAddress, car.dropoffLocation)}
           {car.bookingRef && (
             <div><span className="font-semibold text-slate-700">קוד הזמנה: </span><span dir="ltr" className="font-bold">{car.bookingRef}</span></div>
           )}
