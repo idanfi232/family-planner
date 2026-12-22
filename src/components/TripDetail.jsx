@@ -563,7 +563,7 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
 }
 
 // isGuest: הטיול שותף עם המשפחה הזו מקישור שיתוף. אורח עורך הכול חוץ ממחיקת הטיול, ניהול השיתוף והלו"ז של המשפחה הבעלים
-export default function TripDetail({ trip, members = [], familyRef, isGuest = false, onBack, onEdit }) {
+export default function TripDetail({ trip, members = [], familyRef, isGuest = false, onBack, onEdit, openBuilder = false, onBuilderOpened }) {
   const [activities, setActivities] = useState([]);
   const [hotelForm, setHotelForm] = useState(null); // { hotel, isNew }
   const [activityForm, setActivityForm] = useState(null); // { activity, isNew }
@@ -588,6 +588,12 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [plannerDate, setPlannerDate] = useState(null); // יום שבו פתוח מתכנן ה-AI
   const [builderOpen, setBuilderOpen] = useState(false); // בניית טיול עם AI
   const plannerEnabled = !isGuest && isPlannerEnabled(familyRef.id);
+  // אחרי "שמור ותכנן עם AI" בטופס הטיול
+  useEffect(() => {
+    if (!openBuilder) return;
+    if (plannerEnabled) setBuilderOpen(true);
+    onBuilderOpened?.();
+  }, [openBuilder, plannerEnabled, onBuilderOpened]);
   const [detailsOpen, setDetailsOpen] = useState(false); // פרטי הטיול מתחת לכותרת
   useBackHandler(detailsOpen, () => setDetailsOpen(false));
   useBackHandler(menuOpen, () => setMenuOpen(false));

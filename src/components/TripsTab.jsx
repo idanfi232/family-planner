@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X, Share2, AlarmClock } from 'lucide-react';
+import { Plus, Plane, MapPin, Users, CalendarDays, ChevronLeft, X, Share2, AlarmClock, Sparkles } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { useSharedTrips } from '../utils/tripData';
@@ -21,6 +21,7 @@ import {
   getLogisticsNeeds,
 } from '../utils/trips';
 import { useBackHandler } from '../utils/backStack';
+import { isPlannerEnabled } from '../utils/tripPlanner';
 
 const TYPE_BADGE = {
   abroad: 'bg-sky-100 text-sky-800',
@@ -162,7 +163,7 @@ function FamilyBlock({ family, isMine, editable, claimed, canRemove, members, pa
   );
 }
 
-function TripForm({ initial, members, isGuest, onClose, onSave }) {
+function TripForm({ initial, members, isGuest, canPlanAi, onClose, onSave }) {
   const uid = auth.currentUser?.uid;
   const [trip, setTrip] = useState(() => withFamilies(initial, uid));
   const myFamilyId = getMyFamilyId(trip, uid, isGuest);
@@ -190,8 +191,7 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
     set({ families: trip.families.filter((x) => x.id !== id), participants: trip.participants.filter((p) => p.familyId !== id) });
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const submit = (planWithAi) => {
     if (!canSave) return;
     const { expenseParties: _legacy, ...rest } = trip;
     onSave({
@@ -203,8 +203,15 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
         const count = trip.participants.filter((p) => p.familyId === f.id).length;
         return { ...f, name: f.name.trim(), memberCount: count || Number(f.memberCount) || 0 };
       }),
-    });
+    }, planWithAi);
   };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    submit(false);
+  };
+  // תכנון עם AI רלוונטי לטיול של כמה ימים עם לינה
+  const showAiButton = canPlanAi && !isGuest && !isDay;
 
   return (
     <form onSubmit={handleSubmit}>
@@ -223,6 +230,16 @@ function TripForm({ initial, members, isGuest, onClose, onSave }) {
             >
               שמור
             </button>
+            {showAiButton && (
+              <button
+                type="button"
+                disabled={!canSave}
+                onClick={() => submit(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700 disabled:bg-slate-300"
+              >
+                <Sparkles className="h-4 w-4" /> שמור ותכנן עם AI
+              </button>
+            )}
           </>
         }
       >
@@ -398,6 +415,7 @@ export default function TripsTab({ members, familyRef, userUid }) {
   const isLoading = isLoadingOwn || shared.loading;
   const [selectedId, setSelectedId] = useState(null);
   const [formTrip, setFormTrip] = useState(null);
+  const [builderTripId, setBuilderTripId] = useState(null); // טיול שאחרי השמירה נפתח בו התכנון עם AI
   useBackHandler(trips.some((t) => t.id === selectedId), () => setSelectedId(null));
 
   useEffect(() => {
@@ -432,11 +450,15 @@ export default function TripsTab({ members, familyRef, userUid }) {
     [selectedFamilyId, familyRef]
   );
 
-  const handleSaveTrip = async (trip) => {
+  const handleSaveTrip = async (trip, planWithAi = false) => {
     try {
       const { _familyId, ...data } = trip;
       await setDoc(doc(_familyId ? doc(db, 'families', _familyId) : familyRef, 'trips', trip.id), data);
       setFormTrip(null);
+      if (planWithAi) {
+        setBuilderTripId(trip.id);
+        setSelectedId(trip.id);
+      }
     } catch (err) {
       console.error('Error saving trip:', err);
       alert('שגיאה בשמירת הטיול.');
@@ -453,8 +475,10 @@ export default function TripsTab({ members, familyRef, userUid }) {
           isGuest={Boolean(selected._familyId)}
           onBack={() => setSelectedId(null)}
           onEdit={() => setFormTrip({ ...selected })}
+          openBuilder={builderTripId === selected.id}
+          onBuilderOpened={() => setBuilderTripId(null)}
         />
-        {formTrip && <TripForm initial={formTrip} members={members} isGuest={Boolean(selected?._familyId)} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
+        {formTrip && <TripForm initial={formTrip} members={members} isGuest={Boolean(selected?._familyId)} canPlanAi={Boolean(familyRef) && isPlannerEnabled(familyRef.id)} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
       </>
     );
   }
@@ -500,7 +524,7 @@ export default function TripsTab({ members, familyRef, userUid }) {
         </>
       )}
 
-      {formTrip && <TripForm initial={formTrip} members={members} isGuest={Boolean(selected?._familyId)} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
+      {formTrip && <TripForm initial={formTrip} members={members} isGuest={Boolean(selected?._familyId)} canPlanAi={Boolean(familyRef) && isPlannerEnabled(familyRef.id)} onClose={() => setFormTrip(null)} onSave={handleSaveTrip} />}
     </div>
   );
 }
