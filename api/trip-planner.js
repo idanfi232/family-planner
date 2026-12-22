@@ -88,6 +88,7 @@ function parseRequest(body) {
       month: MONTHS[m - 1] || '',
       origin: place(c.origin),
       destination: place(c.destination),
+      hotel: c.hotel && typeof c.hotel === 'object' && text(c.hotel.address, 200) ? { name: text(c.hotel.name, 120), address: text(c.hotel.address, 200) } : null,
       adults,
       childAges,
       existingActivities: list(c.existingActivities, 15, 80),
@@ -136,11 +137,14 @@ function buildPrompt(r) {
     if (r.maxMinutes) lines.push(`מגבלת סטייה: כל עצירה חייבת לדרוש סטייה של עד ${r.maxMinutes} דקות מהדרך. אל תחרוג מכך.`);
   } else {
     const area = c.destination.place || c.destination.name || 'המקום';
+    // נקודת המוצא למרחק: המלון (לפי הכתובת) אם יש, אחרת האזור
+    const from = c.hotel ? `המלון (${c.hotel.address})` : area;
     lines.push(`הצע פעילויות באזור ${area}.`);
     lines.push(
       r.maxMinutes
-        ? `מגבלת מרחק: כל הצעה חייבת להיות במרחק נסיעה של עד ${r.maxMinutes} דקות מ${area}. אל תחרוג מכך. לכל הצעה ציין distanceMinutes: זמן נסיעה משוער ברכב מ${area}.`
-        : `לכל הצעה ציין distanceMinutes: זמן נסיעה משוער ברכב מ${area}, והעדף מקומות קרובים.`
+        ? `מגבלת מרחק: כל הצעה חייבת להיות במרחק נסיעה של עד ${r.maxMinutes} דקות מ${from}. אל תחרוג מכך.`
+        : `העדף מקומות קרובים ל${from}.`,
+      `לכל הצעה ציין distanceMinutes (זמן נסיעה משוער ברכב) ו-distanceKm (מרחק משוער בק"מ) מ${from}. אלה הערכות, אל תדייק יותר מדי.`
     );
   }
   if (c.existingActivities.length) lines.push(`כבר מתוכנן באותו יום (אל תציע דברים דומים): ${c.existingActivities.join('; ')}.`);
@@ -186,6 +190,7 @@ const SCHEMA = {
           estimateCurrency: { type: 'STRING', enum: CURRENCY_CODES },
           detourMinutes: nullableNumber,
           distanceMinutes: nullableNumber,
+          distanceKm: nullableNumber,
           positionHint: { type: 'STRING' },
         },
         required: ['name', 'description', 'category', 'duration'],
@@ -218,6 +223,7 @@ function cleanSuggestions(raw, searchType) {
         estimate: amount !== null && currency ? { amount, currency } : null,
         detourMinutes: route ? num(s.detourMinutes) : null,
         distanceMinutes: route ? null : num(s.distanceMinutes),
+        distanceKm: route ? null : num(s.distanceKm),
         positionHint: route ? text(s.positionHint, 120) : '',
       };
     })

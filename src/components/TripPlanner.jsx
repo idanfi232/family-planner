@@ -9,6 +9,7 @@ import {
   DISTANCE_OPTIONS,
   distanceLabel,
   siteSearchUrl,
+  mapsFromHotelUrl,
   getPlannerMembers,
   defaultMemberIds,
   getPeople,
@@ -21,7 +22,7 @@ import {
 
 // מתכנן טיול (AI): רעיונות לאטרקציות באזור המלון או בדרך, והוספה ליום.
 // ההצעות הן הערכות של המודל. שעות ומחירים בודקים בחיפוש גוגל (כפתור), לא נשמרים מהאינטרנט
-function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd }) {
+function SuggestionCard({ s, date, searchType, origin, destination, hotelAddress, added, onAdd }) {
   const route = searchType === 'along_route';
   const placeName = destination.place || origin.place;
   return (
@@ -44,8 +45,10 @@ function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd
         {route && s.detourMinutes !== null && s.detourMinutes !== undefined && (
           <span className="rounded-full bg-purple-100 px-2 py-0.5 text-purple-800">כ-{s.detourMinutes} דק׳ סטייה</span>
         )}
-        {!route && s.distanceMinutes !== null && s.distanceMinutes !== undefined && (
-          <span className="rounded-full bg-purple-100 px-2 py-0.5 text-purple-800">כ-{s.distanceMinutes} דק׳ נסיעה מהאזור</span>
+        {!route && (s.distanceMinutes != null || s.distanceKm != null) && (
+          <span className="rounded-full bg-purple-100 px-2 py-0.5 text-purple-800">
+            {[s.distanceMinutes != null ? `כ-${s.distanceMinutes} דק׳` : '', s.distanceKm != null ? `${s.distanceKm} ק״מ` : ''].filter(Boolean).join(' · ')} {hotelAddress ? 'מהמלון (הערכה)' : 'מהאזור (הערכה)'}
+          </span>
         )}
       </div>
       {route && s.positionHint && <p className="text-[11px] font-semibold text-purple-800">{s.positionHint}</p>}
@@ -66,6 +69,16 @@ function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd
         >
           <ExternalLink className="h-3.5 w-3.5" /> האתר
         </a>
+        {!route && hotelAddress && (
+          <a
+            href={mapsFromHotelUrl(hotelAddress, s.name, placeName)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            <Route className="h-3.5 w-3.5" /> מהמלון במפות
+          </a>
+        )}
         <a
           href={route ? mapsRouteUrl(origin, destination, s) : mapsPlaceUrl(s.name, placeName)}
           target="_blank"
@@ -109,6 +122,8 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const route = searchType === 'along_route';
+  // המרחק מחושב מהמלון רק כשהאזור לא שונה ידנית ממיקום המלון
+  const hotelForDistance = dayContext.hotel && destination.trim() === (dayContext.destination.place || dayContext.destination.name) ? dayContext.hotel : null;
   const people = getPeople(items, memberIds);
   const peopleLabel = describePeople(people);
   const kidsFriendly = kidsOverride ?? people.childAges.length > 0; // ברירת מחדל: מסומן כשיש ילדים בקבוצה
@@ -131,6 +146,7 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
         searchType,
         origin: { name: route ? origin.trim() : '', place: route ? origin.trim() : '' },
         destination: { name: destination.trim(), place: destination.trim() },
+        hotel: hotelForDistance,
       };
       const result = await fetchSuggestions({
         familyId,
@@ -315,6 +331,7 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
               searchType={searchType}
               origin={endpoints.origin}
               destination={endpoints.destination}
+              hotelAddress={hotelForDistance?.address || ''}
               added={added.has(s.id)}
               onAdd={() => {
                 onAdd(s, { familyIds, searchType, place: route ? '' : destination.trim() });

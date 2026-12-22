@@ -114,17 +114,20 @@ export const getDayPlannerContext = (trip, date, { days, hotels, byHotel }) => {
   const arrival = legs.find((l) => l.arrDate === date && l.to);
   const departure = idx === days.length - 1 ? legs.find((l) => l.depDate === date && l.from) : null;
   const hotelPoint = hotel ? { name: hotel.name, place: placeOf(hotel) } : { name: '', place: '' };
+  // נקודת המוצא למרחק מהמלון: הכתובת, ובלי כתובת שם המלון והעיר
+  const hotelInfo = hotel ? { name: hotel.name || '', address: hotel.address || [hotel.name, hotel.destination].filter(Boolean).join(' ') } : null;
+  const withHotel = (ctx) => ({ ...ctx, hotel: hotelInfo });
 
   if (hotel && prevHotel && hotel.id !== prevHotel.id) {
-    return { searchType: 'along_route', origin: { name: prevHotel.name, place: placeOf(prevHotel) }, destination: hotelPoint };
+    return withHotel({ searchType: 'along_route', origin: { name: prevHotel.name, place: placeOf(prevHotel) }, destination: hotelPoint });
   }
   if (hotel && arrival) {
-    return { searchType: 'along_route', origin: { name: `שדה התעופה ${arrival.to}`, place: arrival.to }, destination: hotelPoint };
+    return withHotel({ searchType: 'along_route', origin: { name: `שדה התעופה ${arrival.to}`, place: arrival.to }, destination: hotelPoint });
   }
   if (hotel && departure) {
-    return { searchType: 'along_route', origin: hotelPoint, destination: { name: `שדה התעופה ${departure.from}`, place: departure.from } };
+    return withHotel({ searchType: 'along_route', origin: hotelPoint, destination: { name: `שדה התעופה ${departure.from}`, place: departure.from } });
   }
-  return { searchType: 'around_stay', origin: { name: '', place: '' }, destination: hotelPoint };
+  return withHotel({ searchType: 'around_stay', origin: { name: '', place: '' }, destination: hotelPoint });
 };
 
 // חיפוש האתר הרשמי של המקום (בלי כתובת מומצאת: למודל אין גישה לרשת, אז פותחים חיפוש)
@@ -136,6 +139,10 @@ export const googleSearchUrl = (name, place, date) => {
   const q = `${name} ${place || ''} שעות פתיחה ומחירי כניסה ${date ? date.split('-').reverse().join('/') : ''}`.replace(/\s+/g, ' ').trim();
   return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 };
+
+// מסלול במפות מהמלון אל המקום: זמן ומרחק אמיתיים (ההערכה של ה-AI היא רק הערכה)
+export const mapsFromHotelUrl = (hotelAddress, name, place) =>
+  `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(hotelAddress)}&destination=${encodeURIComponent([name, place].filter(Boolean).join(' '))}&travelmode=driving`;
 
 export const mapsPlaceUrl = (name, place) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, place].filter(Boolean).join(' '))}`;
@@ -184,6 +191,7 @@ export const fetchSuggestions = async ({ familyId, trip, date, dayContext, peopl
           date,
           origin: dayContext.origin,
           destination: dayContext.destination,
+          hotel: dayContext.hotel || null,
           people,
           existingActivities,
           exclude,
