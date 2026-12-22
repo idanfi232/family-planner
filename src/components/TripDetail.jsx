@@ -816,7 +816,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   // ביטול תכנון AI: מסיר רק מה שה-AI יצר ועדיין לא הוחלף בידי המשתמש
   const hasAiPlan = (trip.hotels || []).some((h) => h.aiPlanId) || activities.some((a) => a.aiPlanId);
   const removeAiPlan = () => {
-    if (!window.confirm('למחוק את מה שנוצר בתכנון ה-AI (מלונות זמניים ופעילויות נסיעה שלא שונו)? מה שהוספתם בעצמכם לא יימחק.')) return;
+    if (!window.confirm('למחוק את מה שנוצר בתכנון ה-AI: מלונות זמניים שלא הושלמו וכל הפעילויות שה-AI יצר (גם אם שינתם בהן שעה או שם)? מה שהוספתם בעצמכם לא יימחק.')) return;
     guard(async () => {
       await updateDoc(tripRef, { hotels: (trip.hotels || []).filter((h) => !h.aiPlanId) });
       const mine = activities.filter((a) => a.aiPlanId);

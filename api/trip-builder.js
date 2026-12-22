@@ -1,6 +1,7 @@
 // פונקציית שרת (Vercel): בניית טיול עם AI (Gemini, בלי חיפוש ברשת).
 // מצב "route": מסלול ברמת ערים ולילות למקטעים הפנויים בטיול (לילות שכבר יש בהם מלון נשארים כמו שהם).
 // מצב "legs": הערכת נסיעה בין ערים סמוכות (זמן, מרחק, שעת יציאה מומלצת).
+// מצב "days": פעילויות עם שעות לימים של עצירה אחת (בלי ארוחות); הימים עם פעילויות קיימות נשלחים כנתון קבוע.
 // כל התוצאות הן הערכות של המודל (ללא נתוני תנועה חיים), והלקוח מסמן אותן כך.
 // נשלחים רק מספרי מבוגרים, גילאי ילדים, מקומות ותאריכים. לא שמות של בני משפחה.
 
@@ -13,6 +14,8 @@ const PACE_TEXT = {
   normal: 'קצב רגיל (3 עד 4 פעילויות ביום)',
   packed: 'קצב עמוס (5 פעילויות ומעלה ביום)',
 };
+const PACE_COUNT = { relaxed: [1, 2], normal: [3, 4], packed: [5, 6] };
+const DAY_KINDS = ['full', 'arrival', 'departure', 'move'];
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -181,6 +184,124 @@ function cleanRoute(raw, segments) {
   return out;
 }
 
+// ---------- ימים בעצירה ----------
+
+function parseDays(b) {
+  const c = b.context && typeof b.context === 'object' ? b.context : {};
+  const city = text(c.city, 100);
+  if (!city) throw new HttpError(400, 'bad_city');
+  const days = (Array.isArray(c.days) ? c.days : []).slice(0, 16).map((d) => {
+    const date = text(d?.date, 10);
+    if (!isDate(date)) throw new HttpError(400, 'bad_date');
+    return {
+      date,
+      kind: DAY_KINDS.includes(d.kind) ? d.kind : 'full',
+      notes: list(d.notes, 6, 160),
+      existing: (Array.isArray(d.existing) ? d.existing : []).slice(0, 12).map((e) => ({ time: text(e?.time, 5), title: text(e?.title, 100) })).filter((e) => e.title),
+    };
+  });
+  if (days.length === 0) throw new HttpError(400, 'no_days');
+  const month = MONTHS[Number(days[0].date.slice(5, 7)) - 1] || '';
+  return {
+    familyId: parseCommon(b),
+    context: {
+      city,
+      days,
+      month,
+      tripType: TRIP_TYPES.includes(c.tripType) ? c.tripType : 'abroad',
+      interests: parseInterests(c.interests),
+      kidsFriendly: c.kidsFriendly === true,
+      ...parsePeople(c.people),
+      pace: Object.hasOwn(PACE_TEXT, c.pace) ? c.pace : 'normal',
+      transport: c.transport === 'public' ? 'public' : 'car',
+      avoid: list(c.avoid, 10, 80),
+      userPrompt: text(c.userPrompt, 400),
+    },
+  };
+}
+
+const KIND_TEXT = {
+  full: 'יום מלא',
+  arrival: 'יום הגעה לטיול (התחל אחרי הנחיתה וההגעה למלון)',
+  departure: 'יום יציאה (סיים מוקדם מספיק לפני הטיסה או היציאה)',
+  move: 'יום מעבר מעיר אחרת (יש נסיעה בבוקר, תכנן פחות והתחל אחרי ההגעה)',
+};
+
+function buildDaysPrompt({ context: c }) {
+  const [lo, hi] = PACE_COUNT[c.pace];
+  const lines = [
+    `תכנן פעילויות עם שעות לימים של טיול משפחתי ב${c.city}. חודש ${c.month}: התחשב בעונה, באורך היום ובמזג האוויר.`,
+    `המשתתפים: ${peopleText(c)}.${c.kidsFriendly ? ' הפעילויות צריכות להתאים לילדים.' : ''}`,
+    `${PACE_TEXT[c.pace]}: ${lo} עד ${hi} פעילויות ביום מלא (פחות ביום הגעה, יציאה ומעבר).`,
+    c.transport === 'car' ? 'התחבורה: רכב.' : 'התחבורה: תחבורה ציבורית והליכה.',
+  ];
+  if (c.interests.length) lines.push(`מה חשוב: ${c.interests.map((i) => INTEREST_TEXT[i]).join(', ')}.`);
+  if (c.avoid.length) lines.push(`להימנע מ: ${c.avoid.join('; ')}.`);
+  if (c.userPrompt) lines.push(`בקשה נוספת של המשתמש (חשובה): ${c.userPrompt}`);
+  lines.push('', 'הימים:');
+  c.days.forEach((d) => {
+    lines.push(`- ${d.date} (${dateText(d.date)}): ${KIND_TEXT[d.kind]}.`);
+    d.notes.forEach((n) => lines.push(`  נתון קבוע: ${n}`));
+    if (d.existing.length) lines.push(`  כבר מתוכנן ביום הזה (אל תחזור עליו ואל תחפוף לו): ${d.existing.map((e) => `${e.time || 'ללא שעה'} ${e.title}`).join('; ')}`);
+  });
+  lines.push(
+    '',
+    'לכל יום החזר רשימת פעילויות לפי סדר השעות. לכל פעילות: time (HH:MM, התחלה), title (שם קצר וברור של האטרקציה או המקום, שאפשר לחפש במפות), durationMinutes (משך משוער), description (משפט אחד).',
+    'אל תכלול ארוחות, מסעדות או קפה כפעילות. השעות ריאליות, בין 08:00 ל-22:00, עם זמן הגעה בין המקומות, בלי חפיפות, ובסדר גיאוגרפי הגיוני (פעילויות קרובות באותו יום).',
+    'אל תמציא מקומות. ההצעות הן הערכות, והמשתמש יבדוק שעות פתיחה ומחירים.'
+  );
+  return lines.join('\n');
+}
+
+const DAYS_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    days: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          date: { type: 'STRING' },
+          activities: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: { time: { type: 'STRING' }, title: { type: 'STRING' }, durationMinutes: { type: 'NUMBER' }, description: { type: 'STRING' } },
+              required: ['time', 'title'],
+            },
+          },
+        },
+        required: ['date', 'activities'],
+      },
+    },
+  },
+  required: ['days'],
+};
+
+function cleanDays(raw, days) {
+  const out = {};
+  days.forEach((d) => {
+    const entry = (Array.isArray(raw?.days) ? raw.days : []).find((x) => text(x?.date, 10) === d.date);
+    const seen = new Set();
+    const acts = (Array.isArray(entry?.activities) ? entry.activities : [])
+      .map((a) => {
+        const dur = Math.round(Number(a?.durationMinutes));
+        const time = text(a?.time, 5);
+        return {
+          time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '',
+          title: text(a?.title, 100),
+          durationMinutes: dur > 0 && dur <= 720 ? dur : null,
+          description: text(a?.description, 240),
+        };
+      })
+      .filter((a) => a.title && !seen.has(a.title) && seen.add(a.title))
+      .slice(0, 8)
+      .sort((a, b) => a.time.localeCompare(b.time));
+    out[d.date] = acts;
+  });
+  return out;
+}
+
 // ---------- נסיעות בין ערים ----------
 
 function buildLegsPrompt({ context: c }) {
@@ -257,6 +378,11 @@ export default async function handler(req, res) {
       await checkAccess(req, request.familyId);
       const raw = await askGemini(buildLegsPrompt(request), LEGS_SCHEMA, { temperature: 0.3 });
       res.status(200).json({ legs: cleanLegs(raw, request.context.pairs.length) });
+    } else if (body.mode === 'days') {
+      const request = parseDays(body);
+      await checkAccess(req, request.familyId);
+      const raw = await askGemini(buildDaysPrompt(request), DAYS_SCHEMA, { temperature: 0.7 });
+      res.status(200).json({ days: cleanDays(raw, request.context.days) });
     } else {
       throw new HttpError(400, 'bad_mode');
     }
