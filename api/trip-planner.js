@@ -7,12 +7,29 @@ const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MO
 
 export const config = { maxDuration: 30 };
 
-const CATEGORIES = ['nature', 'museum', 'adventure', 'city', 'food', 'indoor'];
+const CATEGORIES = ['nature', 'museum', 'adventure', 'city', 'food', 'indoor', 'shopping', 'beach', 'history', 'amusement'];
 const CURRENCY_CODES = ['ILS', 'USD', 'EUR', 'GBP', 'CHF', 'CZK', 'HUF', 'PLN', 'RON', 'SEK', 'NOK', 'DKK'];
 const SEARCH_TYPES = ['around_stay', 'along_route'];
 const STOP_TYPES = ['any', 'short_break', 'half_day', 'food_picnic'];
 const TRIP_TYPES = ['abroad', 'domestic_overnight', 'domestic_day'];
 const WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+
+// בחירות מהירות מהלקוח (רק מזהים מוכרים נכנסים לבקשה)
+const INTEREST_TEXT = {
+  shopping: 'קניות (רחובות ואזורי קניות)',
+  mall: 'קניון',
+  market: 'שוק מקומי',
+  historical: 'אתר היסטורי',
+  old_city: 'עיר עתיקה',
+  beach: 'חוף ים',
+  attraction: 'אטרקציה',
+  luna_park: 'לונה פארק / פארק שעשועים',
+  rainy: 'מתאים ליום גשום (מקורה)',
+  water_park: 'פארק מים',
+  nature: 'טבע ונופים',
+  museum: 'מוזיאון',
+  free: 'משהו חינם או זול',
+};
 
 const STOP_TYPE_TEXT = {
   any: 'כל סוג עצירה',
@@ -59,6 +76,8 @@ function parseRequest(body) {
     searchType: SEARCH_TYPES.includes(b.searchType) ? b.searchType : 'around_stay',
     stopType: STOP_TYPES.includes(b.stopType) ? b.stopType : 'any',
     userPrompt: text(b.userPrompt, 300),
+    interests: (Array.isArray(b.interests) ? b.interests : []).filter((i) => Object.hasOwn(INTEREST_TEXT, i)).filter((i, n, arr) => arr.indexOf(i) === n).slice(0, 13),
+    kidsFriendly: b.kidsFriendly === true,
     context: {
       tripType: TRIP_TYPES.includes(c.tripType) ? c.tripType : 'abroad',
       date,
@@ -114,9 +133,20 @@ function buildPrompt(r) {
   }
   if (c.existingActivities.length) lines.push(`כבר מתוכנן באותו יום (אל תציע דברים דומים): ${c.existingActivities.join('; ')}.`);
   if (c.exclude.length) lines.push(`כבר הוצעו (אל תחזור עליהם): ${c.exclude.join('; ')}.`);
+  if (r.interests.length) {
+    lines.push(
+      `סוגי הפעילות שהמשתמש בחר: ${r.interests.map((i) => INTEREST_TEXT[i]).join(', ')}.`,
+      r.interests.length > 1 ? 'פזר את ההצעות בין הסוגים שנבחרו, ולפחות הצעה אחת מכל סוג אם יש מקום מתאים.' : 'כל ההצעות צריכות להיות מהסוג שנבחר.'
+    );
+  }
+  if (r.kidsFriendly) {
+    lines.push(c.childAges.length ? 'חובה: כל ההצעות צריכות להתאים לילדים בגילאים שצוינו (בטיחות, משך, עניין).' : 'חובה: כל ההצעות צריכות להתאים לילדים.');
+  } else if (c.childAges.length) {
+    lines.push('יש ילדים בקבוצה, אבל לא חובה שכל הצעה תהיה ייעודית לילדים; ודא שאין בהן דבר שאינו מתאים להם.');
+  }
   if (r.userPrompt) lines.push(`בקשת המשתמש (חשוב לה לקבל עדיפות): ${r.userPrompt}`);
   lines.push(
-    'החזר 4 עד 6 הצעות מגוונות, מתאימות לגילאי הילדים.',
+    'החזר 4 עד 6 הצעות מגוונות, מתאימות להרכב המשתתפים, לתאריך ולמיקום שצוינו, ולכל הבחירות והבקשות שלמעלה.',
     'כללים: כל הטקסט בעברית. שם ההצעה בעברית ואחריו השם המקומי המקורי בסוגריים. התיאור 1 עד 2 משפטים קצרים.',
     'estimate הוא מחיר כניסה כולל לכל המשתתפים שצוינו, במטבע המקומי. אם הכניסה חינמית: 0. אם אינך יודע: null. אל תנחש במדויק.',
     'openingHours רק אם ידוע לך בביטחון מה השעות הרגילות; אחרת מחרוזת ריקה. אל תמציא מקומות שאינך בטוח שקיימים.'

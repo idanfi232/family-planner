@@ -15,6 +15,10 @@ export const CATEGORY_LABELS = {
   city: 'עיר',
   food: 'אוכל',
   indoor: 'מקורה',
+  shopping: 'קניות',
+  beach: 'חוף',
+  history: 'היסטוריה',
+  amusement: 'לונה פארק',
 };
 
 export const STOP_TYPES = [
@@ -24,21 +28,36 @@ export const STOP_TYPES = [
   { id: 'food_picnic', name: 'אוכל / פיקניק' },
 ];
 
-export const QUICK_PROMPTS = ['מתאים ליום גשום', 'פארק מים', 'טבע ונופים', 'מוזיאון לילדים', 'משהו חינם'];
+// בחירות מהירות (אפשר כמה יחד). ה-id נשלח לשרת, שמתרגם אותו לתיאור בבקשה למודל
+export const INTERESTS = [
+  { id: 'shopping', name: 'קניות' },
+  { id: 'mall', name: 'קניון' },
+  { id: 'market', name: 'שוק' },
+  { id: 'historical', name: 'אתר היסטורי' },
+  { id: 'old_city', name: 'עיר עתיקה' },
+  { id: 'beach', name: 'חוף' },
+  { id: 'attraction', name: 'אטרקציה' },
+  { id: 'luna_park', name: 'לונה פארק' },
+  { id: 'rainy', name: 'מתאים ליום גשום' },
+  { id: 'water_park', name: 'פארק מים' },
+  { id: 'nature', name: 'טבע ונופים' },
+  { id: 'museum', name: 'מוזיאון' },
+  { id: 'free', name: 'משהו חינם' },
+];
 
 const hasAge = (p) => p.age !== undefined && p.age !== null && p.age !== '' && Number.isFinite(Number(p.age));
 
-// מי יוצא: משתתפים של המשפחות שנבחרו. גיל מתחת ל-18 = ילד; בלי גיל = מבוגר.
-// משפחה בלי משתתפים רשומים נספרת לפי "כמה אנשים" (מבוגרים)
-export const getPeople = (trip, familyIds, members = []) => {
+// מי אפשר לבחור ליציאה: כל משתתפי הטיול (שם מקומי בלבד, השם לא נשלח ל-AI). גיל מתחת ל-18 = ילד; בלי גיל = מבוגר.
+// משפחה בלי משתתפים רשומים מופיעה כפריט אחד לפי "כמה אנשים" (מבוגרים)
+export const getPlannerMembers = (trip, members = []) => {
   const parties = getParties(trip);
   const homeId = trip.homeFamilyId || parties[0]?.id;
-  let adults = 0;
-  const childAges = [];
-  familyIds.forEach((fid) => {
-    const mine = (trip.participants || []).filter((p) => (p.familyId || homeId) === fid);
+  const items = [];
+  parties.forEach((party) => {
+    const mine = (trip.participants || []).filter((p) => (p.familyId || homeId) === party.id);
     if (mine.length === 0) {
-      adults += Math.max(0, Math.round(Number(parties.find((p) => p.id === fid)?.memberCount) || 0));
+      const count = Math.max(0, Math.round(Number(party.memberCount) || 0));
+      if (count > 0) items.push({ id: `fam_${party.id}`, name: `${party.name || 'משפחה'} (${count})`, familyId: party.id, age: null, count });
       return;
     }
     mine.forEach((p) => {
@@ -46,9 +65,25 @@ export const getPeople = (trip, familyIds, members = []) => {
       const member = p.memberId ? members.find((m) => m.id === p.memberId) : null;
       const fromBirth = member ? ageOnDate(member.birthDate, trip.startDate) : null;
       const age = fromBirth !== null ? fromBirth : hasAge(p) ? Math.round(Number(p.age)) : null;
-      if (age !== null && age < 18) childAges.push(age);
-      else adults += 1;
+      items.push({ id: p.id, name: p.name || 'משתתף', familyId: party.id, age: age !== null && age < 18 ? age : null, count: 1 });
     });
+  });
+  return items;
+};
+
+// ברירת המחדל: משתתפי המשפחה שלי (ואם אין, כולם)
+export const defaultMemberIds = (items, myFamilyId) => {
+  const mine = items.filter((i) => i.familyId === myFamilyId);
+  return (mine.length ? mine : items).map((i) => i.id);
+};
+
+// הרכב הקבוצה שנבחרה: מבוגרים וגילאי ילדים (נשלח ל-AI)
+export const getPeople = (items, selectedIds) => {
+  let adults = 0;
+  const childAges = [];
+  items.filter((i) => selectedIds.includes(i.id)).forEach((i) => {
+    if (i.age !== null) childAges.push(i.age);
+    else adults += i.count;
   });
   return { adults, childAges };
 };
@@ -113,11 +148,10 @@ export const ERROR_TEXT = {
 const supportedCurrency = (code) => CURRENCIES.some((c) => c.code === code);
 
 // קריאה לשרת. מחזיר { suggestions: [...] } או זורק Error עם הודעה בעברית
-export const fetchSuggestions = async ({ familyId, trip, date, dayContext, familyIds, members, userPrompt, stopType, exclude, existingActivities, signal }) => {
+export const fetchSuggestions = async ({ familyId, trip, date, dayContext, people, interests, kidsFriendly, userPrompt, stopType, exclude, existingActivities, signal }) => {
   const user = auth.currentUser;
   if (!user) throw new Error(ERROR_TEXT.unauthorized);
   const token = await user.getIdToken();
-  const people = getPeople(trip, familyIds, members);
   let res;
   try {
     res = await fetch('/api/trip-planner', {
@@ -130,6 +164,8 @@ export const fetchSuggestions = async ({ familyId, trip, date, dayContext, famil
         searchType: dayContext.searchType,
         stopType,
         userPrompt,
+        interests,
+        kidsFriendly: Boolean(kidsFriendly),
         context: {
           tripType: trip.tripType,
           date,

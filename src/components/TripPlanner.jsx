@@ -1,11 +1,13 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Sparkles, Search, Plus, Check, MapPin, Clock, Route, Loader2, ExternalLink, Navigation } from 'lucide-react';
 import TripSheet, { fieldClass } from './TripSheet';
 import { formatDayLabel, formatMoney, getParties } from '../utils/trips';
 import {
   CATEGORY_LABELS,
   STOP_TYPES,
-  QUICK_PROMPTS,
+  INTERESTS,
+  getPlannerMembers,
+  defaultMemberIds,
   getPeople,
   describePeople,
   fetchSuggestions,
@@ -80,7 +82,10 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
   const [destination, setDestination] = useState(dayContext.destination.place || dayContext.destination.name);
   const [stopType, setStopType] = useState('any');
   const [prompt, setPrompt] = useState('');
-  const [familyIds, setFamilyIds] = useState(() => (myFamilyId ? [myFamilyId] : parties.slice(0, 1).map((p) => p.id)));
+  const [interests, setInterests] = useState([]);
+  const items = useMemo(() => getPlannerMembers(trip, members), [trip, members]);
+  const [memberIds, setMemberIds] = useState(() => defaultMemberIds(items, myFamilyId));
+  const [kidsOverride, setKidsOverride] = useState(null);
   const [suggestions, setSuggestions] = useState([]);
   const [added, setAdded] = useState(() => new Set());
   const [loading, setLoading] = useState(false);
@@ -89,14 +94,18 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const route = searchType === 'along_route';
-  const people = getPeople(trip, familyIds, members);
+  const people = getPeople(items, memberIds);
   const peopleLabel = describePeople(people);
+  const kidsFriendly = kidsOverride ?? people.childAges.length > 0; // ברירת מחדל: מסומן כשיש ילדים בקבוצה
+  // המשפחות של הנבחרים (נשמר על ההערכה בפעילות שנוספת)
+  const familyIds = [...new Set(items.filter((i) => memberIds.includes(i.id)).map((i) => i.familyId))];
   const canSearch = !loading && people.adults + people.childAges.length > 0 && (route ? origin.trim() && destination.trim() : destination.trim());
 
-  const toggleFamily = (id) =>
-    setFamilyIds((prev) => (prev.includes(id) ? (prev.length > 1 ? prev.filter((x) => x !== id) : prev) : [...prev, id]));
+  const toggleMember = (id) =>
+    setMemberIds((prev) => (prev.includes(id) ? (prev.length > 1 ? prev.filter((x) => x !== id) : prev) : [...prev, id]));
+  const toggleInterest = (id) => setInterests((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
-  const search = async ({ more = false, promptText = prompt } = {}) => {
+  const search = async ({ more = false } = {}) => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -113,9 +122,10 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
         trip,
         date,
         dayContext: ctx,
-        familyIds,
-        members,
-        userPrompt: promptText.trim(),
+        people,
+        interests,
+        kidsFriendly,
+        userPrompt: prompt.trim(),
         stopType: route ? stopType : 'any',
         exclude: more ? suggestions.map((s) => s.name) : [],
         existingActivities: activitiesToday.map((a) => a.title),
@@ -142,21 +152,24 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
         <span className="text-slate-400">· ההצעות הן הערכות של AI ולא נבדקו</span>
       </div>
 
-      {parties.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1.5">
+      {items.length > 1 && (
+        <div className="space-y-1">
           <span className="text-xs font-semibold text-slate-500">מי יוצא:</span>
-          {parties.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => toggleFamily(p.id)}
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
-                familyIds.includes(p.id) ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-500'
-              }`}
-            >
-              {p.name || 'משפחה'}
-            </button>
-          ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {items.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={memberIds.includes(m.id)}
+                onClick={() => toggleMember(m.id)}
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                  memberIds.includes(m.id) ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-500'
+                }`}
+              >
+                {m.name}{m.age !== null ? ` · ${m.age}` : ''}{parties.length > 1 && !m.id.startsWith('fam_') ? ` (${parties.find((p) => p.id === m.familyId)?.name || 'משפחה'})` : ''}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -210,18 +223,26 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
         </div>
       )}
 
-      <div className="flex flex-wrap gap-1.5">
-        {QUICK_PROMPTS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            disabled={!canSearch}
-            onClick={() => { setPrompt(q); search({ promptText: q }); }}
-            className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {q}
-          </button>
-        ))}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap gap-1.5">
+          {INTERESTS.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              aria-pressed={interests.includes(q.id)}
+              onClick={() => toggleInterest(q.id)}
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                interests.includes(q.id) ? 'border-sky-500 bg-sky-100 text-sky-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {interests.includes(q.id) && <Check className="h-3 w-3" />}{q.name}
+            </button>
+          ))}
+        </div>
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+          <input type="checkbox" checked={kidsFriendly} onChange={(e) => setKidsOverride(e.target.checked)} className="h-4 w-4 rounded border-slate-300 text-sky-600" />
+          מתאים לילדים
+        </label>
       </div>
 
       <div className="flex gap-1.5">
