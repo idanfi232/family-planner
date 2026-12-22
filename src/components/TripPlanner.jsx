@@ -77,7 +77,7 @@ function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd
 
 export default function TripPlanner({ trip, members = [], date, dayContext, activitiesToday, familyId, myFamilyId, onAdd, onClose }) {
   const parties = getParties(trip);
-  const [searchType, setSearchType] = useState(dayContext.searchType);
+  const [searchType, setSearchType] = useState('around_stay'); // תמיד נפתח על "באזור"; מעבר ל"בדרך" ידני (המוצא והיעד כבר מלאים לפי היום)
   const [origin, setOrigin] = useState(dayContext.origin.place || dayContext.origin.name);
   const [destination, setDestination] = useState(dayContext.destination.place || dayContext.destination.name);
   const [stopType, setStopType] = useState('any');
