@@ -46,7 +46,14 @@ function parseRoute(b) {
     const to = text(s?.to, 10);
     if (!isDate(from) || !isDate(to) || dayNumber(to) <= dayNumber(from)) throw new HttpError(400, 'bad_segments');
     const n = dayNumber(to) - dayNumber(from);
-    return s.kind === 'fixed' ? { kind: 'fixed', city: text(s.city, 100), from, to, nights: n } : { kind: 'gap', from, to, nights: n };
+    if (s.kind === 'fixed') return { kind: 'fixed', city: text(s.city, 100), from, to, nights: n };
+    // המסלול הנוכחי של הקטע (בשינוי חלקי): עצירות נעולות חייבות להישאר בדיוק
+    const current = (Array.isArray(s.current) ? s.current : []).slice(0, 14).map((c) => ({
+      city: text(c?.city, 80),
+      nights: Math.max(1, Math.min(60, Math.round(Number(c?.nights)) || 1)),
+      locked: c?.locked === true,
+    })).filter((c) => c.city);
+    return { kind: 'gap', from, to, nights: n, current };
   });
   if (!segments.some((s) => s.kind === 'gap')) throw new HttpError(400, 'nothing_to_plan');
 
@@ -125,6 +132,9 @@ function buildRoutePrompt({ context: c }) {
         ? `- מקטע ${i}: קבוע (אל תשנה ואל תחזיר), לינה ב${s.city || 'מלון קיים'} מ-${dateText(s.from)} עד ${dateText(s.to)}.`
         : `- מקטע ${i}: לתכנון. מ-${dateText(s.from)} עד ${dateText(s.to)}, ${s.nights} לילות.`
     );
+    if (s.kind === 'gap' && s.current?.length) {
+      lines.push(`  המסלול הנוכחי של המקטע (אחרי עריכת המשתמש): ${s.current.map((x) => `${x.city} ${x.nights} לילות${x.locked ? ' [נעול]' : ''}`).join(' ← ')}. עצירה שמסומנת [נעול] חייבת להישאר בדיוק (אותה עיר ואותו מספר לילות), בלי לשנות אותה. את שאר העצירות אפשר לשנות לפי הבקשה, ואם אין בקשה לשנות אותן שמור עליהן ככל האפשר.`);
+    }
   });
   lines.push(
     '',
@@ -197,6 +207,8 @@ function parseDays(b) {
       date,
       kind: DAY_KINDS.includes(d.kind) ? d.kind : 'full',
       notes: list(d.notes, 6, 160),
+      want: Math.round(Number(d.want)) >= 1 && Math.round(Number(d.want)) <= 6 ? Math.round(Number(d.want)) : null,
+      avoid: list(d.avoid, 12, 100),
       existing: (Array.isArray(d.existing) ? d.existing : []).slice(0, 12).map((e) => ({ time: text(e?.time, 5), title: text(e?.title, 100) })).filter((e) => e.title),
     };
   });
@@ -242,6 +254,8 @@ function buildDaysPrompt({ context: c }) {
   c.days.forEach((d) => {
     lines.push(`- ${d.date} (${dateText(d.date)}): ${KIND_TEXT[d.kind]}.`);
     d.notes.forEach((n) => lines.push(`  נתון קבוע: ${n}`));
+    if (d.want) lines.push(`  החזר בדיוק ${d.want} פעילויות ליום הזה (בלי קשר לקצב הכללי), שמשתלבות עם מה שכבר מתוכנן בו.`);
+    if (d.avoid.length) lines.push(`  אל תציע שוב את אלה (כבר הוצעו): ${d.avoid.join('; ')}`);
     if (d.existing.length) lines.push(`  כבר מתוכנן ביום הזה (אל תחזור עליו ואל תחפוף לו): ${d.existing.map((e) => `${e.time || 'ללא שעה'} ${e.title}`).join('; ')}`);
   });
   lines.push(

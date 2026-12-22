@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Sparkles, Plus, Trash2, Check, Lock, ChevronUp, ChevronDown, Car, Loader2, ExternalLink, Minus } from 'lucide-react';
+import { Sparkles, Plus, Trash2, Check, Lock, ChevronUp, ChevronDown, Car, Loader2, ExternalLink, Minus, Unlock, RefreshCw } from 'lucide-react';
 import TripSheet, { fieldClass } from './TripSheet';
 import { formatShortDate, formatTripRange } from '../utils/trips';
 import { INTERESTS, getPlannerMembers, defaultMemberIds, getPeople, describePeople } from '../utils/tripPlanner';
@@ -22,6 +22,7 @@ import {
   buildApplyPlan,
   fetchRoute,
   fetchLegs,
+  keepsLockedStops,
   buildDayGroups,
   fetchDays,
   newActivityItem,
@@ -112,6 +113,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const [legs, setLegs] = useState(() => saved?.legs || {});
   const [dayPlans, setDayPlans] = useState(() => saved?.dayPlans || {}); // { [date]: {city, items} }
   const [groupNotes, setGroupNotes] = useState(() => saved?.groupNotes || {}); // בקשה נוספת לכל עצירה
+  const [gapNotes, setGapNotes] = useState({}); // בקשה לקטע לילות בודד
   const [dayLoading, setDayLoading] = useState(''); // id של העצירה שמתוכננת כרגע
   const [step, setStep] = useState(() => (['route', 'days'].includes(saved?.step) && saved?.gapStops ? saved.step : 'inputs'));
   const [routeLoading, setRouteLoading] = useState(false);
@@ -140,19 +142,37 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const fixedNotes = getFixedNotes(trip);
   const groups = useMemo(() => (step === 'days' ? buildDayGroups({ trip, seq, legs, activities }) : []), [step, trip, seq, legs, activities]);
 
-  const planGroup = async (group) => {
-    const days = group.days.filter((d) => !d.locked);
-    if (!days.length) return;
+  // תכנון ימים של עצירה: כולם, יום אחד, או החלפת פעילות אחת. פעילויות נעולות נשארות ונשלחות כמידע קבוע
+  const PACE_MAX = { relaxed: 2, normal: 4, packed: 6 };
+  const planDays = async (group, dateList, { replaceId = null } = {}) => {
+    const reqDays = [];
+    group.days.filter((d) => !d.locked && dateList.includes(d.date)).forEach((d) => {
+      const items = dayPlans[d.date]?.city === group.city ? dayPlans[d.date].items : [];
+      const kept = replaceId ? items.filter((x) => x.id !== replaceId) : items.filter((x) => x.locked);
+      const want = replaceId ? 1 : kept.length ? PACE_MAX[inputs.pace] - kept.length : null;
+      if (want !== null && want < 1) return;
+      reqDays.push({
+        ...d,
+        existing: [...d.existing, ...kept.map((x) => ({ time: x.time, title: x.title }))],
+        want,
+        avoid: items.map((x) => x.title).filter(Boolean),
+        kept,
+      });
+    });
+    if (!reqDays.length) return;
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setDayLoading(group.id);
+    setDayLoading(replaceId || group.id);
     setError('');
     try {
-      const result = await fetchDays({ familyId, trip, group, days, inputs, people, kidsFriendly, userPrompt: groupNotes[group.id] || '', signal: ctrl.signal });
+      const result = await fetchDays({ familyId, trip, group, days: reqDays, inputs, people, kidsFriendly, userPrompt: groupNotes[group.id] || '', signal: ctrl.signal });
       setDayPlans((prev) => {
         const next = { ...prev };
-        days.forEach((d) => { next[d.date] = { city: group.city, items: result[d.date] || [] }; });
+        reqDays.forEach((d) => {
+          const items = [...d.kept, ...(result[d.date] || [])].sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+          next[d.date] = { city: group.city, items };
+        });
         return next;
       });
     } catch (err) {
@@ -161,6 +181,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
       if (abortRef.current === ctrl) setDayLoading('');
     }
   };
+  const planGroup = (group) => planDays(group, group.days.map((d) => d.date));
   const planAllGroups = async () => {
     for (const g of groups) {
       if (g.days.every((d) => d.locked)) continue;
@@ -193,20 +214,43 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
     }
   };
 
-  const buildRoute = async () => {
+  // תכנון מסלול: כולו, או רק קטע אחד (onlyGap) עם בקשה משלו. עצירות נעולות חייבות להישאר כמו שהן
+  const buildRoute = async (onlyGap = null, extraPrompt = '') => {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setRouteLoading(true);
     setError('');
     try {
-      const result = await fetchRoute({ familyId, trip, segments, inputs, people, kidsFriendly, signal: ctrl.signal });
-      const nextSeq = buildSequence(segments, result);
-      setGapStops(result);
-      setLegs({});
+      const current = {};
+      segments.forEach((sg) => {
+        if (sg.kind !== 'gap') return;
+        const list = gapStops[sg.index] || [];
+        current[sg.index] = onlyGap === null ? list.filter((x) => x.locked) : list;
+      });
+      const result = await fetchRoute({ familyId, trip, segments, inputs, people, kidsFriendly, current, onlyGap, extraPrompt, signal: ctrl.signal });
+      const merged = { ...gapStops };
+      const keys = Object.keys(result);
+      for (const key of keys) {
+        const old = gapStops[key] || [];
+        if (!keepsLockedStops(old, result[key])) throw new Error('ה-AI שינה עצירה נעולה. נסו שוב או שנו את הבקשה.');
+        // עצירה נעולה שומרת את המזהה והנעילה שלה
+        merged[key] = result[key].map((n) => {
+          const same = old.find((o) => o.locked && o.city.trim() === n.city.trim() && o.nights === n.nights);
+          return same ? { ...n, id: same.id, locked: true } : n;
+        });
+      }
+      const nextSeq = buildSequence(segments, merged);
+      const keep = {};
+      nextSeq.slice(0, -1).forEach((a, i) => {
+        const k = legKey(a, nextSeq[i + 1]);
+        if (legs[k]) keep[k] = legs[k];
+      });
+      setGapStops(merged);
+      setLegs(keep);
       setStep('route');
       setRouteLoading(false);
-      await loadLegs(missingLegPairs(nextSeq, {}));
+      await loadLegs(missingLegPairs(nextSeq, keep));
     } catch (err) {
       if (err?.name !== 'AbortError') setError(err.message || 'משהו השתבש בבניית המסלול.');
     } finally {
@@ -394,7 +438,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const routeView = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" disabled={!canBuild} onClick={buildRoute} className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-50">
+        <button type="button" disabled={!canBuild} onClick={() => buildRoute()} className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-50">
           {routeLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} הצע מסלול חדש
         </button>
         {missing.length > 0 && (
@@ -444,6 +488,9 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
                         placeholder="עיר או אזור"
                         className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm font-bold"
                       />
+                      <button type="button" onClick={() => updateStop(seg.index, s.id, { locked: !s.locked })} aria-pressed={Boolean(s.locked)} className={`rounded-lg p-1 ${s.locked ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:bg-slate-100'}`} aria-label={s.locked ? 'בטל נעילה' : 'נעל עצירה'}>
+                        {s.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+                      </button>
                       <button type="button" disabled={i === 0} onClick={() => moveStop(seg.index, s.id, -1)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="הזז למעלה"><ChevronUp className="h-4 w-4" /></button>
                       <button type="button" disabled={i === stops.length - 1} onClick={() => moveStop(seg.index, s.id, 1)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" aria-label="הזז למטה"><ChevronDown className="h-4 w-4" /></button>
                       <button type="button" onClick={() => removeStop(seg.index, s.id)} className="rounded-lg p-1 text-rose-600 hover:bg-rose-50" aria-label="מחק עצירה"><Trash2 className="h-4 w-4" /></button>
@@ -465,6 +512,18 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
             <button type="button" onClick={() => addStop(seg.index)} className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-sky-700 hover:bg-sky-100">
               <Plus className="h-3.5 w-3.5" /> הוסף עצירה
             </button>
+            <div className="flex items-center gap-1.5">
+              <input
+                value={gapNotes[seg.index] || ''}
+                maxLength={200}
+                onChange={(e) => setGapNotes((prev) => ({ ...prev, [seg.index]: e.target.value }))}
+                placeholder="בקשה לקטע הזה (למשל: פחות נסיעות, יותר ימים בים)"
+                className="min-w-0 flex-1 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <button type="button" disabled={!canBuild} onClick={() => buildRoute(seg.index, gapNotes[seg.index] || '')} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-sky-700 disabled:bg-slate-300">
+                {routeLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} שנה קטע
+              </button>
+            </div>
             {balance !== 0 && (
               <p className="text-[11px] font-semibold text-rose-700">
                 {balance > 0 ? `חסרים ${balance} לילות בקטע הזה` : `יש ${-balance} לילות יותר מדי בקטע הזה`}. סכום הלילות חייב להתאים.
@@ -511,6 +570,11 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
                     {formatShortDate(d.date)}
                     {kindLabel[d.kind] && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">{kindLabel[d.kind]}</span>}
                     {d.locked && <span className="inline-flex items-center gap-0.5 text-slate-500"><Lock className="h-3 w-3" /> יש כבר פעילויות</span>}
+                    {!d.locked && plan && (
+                      <button type="button" disabled={Boolean(dayLoading)} onClick={() => planDays(g, [d.date])} className="ms-auto inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100 disabled:opacity-50">
+                        {dayLoading === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} תכנן יום מחדש
+                      </button>
+                    )}
                   </div>
                   {d.notes.map((n) => <div key={n} className="text-[11px] text-slate-500">{n}</div>)}
                   {d.existing.map((e) => <div key={`${e.time}${e.title}`} className="flex items-center gap-1 text-[11px] font-semibold text-slate-600"><Lock className="h-3 w-3 text-slate-400" />{e.time || '—'} {e.title}</div>)}
@@ -523,6 +587,12 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
                             <input value={a.title} onChange={(e) => setDayItems(d.date, g.city, (items) => items.map((x) => (x.id === a.id ? { ...x, title: e.target.value } : x)))} className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm font-bold" />
                             {(a.description || a.durationMinutes) && <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{a.durationMinutes ? `${formatDuration(a.durationMinutes)} · ` : ''}{a.description}</p>}
                           </div>
+                          <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.map((x) => (x.id === a.id ? { ...x, locked: !x.locked } : x)))} aria-pressed={Boolean(a.locked)} className={`rounded-lg p-1 ${a.locked ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:bg-slate-100'}`} aria-label={a.locked ? 'בטל נעילה' : 'נעל פעילות'}>
+                            {a.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+                          </button>
+                          <button type="button" disabled={Boolean(dayLoading) || a.locked} onClick={() => planDays(g, [d.date], { replaceId: a.id })} className="rounded-lg p-1 text-sky-700 hover:bg-sky-50 disabled:opacity-30" aria-label="הצע פעילות אחרת במקומה">
+                            {dayLoading === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                          </button>
                           <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.filter((x) => x.id !== a.id))} className="rounded-lg p-1 text-rose-600 hover:bg-rose-50" aria-label="מחק פעילות"><Trash2 className="h-4 w-4" /></button>
                         </div>
                       ))}
@@ -549,7 +619,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
             {gapStops && Object.keys(gapStops).length > 0 ? (
               <button type="button" onClick={() => setStep('route')} className="rounded-xl px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-50">למסלול הקיים</button>
             ) : <span />}
-            <button type="button" disabled={!canBuild} onClick={buildRoute} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300">
+            <button type="button" disabled={!canBuild} onClick={() => buildRoute()} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300">
               {routeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} בנה מסלול
             </button>
           </>

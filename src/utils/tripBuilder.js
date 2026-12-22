@@ -170,7 +170,7 @@ export async function fetchDays({ familyId, trip, group, days, inputs, people, k
     context: {
       city: group.city,
       tripType: trip.tripType,
-      days: days.map((d) => ({ date: d.date, kind: d.kind, notes: d.notes, existing: d.existing })),
+      days: days.map((d) => ({ date: d.date, kind: d.kind, notes: d.notes, existing: d.existing, want: d.want || null, avoid: d.avoid || [] })),
       interests: inputs.interests,
       kidsFriendly,
       people,
@@ -186,6 +186,10 @@ export async function fetchDays({ familyId, trip, group, days, inputs, people, k
   });
   return out;
 }
+
+// האם הצעה חדשה שמרה על כל העצירות הנעולות (אותה עיר, אותו מספר לילות)
+export const keepsLockedStops = (oldStops, newStops) =>
+  (oldStops || []).filter((s) => s.locked).every((s) => newStops.some((n) => n.city.trim() === s.city.trim() && n.nights === s.nights));
 
 export const newActivityItem = () => ({ id: newStopId(), time: '', title: '', durationMinutes: null, description: '' });
 
@@ -288,7 +292,8 @@ async function call(body, signal) {
 }
 
 // מסלול ברמת ערים ולילות למקטעים הפנויים. מחזיר { [segmentIndex]: [{id, city, nights, why}] }
-export async function fetchRoute({ familyId, trip, segments, inputs, people, kidsFriendly, signal }) {
+// onlyGap: לתכנן מחדש רק את הקטע הזה (שאר הקטעים נשלחים כקבועים); current: המסלול הנוכחי (עם נעילות); extraPrompt: בקשה לקטע
+export async function fetchRoute({ familyId, trip, segments, inputs, people, kidsFriendly, current = {}, onlyGap = null, extraPrompt = '', signal }) {
   const data = await call({
     familyId,
     mode: 'route',
@@ -298,7 +303,19 @@ export async function fetchRoute({ familyId, trip, segments, inputs, people, kid
       endDate: trip.endDate,
       startPlace: inputs.startPlace,
       endPlace: inputs.endPlace,
-      segments: segments.map((s) => ({ kind: s.kind, city: s.city || '', from: s.from, to: s.to })),
+      segments: segments.map((s) => {
+        const now = current[s.index] || [];
+        if (s.kind === 'gap' && onlyGap !== null && s.index !== onlyGap) {
+          return { kind: 'fixed', city: now.map((x) => x.city).filter(Boolean).join(' ← '), from: s.from, to: s.to };
+        }
+        return {
+          kind: s.kind,
+          city: s.city || '',
+          from: s.from,
+          to: s.to,
+          current: s.kind === 'gap' ? now.map((x) => ({ city: x.city, nights: x.nights, locked: Boolean(x.locked) })) : undefined,
+        };
+      }),
       wanted: inputs.wanted.map((w) => ({ name: w.name, nights: w.nights || null, must: w.must })),
       avoid: inputs.avoid.split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
       interests: inputs.interests,
@@ -308,7 +325,7 @@ export async function fetchRoute({ familyId, trip, segments, inputs, people, kid
       maxDriveMinutes: inputs.maxDriveMinutes,
       transport: inputs.transport,
       notes: getFixedNotes(trip),
-      userPrompt: inputs.userPrompt,
+      userPrompt: [inputs.userPrompt, extraPrompt].filter(Boolean).join('. '),
     },
   }, signal);
   const out = {};
