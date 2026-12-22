@@ -28,6 +28,13 @@ export const STOP_TYPES = [
   { id: 'food_picnic', name: 'אוכל / פיקניק' },
 ];
 
+// מרחק מרבי מהאזור (באזור) או סטייה מרבית מהדרך (בדרך), בדקות נסיעה. null = בלי הגבלה
+export const DISTANCE_OPTIONS = {
+  around_stay: [null, 15, 30, 60],
+  along_route: [null, 10, 20, 30, 45],
+};
+export const distanceLabel = (minutes) => (minutes === null ? 'ללא הגבלה' : `עד ${minutes} דק׳`);
+
 // בחירות מהירות (אפשר כמה יחד). ה-id נשלח לשרת, שמתרגם אותו לתיאור בבקשה למודל
 export const INTERESTS = [
   { id: 'shopping', name: 'קניות' },
@@ -120,6 +127,10 @@ export const getDayPlannerContext = (trip, date, { days, hotels, byHotel }) => {
   return { searchType: 'around_stay', origin: { name: '', place: '' }, destination: hotelPoint };
 };
 
+// חיפוש האתר הרשמי של המקום (בלי כתובת מומצאת: למודל אין גישה לרשת, אז פותחים חיפוש)
+export const siteSearchUrl = (name, place) =>
+  `https://www.google.com/search?q=${encodeURIComponent(`${name} ${place || ''} אתר רשמי`.replace(/\s+/g, ' ').trim())}`;
+
 // בדיקה ידנית בחיפוש גוגל (בלי עלות ובלי לשמור תוצאות): שעות ומחירים לתאריך
 export const googleSearchUrl = (name, place, date) => {
   const q = `${name} ${place || ''} שעות פתיחה ומחירי כניסה ${date ? date.split('-').reverse().join('/') : ''}`.replace(/\s+/g, ' ').trim();
@@ -149,7 +160,7 @@ export const ERROR_TEXT = {
 const supportedCurrency = (code) => CURRENCIES.some((c) => c.code === code);
 
 // קריאה לשרת. מחזיר { suggestions: [...] } או זורק Error עם הודעה בעברית
-export const fetchSuggestions = async ({ familyId, trip, date, dayContext, people, interests, kidsFriendly, userPrompt, stopType, exclude, existingActivities, signal }) => {
+export const fetchSuggestions = async ({ familyId, trip, date, dayContext, people, interests, kidsFriendly, maxMinutes, userPrompt, stopType, exclude, existingActivities, signal }) => {
   const user = auth.currentUser;
   if (!user) throw new Error(ERROR_TEXT.unauthorized);
   const token = await user.getIdToken();
@@ -167,6 +178,7 @@ export const fetchSuggestions = async ({ familyId, trip, date, dayContext, peopl
         userPrompt,
         interests,
         kidsFriendly: Boolean(kidsFriendly),
+        maxMinutes: maxMinutes ?? null,
         context: {
           tripType: trip.tripType,
           date,

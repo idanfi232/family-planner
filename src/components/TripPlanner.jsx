@@ -6,6 +6,9 @@ import {
   CATEGORY_LABELS,
   STOP_TYPES,
   INTERESTS,
+  DISTANCE_OPTIONS,
+  distanceLabel,
+  siteSearchUrl,
   getPlannerMembers,
   defaultMemberIds,
   getPeople,
@@ -41,6 +44,9 @@ function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd
         {route && s.detourMinutes !== null && s.detourMinutes !== undefined && (
           <span className="rounded-full bg-purple-100 px-2 py-0.5 text-purple-800">כ-{s.detourMinutes} דק׳ סטייה</span>
         )}
+        {!route && s.distanceMinutes !== null && s.distanceMinutes !== undefined && (
+          <span className="rounded-full bg-purple-100 px-2 py-0.5 text-purple-800">כ-{s.distanceMinutes} דק׳ נסיעה מהאזור</span>
+        )}
       </div>
       {route && s.positionHint && <p className="text-[11px] font-semibold text-purple-800">{s.positionHint}</p>}
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -51,6 +57,14 @@ function SuggestionCard({ s, date, searchType, origin, destination, added, onAdd
           className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
         >
           <Search className="h-3.5 w-3.5" /> בדוק שעות ומחירים <ExternalLink className="h-3 w-3 opacity-60" />
+        </a>
+        <a
+          href={siteSearchUrl(s.name, placeName)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+        >
+          <ExternalLink className="h-3.5 w-3.5" /> האתר
         </a>
         <a
           href={route ? mapsRouteUrl(origin, destination, s) : mapsPlaceUrl(s.name, placeName)}
@@ -86,6 +100,7 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
   const items = useMemo(() => getPlannerMembers(trip, members), [trip, members]);
   const [memberIds, setMemberIds] = useState(() => defaultMemberIds(items, myFamilyId));
   const [kidsOverride, setKidsOverride] = useState(null);
+  const [maxMinutes, setMaxMinutes] = useState(null); // מרחק מהאזור / סטייה מהדרך, בדקות. null = בלי הגבלה
   const [suggestions, setSuggestions] = useState([]);
   const [added, setAdded] = useState(() => new Set());
   const [loading, setLoading] = useState(false);
@@ -125,6 +140,7 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
         people,
         interests,
         kidsFriendly,
+        maxMinutes,
         userPrompt: prompt.trim(),
         stopType: route ? stopType : 'any',
         exclude: more ? suggestions.map((s) => s.name) : [],
@@ -178,7 +194,7 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
           <button
             key={t.id}
             type="button"
-            onClick={() => setSearchType(t.id)}
+            onClick={() => { setSearchType(t.id); setMaxMinutes(null); }}
             className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-sm font-bold ${
               searchType === t.id ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600'
             }`}
@@ -205,6 +221,25 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
           <input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="עיר או אזור, למשל קרקוב" className={fieldClass} />
         </label>
       )}
+
+      <div className="space-y-1">
+        <span className="text-xs font-semibold text-slate-500">{route ? 'סטייה מהדרך:' : 'מרחק מהאזור:'}</span>
+        <div className="flex flex-wrap gap-1.5">
+          {DISTANCE_OPTIONS[searchType].map((m) => (
+            <button
+              key={String(m)}
+              type="button"
+              aria-pressed={maxMinutes === m}
+              onClick={() => setMaxMinutes(m)}
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                maxMinutes === m ? 'border-purple-500 bg-purple-100 text-purple-800' : 'border-slate-200 bg-white text-slate-600'
+              }`}
+            >
+              {distanceLabel(m)}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {route && (
         <div className="flex flex-wrap gap-1.5">

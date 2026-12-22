@@ -80,6 +80,7 @@ function parseRequest(body) {
     userPrompt: text(b.userPrompt, 300),
     interests: (Array.isArray(b.interests) ? b.interests : []).filter((i) => Object.hasOwn(INTEREST_TEXT, i)).filter((i, n, arr) => arr.indexOf(i) === n).slice(0, 13),
     kidsFriendly: b.kidsFriendly === true,
+    maxMinutes: Number.isFinite(Number(b.maxMinutes)) && Number(b.maxMinutes) >= 5 && Number(b.maxMinutes) <= 180 ? Math.round(Number(b.maxMinutes)) : null,
     context: {
       tripType: TRIP_TYPES.includes(c.tripType) ? c.tripType : 'abroad',
       date,
@@ -132,8 +133,15 @@ function buildPrompt(r) {
       `הצע עצירות לאורך הדרך או קרוב אליה, מסוג: ${STOP_TYPE_TEXT[r.stopType]}.`,
       'לכל עצירה כתוב היכן היא ממוקמת ביחס לנסיעה (positionHint) וכמה דקות סטייה מהדרך היא דורשת (detourMinutes). אלה הערכות גסות.'
     );
+    if (r.maxMinutes) lines.push(`מגבלת סטייה: כל עצירה חייבת לדרוש סטייה של עד ${r.maxMinutes} דקות מהדרך. אל תחרוג מכך.`);
   } else {
-    lines.push(`הצע פעילויות באזור ${c.destination.place || c.destination.name || 'המקום'}.`);
+    const area = c.destination.place || c.destination.name || 'המקום';
+    lines.push(`הצע פעילויות באזור ${area}.`);
+    lines.push(
+      r.maxMinutes
+        ? `מגבלת מרחק: כל הצעה חייבת להיות במרחק נסיעה של עד ${r.maxMinutes} דקות מ${area}. אל תחרוג מכך. לכל הצעה ציין distanceMinutes: זמן נסיעה משוער ברכב מ${area}.`
+        : `לכל הצעה ציין distanceMinutes: זמן נסיעה משוער ברכב מ${area}, והעדף מקומות קרובים.`
+    );
   }
   if (c.existingActivities.length) lines.push(`כבר מתוכנן באותו יום (אל תציע דברים דומים): ${c.existingActivities.join('; ')}.`);
   if (c.exclude.length) lines.push(`כבר הוצעו (אל תחזור עליהם): ${c.exclude.join('; ')}.`);
@@ -177,6 +185,7 @@ const SCHEMA = {
           estimateAmount: nullableNumber,
           estimateCurrency: { type: 'STRING', enum: CURRENCY_CODES },
           detourMinutes: nullableNumber,
+          distanceMinutes: nullableNumber,
           positionHint: { type: 'STRING' },
         },
         required: ['name', 'description', 'category', 'duration'],
@@ -208,6 +217,7 @@ function cleanSuggestions(raw, searchType) {
         openingHours: text(s.openingHours, 80),
         estimate: amount !== null && currency ? { amount, currency } : null,
         detourMinutes: route ? num(s.detourMinutes) : null,
+        distanceMinutes: route ? null : num(s.distanceMinutes),
         positionHint: route ? text(s.positionHint, 120) : '',
       };
     })
