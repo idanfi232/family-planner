@@ -448,7 +448,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpe
   );
 }
 
-function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onSaveActivityNote, onEditNote, onPlan, planLabel, expensesByActivity = {}, onEditExpense, collapsible = false, showNotes = false, onAddExpense }) {
+function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onSaveActivityNote, onEditNote, onPlan, planLabel, expensesByActivity = {}, onEditExpense, collapsible = false, showNotes = false, onAddExpense, dayExpenses = [], onAddDayExpense }) {
   // בסקירה היום סגור: רק היום והתאריך, ולחיצה על הכותרת פותחת את הפעילויות. במסך יום בודד הכול פתוח
   const [open, setOpen] = useState(false);
   const expanded = !collapsible || open;
@@ -474,30 +474,7 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
       )}
       {expanded && (
       <div className="p-2.5">
-      {showNotes && note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
-      {/* טיסות ורכב נראים כמו פעילויות (שעה ושם), בצבע טקסט שונה ובלי רקע סגול, ממוינים לפי שעה. צ׳ק-אין וצ׳ק-אאוט תמיד בתחילת היום */}
-      <div className="mt-2 space-y-1.5">
-        {[
-          ...logistics.map((l) => ({ type: 'logistics', time: l.time || '', key: l.key, l })),
-          ...activities.map((x) => ({ type: 'activity', time: x.time || '', key: x.id, a: x })),
-        ]
-          // הלוגיסטיקה בראש היום לפי הסדר שנקבע ב-getDayLogistics, ואחריה הפעילויות לפי שעה
-          .sort((p, q) => (p.type === q.type ? (p.type === 'logistics' ? 0 : (p.time && q.time ? p.time.localeCompare(q.time) : p.time ? -1 : q.time ? 1 : 0)) : p.type === 'logistics' ? -1 : 1))
-          .map((item) =>
-            item.type === 'logistics' ? (
-              <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-rose-600">
-                  {item.l.time ? <><Clock className="h-3 w-3" />{item.l.time}</> : <span className="text-slate-300">—</span>}
-                </span>
-                {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : item.l.icon === 'hotel' ? <Hotel className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
-                <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
-              </div>
-            ) : (
-              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} onAddExpense={onAddExpense} onSaveNote={onSaveActivityNote} />
-            )
-          )}
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-1">
+      <div className="flex items-center justify-between gap-1">
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -525,6 +502,33 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
             <Sparkles className="h-3.5 w-3.5" /> {planLabel}
           </button>
         )}
+      </div>
+      {showNotes && note && <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">{note}</p>}
+      {/* טיסות ורכב נראים כמו פעילויות (שעה ושם), בצבע טקסט שונה ובלי רקע סגול, ממוינים לפי שעה. צ׳ק-אין וצ׳ק-אאוט תמיד בתחילת היום */}
+      <div className="mt-2 space-y-1.5">
+        {[
+          ...logistics.map((l) => ({ type: 'logistics', time: l.time || '', key: l.key, l })),
+          ...activities.map((x) => ({ type: 'activity', time: x.time || '', key: x.id, a: x })),
+        ]
+          // הלוגיסטיקה בראש היום לפי הסדר שנקבע ב-getDayLogistics, ואחריה הפעילויות לפי שעה
+          .sort((p, q) => (p.type === q.type ? (p.type === 'logistics' ? 0 : (p.time && q.time ? p.time.localeCompare(q.time) : p.time ? -1 : q.time ? 1 : 0)) : p.type === 'logistics' ? -1 : 1))
+          .map((item) =>
+            item.type === 'logistics' ? (
+              <div key={item.key} className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-rose-600">
+                  {item.l.time ? <><Clock className="h-3 w-3" />{item.l.time}</> : <span className="text-slate-300">—</span>}
+                </span>
+                {item.l.icon === 'flight' ? <Plane className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : item.l.icon === 'hotel' ? <Hotel className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" /> : <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
+                <span className="min-w-0 flex-1 break-words text-sm font-bold text-amber-800">{item.l.text}</span>
+              </div>
+            ) : (
+              <ActivityRow key={item.key} activity={item.a} onEdit={onEditActivity} expenses={expensesByActivity[item.a.id] || []} onEditExpense={onEditExpense} onAddExpense={onAddExpense} onSaveNote={onSaveActivityNote} />
+            )
+          )}
+      </div>
+      {/* הוצאות היום: כל ההוצאות של היום (גם של פעילויות), ולחצן + להוצאה כללית שלא קשורה לפעילות, מלון, טיסה או רכב */}
+      <div className="mt-2">
+        <ExpenseBox expenses={dayExpenses} onAdd={() => onAddDayExpense(date)} onEdit={onEditExpense} />
       </div>
       </div>
       )}
@@ -887,6 +891,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         collapsible={openable}
         showNotes={showNotes}
         onAddExpense={addActivityExpense}
+        dayExpenses={expenses.filter((e) => expenseInScope(e, { kind: 'day', date }))}
+        onAddDayExpense={(d) => openNewExpense({ kind: 'day', date: d })}
         onAddActivity={(d) => setActivityForm({ activity: createEmptyActivity(d), isNew: true })}
         onEditActivity={(a) => setActivityForm({ activity: { ...a }, isNew: false })}
         onSaveActivityNote={saveActivityNote}
