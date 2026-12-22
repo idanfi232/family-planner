@@ -917,7 +917,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
         onSaveActivityNote={saveActivityNote}
         onEditNote={setNoteDate}
         onPlan={plannerEnabled ? setPlannerDate : undefined}
-        planLabel={getDayPlannerContext(trip, date, { days, hotels, byHotel }).searchType === 'along_route' ? 'עצירות בדרך' : 'תכנן עם AI'}
+        planLabel="תכנן עם AI"
       />
     ));
 

@@ -13,6 +13,7 @@ const SEARCH_TYPES = ['around_stay', 'along_route'];
 const STOP_TYPES = ['any', 'short_break', 'half_day', 'food_picnic'];
 const TRIP_TYPES = ['abroad', 'domestic_overnight', 'domestic_day'];
 const WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
 // בחירות מהירות מהלקוח (רק מזהים מוכרים נכנסים לבקשה)
 const INTEREST_TEXT = {
@@ -24,6 +25,7 @@ const INTEREST_TEXT = {
   beach: 'חוף ים',
   attraction: 'אטרקציה',
   luna_park: 'לונה פארק / פארק שעשועים',
+  safari: 'ספארי או פארק חיות',
   rainy: 'מתאים ליום גשום (מקורה)',
   water_park: 'פארק מים',
   nature: 'טבע ונופים',
@@ -82,6 +84,7 @@ function parseRequest(body) {
       tripType: TRIP_TYPES.includes(c.tripType) ? c.tripType : 'abroad',
       date,
       weekday: WEEKDAYS[new Date(y, m - 1, d).getDay()],
+      month: MONTHS[m - 1] || '',
       origin: place(c.origin),
       destination: place(c.destination),
       adults,
@@ -119,7 +122,8 @@ function buildPrompt(r) {
   const route = r.searchType === 'along_route';
   const lines = [
     `תכנן רעיונות לפעילויות לטיול משפחתי. סוג הטיול: ${c.tripType === 'abroad' ? 'חו"ל' : c.tripType === 'domestic_day' ? 'יום טיול בארץ' : 'בארץ עם לינה'}.`,
-    `התאריך: יום ${c.weekday}, ${c.date}.`,
+    `התאריך: יום ${c.weekday}, ${c.date} (חודש ${c.month}).`,
+    'התחשב בעונת השנה ובמזג האוויר האופייני באזור הזה בחודש הזה: אל תציע פעילויות שאינן מתאימות לעונה (למשל חוף או פארק מים בחורף קר, או סקי ללא שלג), העדף פעילויות עונתיות מתאימות, והתחשב בימים ארוכים או קצרים, בחום או בקור, באירועים עונתיים ובמקומות שסגורים בעונה הזו.',
     `המשתתפים: ${peopleText(c)}.`,
   ];
   if (route) {
@@ -149,6 +153,7 @@ function buildPrompt(r) {
     'החזר 4 עד 6 הצעות מגוונות, מתאימות להרכב המשתתפים, לתאריך ולמיקום שצוינו, ולכל הבחירות והבקשות שלמעלה.',
     'כללים: כל הטקסט בעברית. שם ההצעה בעברית ואחריו השם המקומי המקורי בסוגריים. התיאור 1 עד 2 משפטים קצרים.',
     'estimate הוא מחיר כניסה כולל לכל המשתתפים שצוינו, במטבע המקומי. אם הכניסה חינמית: 0. אם אינך יודע: null. אל תנחש במדויק.',
+    'אם מקום ידוע כסגור או לא פעיל בעונה הזו, אל תציע אותו.',
     'openingHours רק אם ידוע לך בביטחון מה השעות הרגילות; אחרת מחרוזת ריקה. אל תמציא מקומות שאינך בטוח שקיימים.'
   );
   return lines.join('\n');

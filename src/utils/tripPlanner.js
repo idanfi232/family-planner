@@ -38,6 +38,7 @@ export const INTERESTS = [
   { id: 'beach', name: 'חוף' },
   { id: 'attraction', name: 'אטרקציה' },
   { id: 'luna_park', name: 'לונה פארק' },
+  { id: 'safari', name: 'ספארי' },
   { id: 'rainy', name: 'מתאים ליום גשום' },
   { id: 'water_park', name: 'פארק מים' },
   { id: 'nature', name: 'טבע ונופים' },
