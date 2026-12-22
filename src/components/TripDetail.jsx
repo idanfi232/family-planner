@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import {
   ArrowRight, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
-  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical,
+  ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical,
 } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../firebase';
@@ -451,6 +451,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpe
 function DayBlock({ date, index, note, logistics = [], activities, onAddActivity, onEditActivity, onSaveActivityNote, onEditNote, onPlan, planLabel, expensesByActivity = {}, onEditExpense, collapsible = false, showNotes = false, onAddExpense, dayExpenses = [], onAddDayExpense }) {
   // בסקירה היום סגור: רק היום והתאריך, ולחיצה על הכותרת פותחת את הפעילויות. במסך יום בודד הכול פתוח
   const [open, setOpen] = useState(false);
+  const [expensesOpen, setExpensesOpen] = useState(false); // הוצאות היום סגורות כברירת מחדל
   const expanded = !collapsible || open;
   const title = (
     <>
@@ -527,8 +528,26 @@ function DayBlock({ date, index, note, logistics = [], activities, onAddActivity
           )}
       </div>
       {/* הוצאות היום: כל ההוצאות של היום (גם של פעילויות), ולחצן + להוצאה כללית שלא קשורה לפעילות, מלון, טיסה או רכב */}
-      <div className="mt-2">
-        <ExpenseBox expenses={dayExpenses} onAdd={() => onAddDayExpense(date)} onEdit={onEditExpense} />
+      <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <button
+          type="button"
+          onClick={() => setExpensesOpen((v) => !v)}
+          aria-expanded={expensesOpen}
+          className="flex w-full items-center justify-between gap-2 bg-slate-100 px-3 py-2 text-start text-sm font-bold text-slate-800 hover:bg-slate-200/70"
+        >
+          <span className="inline-flex items-center gap-1.5"><Wallet className="h-4 w-4" /> הוצאות היום{dayExpenses.length > 0 ? ` (${dayExpenses.length})` : ''}</span>
+          {expensesOpen ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
+        </button>
+        {expensesOpen && (
+          <div className="p-2">
+            <ExpenseBox
+              expenses={dayExpenses}
+              onAdd={() => onAddDayExpense(date)}
+              onEdit={onEditExpense}
+              subLabel={(e) => (e.activityId ? activities.find((a) => a.id === e.activityId)?.title || 'פעילות' : '')}
+            />
+          </div>
+        )}
       </div>
       </div>
       )}

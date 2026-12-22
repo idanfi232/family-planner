@@ -118,7 +118,8 @@ export function DetailsLayout({ onEdit, editLabel, children, noBorder = false, n
 }
 
 // תיבת הוצאות (פעילות, מלון): תמיד מוצגת, עם לחצן + להוספה, ולחיצה על הוצאה פותחת אותה לעריכה
-export function ExpenseBox({ expenses, onAdd, onEdit }) {
+// subLabel(e): טקסט קטן אופציונלי מתחת לשם ההוצאה (למשל שם הפעילות)
+export function ExpenseBox({ expenses, onAdd, onEdit, subLabel }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
       <div className="flex items-center justify-between gap-1">
@@ -146,7 +147,10 @@ export function ExpenseBox({ expenses, onAdd, onEdit }) {
               onClick={() => onEdit?.(e)}
               className="flex w-full items-center justify-between gap-2 text-start text-sm text-slate-700 hover:text-slate-900"
             >
-              <span className="min-w-0 break-words font-semibold">{e.title}</span>
+              <span className="min-w-0">
+                <span className="block break-words font-semibold">{e.title}</span>
+                {subLabel?.(e) && <span className="block break-words text-[11px] font-semibold text-indigo-600">{subLabel(e)}</span>}
+              </span>
               <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
             </button>
           ))}
