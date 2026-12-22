@@ -259,6 +259,7 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
       )}
 
       <div className="space-y-1.5">
+        <div className="text-xs font-semibold text-slate-500">מילות חיפוש מהירות (אפשר לבחור כמה)</div>
         <div className="flex flex-wrap gap-1.5">
           {INTERESTS.map((q) => (
             <button
@@ -280,20 +281,23 @@ export default function TripPlanner({ trip, members = [], date, dayContext, acti
         </label>
       </div>
 
-      <div className="flex gap-1.5">
-        <input
-          value={prompt}
-          maxLength={300}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && canSearch) { e.preventDefault(); search(); } }}
-          placeholder="מה מחפשים? (אפשר להשאיר ריק)"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
-        />
+      <div className="space-y-1.5">
+        <label className="block text-xs font-semibold text-slate-500">
+          חיפוש חופשי (אפשר להשאיר ריק)
+          <textarea
+            value={prompt}
+            maxLength={300}
+            rows={4}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="למשל: משהו רגוע ליד המים, בלי הרבה הליכה, עם מקום לאכול"
+            className="mt-1 w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
+          />
+        </label>
         <button
           type="button"
           disabled={!canSearch}
           onClick={() => search()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-sky-600 px-4 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
         >
           {loading && suggestions.length === 0 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} חפש
         </button>
