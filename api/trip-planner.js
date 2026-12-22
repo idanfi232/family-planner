@@ -2,36 +2,15 @@
 // המפתח GEMINI_API_KEY נשאר רק כאן. הגישה מותנית בהתחברות, בחברות במשפחה וברשימת משפחות מורשות (AI_ALLOWED_FAMILY_IDS).
 // כל התוצאות הן הערכות של המודל (לא נבדקו ברשת), ולכן הלקוח מסמן אותן כך.
 
-const MODEL = process.env.GEMINI_DISCOVER_MODEL || 'gemini-3.5-flash-lite';
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+import { HttpError, text, checkAccess, peopleText, askGemini, sendError, parseInterests, parsePeople, INTEREST_TEXT, CURRENCY_CODES, TRIP_TYPES } from '../server/plannerCommon.js';
 
 export const config = { maxDuration: 30 };
 
 const CATEGORIES = ['nature', 'museum', 'adventure', 'city', 'food', 'indoor', 'shopping', 'beach', 'history', 'amusement'];
-const CURRENCY_CODES = ['ILS', 'USD', 'EUR', 'GBP', 'CHF', 'CZK', 'HUF', 'PLN', 'RON', 'SEK', 'NOK', 'DKK'];
 const SEARCH_TYPES = ['around_stay', 'along_route'];
 const STOP_TYPES = ['any', 'short_break', 'half_day', 'food_picnic'];
-const TRIP_TYPES = ['abroad', 'domestic_overnight', 'domestic_day'];
 const WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
-
-// בחירות מהירות מהלקוח (רק מזהים מוכרים נכנסים לבקשה)
-const INTEREST_TEXT = {
-  shopping: 'קניות (רחובות ואזורי קניות)',
-  mall: 'קניון',
-  market: 'שוק מקומי',
-  historical: 'אתר היסטורי',
-  old_city: 'עיר עתיקה',
-  beach: 'חוף ים',
-  attraction: 'אטרקציה',
-  luna_park: 'לונה פארק / פארק שעשועים',
-  safari: 'ספארי או פארק חיות',
-  rainy: 'מתאים ליום גשום (מקורה)',
-  water_park: 'פארק מים',
-  nature: 'טבע ונופים',
-  museum: 'מוזיאון',
-  free: 'משהו חינם או זול',
-};
 
 const STOP_TYPE_TEXT = {
   any: 'כל סוג עצירה',
@@ -39,16 +18,6 @@ const STOP_TYPE_TEXT = {
   half_day: 'חצי יום',
   food_picnic: 'אוכל או פיקניק',
 };
-
-class HttpError extends Error {
-  constructor(status, code) {
-    super(code);
-    this.status = status;
-    this.code = code;
-  }
-}
-
-const text = (value, max) => String(value ?? '').replace(/\p{Cc}/gu, ' ').trim().slice(0, max);
 
 const place = (value) => ({ name: text(value?.name, 120), place: text(value?.place, 120) });
 
@@ -64,12 +33,7 @@ function parseRequest(body) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, 'bad_date');
   const [y, m, d] = date.split('-').map(Number);
 
-  const childAges = (Array.isArray(c.people?.childAges) ? c.people.childAges : [])
-    .map((n) => Math.round(Number(n)))
-    .filter((n) => n >= 0 && n < 18)
-    .slice(0, 12);
-  const adults = Math.min(Math.max(Math.round(Number(c.people?.adults)) || 0, 0), 20);
-  if (adults + childAges.length === 0) throw new HttpError(400, 'bad_people');
+  const { adults, childAges } = parsePeople(c.people);
 
   const list = (arr, n, len) => (Array.isArray(arr) ? arr.slice(0, n).map((x) => text(x, len)).filter(Boolean) : []);
 
@@ -78,7 +42,7 @@ function parseRequest(body) {
     searchType: SEARCH_TYPES.includes(b.searchType) ? b.searchType : 'around_stay',
     stopType: STOP_TYPES.includes(b.stopType) ? b.stopType : 'any',
     userPrompt: text(b.userPrompt, 300),
-    interests: (Array.isArray(b.interests) ? b.interests : []).filter((i) => Object.hasOwn(INTEREST_TEXT, i)).filter((i, n, arr) => arr.indexOf(i) === n).slice(0, 13),
+    interests: parseInterests(b.interests),
     kidsFriendly: b.kidsFriendly === true,
     maxMinutes: Number.isFinite(Number(b.maxMinutes)) && Number(b.maxMinutes) >= 5 && Number(b.maxMinutes) <= 180 ? Math.round(Number(b.maxMinutes)) : null,
     context: {
@@ -96,28 +60,6 @@ function parseRequest(body) {
     },
   };
 }
-
-// הרשאה: מחובר, המשפחה ברשימה המורשית, והמשתמש חבר בה (קריאת מסמך המשפחה עם הטוקן שלו; הכללים מתירים זאת רק לחברים)
-async function checkAccess(req, familyId) {
-  const header = String(req.headers.authorization || '');
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!token || token.length > 4000) throw new HttpError(401, 'unauthorized');
-
-  const allowed = String(process.env.AI_ALLOWED_FAMILY_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
-  if (!allowed.includes(familyId)) throw new HttpError(403, 'not_enabled');
-
-  const project = process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID;
-  if (!project) throw new HttpError(500, 'server_not_configured');
-  const res = await fetch(
-    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/families/${encodeURIComponent(familyId)}`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  if (res.status === 401) throw new HttpError(401, 'unauthorized');
-  if (!res.ok) throw new HttpError(403, 'not_member');
-}
-
-const peopleText = ({ adults, childAges }) =>
-  [adults ? `${adults} מבוגרים` : '', ...childAges.map((a) => `ילד/ה בגיל ${a}`)].filter(Boolean).join(', ');
 
 function buildPrompt(r) {
   const { context: c } = r;
@@ -230,38 +172,6 @@ function cleanSuggestions(raw, searchType) {
     .filter(Boolean);
 }
 
-async function askGemini(prompt) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new HttpError(500, 'server_not_configured');
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
-  try {
-    const res = await fetch(GEMINI_URL, {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0.7 },
-      }),
-    });
-    if (res.status === 429) throw new HttpError(429, 'quota');
-    if (!res.ok) throw new HttpError(502, 'model_failed');
-    const json = await res.json();
-    const out = (json.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-    try {
-      return JSON.parse(out);
-    } catch {
-      throw new HttpError(502, 'bad_model_output');
-    }
-  } catch (err) {
-    if (err instanceof HttpError) throw err;
-    throw new HttpError(502, 'model_failed');
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') {
@@ -272,14 +182,11 @@ export default async function handler(req, res) {
   try {
     const request = parseRequest(req.body);
     await checkAccess(req, request.familyId);
-    const raw = await askGemini(buildPrompt(request));
+    const raw = await askGemini(buildPrompt(request), SCHEMA);
     const suggestions = cleanSuggestions(raw, request.searchType);
     if (suggestions.length === 0) throw new HttpError(502, 'no_suggestions');
     res.status(200).json({ suggestions });
   } catch (err) {
-    const status = err instanceof HttpError ? err.status : 500;
-    const code = err instanceof HttpError ? err.code : 'server_error';
-    if (status >= 500) console.error('trip-planner failed:', code); // בלי גוף הבקשה והטוקן
-    res.status(status).json({ error: code });
+    sendError(res, err, 'trip-planner');
   }
 }

@@ -3,7 +3,7 @@ import {
   ArrowRight, Trash2, Plus, Hotel, MapPin, ExternalLink, Clock, StickyNote,
   ChevronDown, ChevronUp, Plane, Car, ChevronRight, ChevronLeft, LayoutGrid, CalendarCheck, Wallet, Share2, LogOut, AlarmClock, Users, CalendarDays, Sparkles, Route, Check, MoreVertical,
 } from 'lucide-react';
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, arrayUnion, writeBatch } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import TripSheet, { Field, fieldClass, CancelDateField, CancelChip } from './TripSheet';
 import TripLogistics from './TripLogistics';
@@ -11,6 +11,7 @@ import TripShare from './TripShare';
 import TripBoard from './TripBoard';
 import TripFamilySetup from './TripFamilySetup';
 import TripPlanner from './TripPlanner';
+import TripAIBuilder from './TripAIBuilder';
 import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
 import NotesField from './NotesField';
 import { LinkField, AddressField, ContactsField, ContactsView, PanelStrip, DetailsLayout, ExpenseBox } from './TripFields';
@@ -150,7 +151,12 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
           <button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ ...hotel, name: hotel.name.trim(), contacts: cleanContacts(hotel.contacts) })}
+            onClick={() => {
+              // מלון זמני של ה-AI שהוחלף בשם אמיתי כבר לא שייך לתכנון, כדי שביטול התכנון לא ימחק אותו
+              const { placeholder, aiPlanId: _aiPlanId, ...rest } = hotel;
+              const adopted = placeholder && hotel.name.trim() !== initial.name;
+              onSave({ ...(adopted ? rest : hotel), name: hotel.name.trim(), contacts: cleanContacts(hotel.contacts) });
+            }}
             className="rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300"
           >
             שמור
@@ -402,6 +408,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpe
           <span className="flex w-12 shrink-0 items-center gap-1 pt-0.5 text-xs font-bold text-rose-600">
             {activity.time ? <><Clock className="h-3 w-3" />{activity.time}</> : <span className="text-slate-300">—</span>}
           </span>
+          {activity.kind === 'drive' && <Car className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />}
           <span className="min-w-0 flex-1 break-words text-sm font-bold text-slate-900">{activity.title}</span>
           {expandable && (open ? <ChevronUp className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />)}
         </button>
@@ -423,7 +430,7 @@ function ActivityRow({ activity, onEdit, expenses = [], onEditExpense, onAddExpe
           {url && (
             <div>
               <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline">
-                <ExternalLink className="h-3 w-3" /> קישור לאטרקציה
+                <ExternalLink className="h-3 w-3" /> {activity.kind === 'drive' ? 'המסלול במפות' : 'קישור לאטרקציה'}
               </a>
             </div>
           )}
@@ -579,6 +586,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const [section, setSection] = useState('plan'); // 'plan' | 'expenses' | 'packing' | 'shopping'
   const [boardOpen, setBoardOpen] = useState(false); // מבט על כל הטיול
   const [plannerDate, setPlannerDate] = useState(null); // יום שבו פתוח מתכנן ה-AI
+  const [builderOpen, setBuilderOpen] = useState(false); // בניית טיול עם AI
   const plannerEnabled = !isGuest && isPlannerEnabled(familyRef.id);
   const [detailsOpen, setDetailsOpen] = useState(false); // פרטי הטיול מתחת לכותרת
   useBackHandler(detailsOpen, () => setDetailsOpen(false));
@@ -782,6 +790,38 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
   const saveActivityNote = (activity, text) => saveActivity({ ...activity, notes: text });
   const saveHotelNote = (hotel, text) => saveHotel({ ...hotel, notes: text });
 
+  // החלת תכנון AI: מלונות זמניים מתווספים למערך, ופעילויות הנסיעה נכתבות כמסמכים. מה שכבר בטיול לא משתנה
+  const applyAiPlan = async (plan) => {
+    try {
+      if (plan.hotels.length) await updateDoc(tripRef, { hotels: [...(trip.hotels || []), ...plan.hotels] });
+      for (let i = 0; i < plan.activities.length; i += 400) {
+        const batch = writeBatch(db);
+        plan.activities.slice(i, i + 400).forEach((a) => batch.set(activityRef(a), a));
+        await batch.commit();
+      }
+      return true;
+    } catch (err) {
+      console.error('שגיאה בהחלת התכנון', err);
+      alert(err?.code === 'permission-denied' ? 'אין הרשאה להחיל את התכנון.' : 'שגיאה בהחלת התכנון. נסו שוב.');
+      return false;
+    }
+  };
+
+  // ביטול תכנון AI: מסיר רק מה שה-AI יצר ועדיין לא הוחלף בידי המשתמש
+  const hasAiPlan = (trip.hotels || []).some((h) => h.aiPlanId) || activities.some((a) => a.aiPlanId);
+  const removeAiPlan = () => {
+    if (!window.confirm('למחוק את מה שנוצר בתכנון ה-AI (מלונות זמניים ופעילויות נסיעה שלא שונו)? מה שהוספתם בעצמכם לא יימחק.')) return;
+    guard(async () => {
+      await updateDoc(tripRef, { hotels: (trip.hotels || []).filter((h) => !h.aiPlanId) });
+      const mine = activities.filter((a) => a.aiPlanId);
+      for (let i = 0; i < mine.length; i += 400) {
+        const batch = writeBatch(db);
+        mine.slice(i, i + 400).forEach((a) => batch.delete(activityRef(a)));
+        await batch.commit();
+      }
+    }, 'שגיאה בביטול התכנון.');
+  };
+
   const scheduleActivity = (activity) =>
     guard(async () => {
       const event = activityToScheduleEvent(trip, activity);
@@ -962,6 +1002,8 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
             <div className="absolute end-1 top-full z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl" role="menu">
               {[
                 { icon: LayoutGrid, text: 'מבט על', onClick: () => setBoardOpen(true) },
+                ...(plannerEnabled ? [{ icon: Sparkles, text: 'בנה טיול עם AI', onClick: () => setBuilderOpen(true) }] : []),
+                ...(plannerEnabled && hasAiPlan ? [{ icon: Trash2, text: 'בטל תכנון AI', onClick: removeAiPlan, danger: true }] : []),
                 { icon: showNotes ? Check : StickyNote, text: showNotes ? 'הסתר הערות' : 'הצג הערות', onClick: toggleNotes },
                 { icon: Users, text: detailsOpen ? 'הסתר משפחות ומשתתפים' : 'משפחות ומשתתפים', onClick: () => setDetailsOpen((v) => !v) },
                 ...(isGuest
@@ -1335,6 +1377,17 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
           onClose={() => setExpenseForm(null)}
           onSave={saveExpense}
           onDelete={expenseForm.isNew ? null : () => deleteExpense(expenseForm.expense)}
+        />
+      )}
+      {builderOpen && (
+        <TripAIBuilder
+          trip={trip}
+          members={members}
+          familyId={familyRef.id}
+          myFamilyId={myFamilyId}
+          activities={activities}
+          onApply={applyAiPlan}
+          onClose={() => setBuilderOpen(false)}
         />
       )}
       {plannerDate && (
