@@ -147,10 +147,15 @@ export function ExpenseBox({ expenses, onAdd, onEdit, subLabel }) {
               onClick={() => onEdit?.(e)}
               className="flex w-full items-center justify-between gap-2 text-start text-sm text-slate-700 hover:text-slate-900"
             >
-              <span className="min-w-0">
-                <span className="block break-words font-semibold">{e.title}</span>
-                {subLabel?.(e) && <span className="block break-words text-[11px] font-semibold text-indigo-600">{subLabel(e)}</span>}
-              </span>
+              {subLabel?.(e) ? (
+                // שם הפעילות באותה שורה של ההוצאה, וחתוך (…) אם ארוך
+                <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                  <span className="min-w-0 truncate font-semibold">{e.title}</span>
+                  <span className="max-w-[45%] shrink-0 truncate text-[11px] font-semibold text-indigo-600">{subLabel(e)}</span>
+                </span>
+              ) : (
+                <span className="min-w-0 break-words font-semibold">{e.title}</span>
+              )}
               <span className="shrink-0 font-bold">{formatMoney(e.amount, e.currency || 'ILS')}</span>
             </button>
           ))}
