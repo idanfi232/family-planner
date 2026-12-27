@@ -293,13 +293,6 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     setExpandedItemKey(prev => (prev === itemKey ? null : itemKey));
   };
 
-  // האם הפריט מנוהל כ"יש / אין": לפי הפריט במלאי אם קיים, אחרת לפי הקטגוריה. פריט כזה נקנה בלי כמות
-  const isFlagByName = (name, category) => {
-    const pantry = findByName(pantryItems, name);
-    if (pantry) return isFlagItem(pantry);
-    return normalizeCategoryName(category) === PRODUCE_CATEGORY;
-  };
-
   const handleAddShoppingItem = async (e, overrideName = null, overrideQty = 1, notifyUser = false, overrideCategory = null) => {
     if (e) e.preventDefault();
     const name = (overrideName !== null ? overrideName : newShoppingName).trim();
@@ -314,11 +307,10 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     const resolvedCat = resolveCategoryForName(name, overrideCategory || existing?.category);
 
     await saveToCatalog(name, resolvedCat);
-    const isFlag = isFlagByName(name, existing?.category || resolvedCat);
 
     if (existing) {
       await updateDoc(doc(familyRef, 'shopping_items', existing.id), {
-        quantity: isFlag ? 1 : (existing.quantity || 1) + qty,
+        quantity: (Number(existing.quantity) || 1) + qty,
         category: normalizeCategoryName(existing.category || resolvedCat),
       });
     } else {
@@ -326,7 +318,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
       await setDoc(doc(familyRef, 'shopping_items', id), {
         id,
         name,
-        quantity: isFlag ? 1 : qty,
+        quantity: qty,
         category: resolvedCat,
         createdAt: Date.now(),
       });
@@ -375,12 +367,13 @@ export default function ShoppingAndPantryTab({ familyRef }) {
     const resolvedCat = resolveCategoryForName(name);
     await saveToCatalog(name, resolvedCat);
 
-    const isFlag = normalizeCategoryName(resolvedCat) === PRODUCE_CATEGORY;
+    // פרי/ירק נשמר כ"יש / אין", אלא אם נבחרה כמות גדולה מ-1
+    const isFlag = qty === 1 && normalizeCategoryName(resolvedCat) === PRODUCE_CATEGORY;
     const id = `pantry_${Date.now()}`;
     await setDoc(doc(familyRef, 'pantry_items', id), {
       id,
       name,
-      quantity: isFlag ? 1 : qty,
+      quantity: qty,
       category: resolvedCat,
       lowStock: false,
       track_mode: isFlag ? 'flag' : 'count',
@@ -633,10 +626,6 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   };
 
   // בזמן הקלדה/חיפוש החלק העליון הדביק מצטמצם (בלי טאבים וכותרת) כדי שהתוצאות יישארו גלויות מעל המקלדת
-  // פריט שמוקלד בשדה ההוספה ומנוהל כ"יש / אין": אין צורך בבחירת כמות
-  const newShoppingIsFlag = Boolean(newShoppingName.trim()) && isFlagByName(newShoppingName, resolveCategoryForName(newShoppingName));
-  const newPantryIsFlag = Boolean(newPantryName.trim()) && isFlagByName(newPantryName, resolveCategoryForName(newPantryName));
-
   const compactHeader = searchFocused || (subTab === 'pantry' ? Boolean(pantryFilterQuery) : Boolean(shoppingFilterQuery));
 
   return (
@@ -783,7 +772,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                 )}
               </div>
 
-              {!newPantryIsFlag && <NewItemQtyStepper qty={newPantryQty} setQty={setNewPantryQty} />}
+              <NewItemQtyStepper qty={newPantryQty} setQty={setNewPantryQty} />
 
               <button
                 type="submit"
@@ -856,7 +845,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                 )}
               </div>
 
-              {!newShoppingIsFlag && <NewItemQtyStepper qty={newShoppingQty} setQty={setNewShoppingQty} />}
+              <NewItemQtyStepper qty={newShoppingQty} setQty={setNewShoppingQty} />
 
               <button
                 type="submit"
@@ -1096,7 +1085,6 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                 <ul className="divide-y divide-slate-100">
                   {group.items.map(item => {
                     const qty = Math.max(1, Number(item.quantity) || 1);
-                    const isFlag = isFlagByName(item.name, item.category);
                     const itemKey = `shop_${item.id}`;
                     const isExpanded = expandedItemKey === itemKey;
 
@@ -1125,8 +1113,6 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {!isFlag && (
-                            <>
                             <button
                               type="button"
                               onClick={() => handleDecreaseShoppingItemQty(item)}
@@ -1149,8 +1135,6 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
-                            </>
-                            )}
 
                             <button
                               type="button"
@@ -1198,9 +1182,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                         <span className="truncate text-sm font-semibold text-slate-400 line-through">{item.name}</span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {!isFlagByName(item.name, item.category) && (
-                          <span className="min-w-[1.75rem] text-center text-sm font-bold text-slate-400">{qty}</span>
-                        )}
+                        <span className="min-w-[1.75rem] text-center text-sm font-bold text-slate-400">{qty}</span>
                         <button
                           type="button"
                           onClick={() => handleDeleteShoppingItem(item.id)}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense, useLayoutEffect } from 'react';
-import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane } from 'lucide-react';
+import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane, CalendarClock } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, updateDoc, deleteField } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver } from './firebase';
@@ -26,6 +26,7 @@ import NowNextStrip from './components/NowNextStrip';
 import { getPersonColor } from './utils/personColors';
 import { useBackHandler } from './utils/backStack';
 import ConfirmSignOut from './components/ConfirmSignOut';
+import UpcomingEventsModal from './components/UpcomingEventsModal';
 
 markTiming('code_ready');
 // לשוניות ומסכים כבדים נטענים רק כשצריך (ונטענים מראש ברקע אחרי שהלו"ז כבר מוצג)
@@ -269,6 +270,7 @@ export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isTimetableOpen, setIsTimetableOpen] = useState(false);
+  const [isUpcomingOpen, setIsUpcomingOpen] = useState(false);
   // הגדרות ברמת המשפחה (מסונכרנות בין מכשירים), בניגוד להגדרות האישיות של המכשיר
   const [familySettings, setFamilySettings] = useState({});
   // לשונית טיולים: מוצגת כברירת מחדל, וכבויה לפי הגדרת המשפחה
@@ -377,6 +379,20 @@ export default function App() {
       })
       .sort((x, y) => y.date.localeCompare(x.date) || (y.time || '').localeCompare(x.time || ''));
   }, [events, searchText, searchCancelled, cancelReasonFilter, passesFilters]);
+
+  // אירועים חד-פעמיים מיום ראשון הבא והלאה (כולל אירוע מתמשך שנמשך לתוכו)
+  const upcomingEvents = useMemo(() => {
+    const nextSunday = parseLocalDateStr(currentSystemWeekStart);
+    nextSunday.setDate(nextSunday.getDate() + 7);
+    const from = formatLocalDateStr(nextSunday);
+    return events
+      .filter((e) => {
+        if (!e.date || e.template_id || e.type === 'routine' || e.status === 'cancelled') return false;
+        const lastDay = isMultiDay(e) ? e.end_date : e.date;
+        return lastDay >= from && passesFilters(e);
+      })
+      .sort((x, y) => x.date.localeCompare(y.date) || (x.time || '').localeCompare(y.time || ''));
+  }, [events, currentSystemWeekStart, passesFilters]);
 
   // תצוגת חודש: בלי אירועים מבוטלים
   const filterEvent = useCallback((e) => e.status !== 'cancelled' && passesFilters(e), [passesFilters]);
@@ -1510,7 +1526,8 @@ export default function App() {
             <div className="mt-2 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between gap-1.5 min-w-0">
 
-                {familySettings.showTimetableButton !== false ? (
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                {familySettings.showTimetableButton !== false && (
                 <button
                   type="button"
                   onClick={() => setIsTimetableOpen(true)}
@@ -1519,9 +1536,18 @@ export default function App() {
                   <GraduationCap className="h-3.5 w-3.5 text-teal-700" />
                   <span>מערכת שעות</span>
                 </button>
-                ) : (
-                  <span />
                 )}
+                <button
+                  type="button"
+                  onClick={() => setIsUpcomingOpen(true)}
+                  title="אירועים קרובים"
+                  aria-label="אירועים קרובים"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-violet-800 shadow-2xs hover:bg-violet-100 shrink-0"
+                >
+                  <CalendarClock className="h-3.5 w-3.5 text-violet-700" />
+                  <span className="hidden sm:inline">אירועים קרובים</span>
+                </button>
+                </div>
 
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <div className="flex rounded-xl border border-slate-200 bg-slate-100 p-0.5">
@@ -1967,6 +1993,14 @@ export default function App() {
           <Plus className="h-7 w-7" />
         </button>
       )}
+
+      <UpcomingEventsModal
+        isOpen={isUpcomingOpen && activeTab === 'schedule'}
+        onClose={() => setIsUpcomingOpen(false)}
+        events={upcomingEvents}
+        onOpenEvent={handleOpenEditModal}
+        isFiltered={selectedMemberFilter !== 'all' || selectedCategoryFilter !== 'all'}
+      />
 
       {isModalOpen && editingTask && (
         <TaskModal
