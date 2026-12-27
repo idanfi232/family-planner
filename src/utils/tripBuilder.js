@@ -82,7 +82,7 @@ export const buildSequence = (segments, gapStops) => {
   const seq = [];
   segments.forEach((seg) => {
     if (seg.kind === 'fixed') {
-      seq.push({ id: `fx_${seg.hotelId}_${seg.index}`, kind: 'fixed', city: seg.city, name: seg.name, checkIn: seg.from, checkOut: seg.to, nights: seg.nights, segment: seg.index });
+      seq.push({ id: `fx_${seg.hotelId}_${seg.index}`, kind: 'fixed', hotelId: seg.hotelId, city: seg.city, name: seg.name, checkIn: seg.from, checkOut: seg.to, nights: seg.nights, segment: seg.index });
       return;
     }
     let cursor = seg.from;
@@ -122,7 +122,7 @@ const actPlaceUrl = (title, city) => `https://www.google.com/maps/search/?api=1&
 
 // קבוצות ימים לפי עצירה (מלון קבוע או עצירה של ה-AI): לכל יום סוג (הגעה/מעבר/יציאה/מלא), נתונים קבועים
 // (טיסות, רכב, נסיעת המעבר) ופעילויות שכבר קיימות. יום שכבר יש בו פעילויות הוא נעול ולא מתוכנן
-export const buildDayGroups = ({ trip, seq, legs, activities }) => {
+export const buildDayGroups = ({ trip, seq, legs, activities, startPlace = '', endPlace = '' }) => {
   const legsInfo = normalizeFlights(trip.flights || []).flatMap(getFlightLegs);
   const cars = getCars(trip);
   const groups = [];
@@ -131,6 +131,8 @@ export const buildDayGroups = ({ trip, seq, legs, activities }) => {
     if (!city) return;
     const last = i === seq.length - 1;
     const dates = getTripDays(stop.checkIn, last ? trip.endDate : addDays(stop.checkOut, -1));
+    const hotel = (trip.hotels || []).find((h) => h.id === stop.hotelId);
+    const lodging = hotel ? [hotel.name, hotel.address].filter(Boolean).join(', ') : '';
     const days = dates.map((date) => {
       const notes = [];
       let kind = 'full';
@@ -155,43 +157,66 @@ export const buildDayGroups = ({ trip, seq, legs, activities }) => {
       }
       const existing = activities.filter((a) => a.date === date && !a.aiPlanId).map((a) => ({ time: a.time || '', title: a.title || '' }));
       const locked = existing.some((e) => !/^נסיעה מ/.test(e.title));
-      return { date, kind, notes, existing, locked };
+      // ימים עם נסיעה מקבלים קטע נפרד של עצירות בדרך: הגעה, מעבר בין עצירות ויציאה
+      const roads = [];
+      const road = (from, to) => {
+        if (from && to && from !== to) roads.push({ from, to });
+      };
+      if (date === trip.startDate) road(startPlace.trim(), city);
+      else if (date === stop.checkIn && prev) road((prev.city || '').trim(), city);
+      if (date === trip.endDate) road(city, endPlace.trim());
+      return { date, kind, notes, existing, locked, drive: roads[0] || null };
     });
-    groups.push({ id: stop.id, city, stop, days });
+    groups.push({ id: stop.id, city, stop, lodging, days });
   });
   return groups;
 };
 
-// בקשת פעילויות לימים של עצירה אחת. מחזיר { [date]: [{id,time,title,durationMinutes,description}] }
-export async function fetchDays({ familyId, trip, group, days, inputs, people, kidsFriendly, userPrompt, signal }) {
+// בקשת פעילויות ליום אחד ולקטע אחד: section = 'stay' (באזור הלינה) או 'road' (עצירות בדרך).
+// לכל יום בקשה נפרדת, עם הבקשה של מקום הלינה ושל היום עצמו. מחזיר [{id,section,time,title,durationMinutes,description,detourMinutes}]
+export async function fetchDays({ familyId, trip, group, day, section, inputs, people, kidsFriendly, stayPrompt, dayPrompt, signal }) {
   const data = await call({
     familyId,
     mode: 'days',
     context: {
       city: group.city,
+      lodging: group.lodging,
+      section,
+      route: section === 'road' ? day.drive : null,
       tripType: trip.tripType,
-      days: days.map((d) => ({ date: d.date, kind: d.kind, notes: d.notes, existing: d.existing, want: d.want || null, avoid: d.avoid || [] })),
+      days: [{ date: day.date, kind: day.kind, notes: day.notes, existing: day.existing, want: day.want || null, avoid: day.avoid || [] }],
       interests: inputs.interests,
       kidsFriendly,
       people,
       pace: inputs.pace,
       transport: inputs.transport,
       avoid: inputs.avoid.split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
-      userPrompt: [inputs.userPrompt, userPrompt].filter(Boolean).join('. '),
+      stayPrompt,
+      userPrompt: dayPrompt,
     },
   }, signal);
-  const out = {};
-  Object.entries(data.days || {}).forEach(([date, list]) => {
-    out[date] = list.map((a) => ({ id: newStopId(), time: a.time, title: a.title, durationMinutes: a.durationMinutes, description: a.description }));
-  });
-  return out;
+  return (data.days?.[day.date] || []).map((a) => ({
+    id: newStopId(),
+    section,
+    time: a.time,
+    title: a.title,
+    durationMinutes: a.durationMinutes,
+    description: a.description,
+    detourMinutes: a.detourMinutes ?? null,
+  }));
+}
+
+// מילוי פרטי מלון לפי שם וחדר (ידע של המודל, בלי חיפוש ברשת)
+export async function fetchHotelDetails({ familyId, name, city, roomName, options, signal }) {
+  const data = await call({ familyId, mode: 'hotel', context: { name, city, roomName, options } }, signal);
+  return data.hotel;
 }
 
 // האם הצעה חדשה שמרה על כל העצירות הנעולות (אותה עיר, אותו מספר לילות)
 export const keepsLockedStops = (oldStops, newStops) =>
   (oldStops || []).filter((s) => s.locked).every((s) => newStops.some((n) => n.city.trim() === s.city.trim() && n.nights === s.nights));
 
-export const newActivityItem = () => ({ id: newStopId(), time: '', title: '', durationMinutes: null, description: '' });
+export const newActivityItem = (section = 'stay') => ({ id: newStopId(), section, time: '', title: '', durationMinutes: null, description: '' });
 
 export const gapBalance = (seg, stops) => seg.nights - (stops || []).reduce((n, s) => n + (Number(s.nights) || 0), 0);
 
@@ -248,13 +273,15 @@ export const buildApplyPlan = ({ seq, legs, planId, transport, existingActivitie
       const plan = dayPlans[d.date];
       if (!plan || plan.city !== g.city || d.locked) return;
       plan.items.filter((a) => a.title.trim()).forEach((a, n) => {
+        const onRoad = a.section === 'road' && d.drive;
         activities.push({
+          ...(onRoad && a.detourMinutes ? { routeStop: { detourMinutes: a.detourMinutes } } : {}),
           id: `act_${planId}_${d.date}_${n}`,
           date: d.date,
           time: a.time || '',
           title: a.title.trim(),
           link: actPlaceUrl(a.title.trim(), g.city),
-          notes: [a.description, a.durationMinutes ? `משך משוער: ${formatDuration(a.durationMinutes)}` : '', 'הצעת AI: כדאי לבדוק שעות פתיחה ומחירים'].filter(Boolean).join('\n'),
+          notes: [onRoad ? `עצירה בדרך מ${d.drive.from} ל${d.drive.to}` : '', a.description, a.durationMinutes ? `משך משוער: ${formatDuration(a.durationMinutes)}` : '', 'הצעת AI: כדאי לבדוק שעות פתיחה ומחירים'].filter(Boolean).join('\n'),
           aiPlanId: planId,
         });
       });

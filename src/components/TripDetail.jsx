@@ -12,6 +12,7 @@ import TripBoard from './TripBoard';
 import TripFamilySetup from './TripFamilySetup';
 import TripPlanner from './TripPlanner';
 import TripAIBuilder from './TripAIBuilder';
+import HotelAIFill from './HotelAIFill';
 import { isPlannerEnabled, getDayPlannerContext, mapsPlaceUrl } from '../utils/tripPlanner';
 import NotesField from './NotesField';
 import { LinkField, AddressField, ContactsField, ContactsView, PanelStrip, DetailsLayout, ExpenseBox } from './TripFields';
@@ -129,7 +130,7 @@ function FacilityPicker({ title, main, value, onChange }) {
   );
 }
 
-function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
+function HotelForm({ aiFamilyId, initial, isNew, trip, tripDays, expenses, onAddExpense, onEditExpense, onClose, onSave, onDelete }) {
   const [hotel, setHotel] = useState(initial);
   const set = (patch) => setHotel((prev) => ({ ...prev, ...patch }));
   const datesInvalid = hotel.checkIn && hotel.checkOut && hotel.checkOut <= hotel.checkIn;
@@ -170,6 +171,10 @@ function HotelForm({ initial, isNew, trip, tripDays, expenses, onAddExpense, onE
       <Field label="יעד / עיר">
         <input value={hotel.destination} onChange={(e) => set({ destination: e.target.value })} className={fieldClass} />
       </Field>
+      <Field label="החדר שנבחר">
+        <input value={hotel.roomName || ''} onChange={(e) => set({ roomName: e.target.value })} placeholder="כמו שמופיע בהזמנה" className={fieldClass} />
+      </Field>
+      {aiFamilyId && <HotelAIFill familyId={aiFamilyId} hotel={hotel} onFill={setHotel} />}
       <div className="grid grid-cols-2 gap-2">
         <Field label="צ׳ק-אין">
           <input type="date" value={hotel.checkIn} min={first} max={last} onChange={(e) => set({ checkIn: e.target.value })} className={fieldClass} />
@@ -1229,10 +1234,11 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
                         )}
                       </div>
                     )}
-                    {(hotel.boardType || hotel.roomType) && (
+                    {(hotel.boardType || hotel.roomType || hotel.roomName) && (
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         {hotel.boardType && <span><span className="font-semibold text-slate-700">סוג לינה:</span> {hotel.boardType}</span>}
                         {hotel.roomType && <span><span className="font-semibold text-slate-700">סוג חדר:</span> {hotel.roomType}</span>}
+                        {hotel.roomName && <span><span className="font-semibold text-slate-700">החדר שנבחר:</span> {hotel.roomName}</span>}
                       </div>
                     )}
                     <FacilitiesView hotel={hotel} />
@@ -1345,6 +1351,7 @@ export default function TripDetail({ trip, members = [], familyRef, isGuest = fa
 
       {hotelForm && (
         <HotelForm
+          aiFamilyId={plannerEnabled ? familyRef.id : null}
           initial={hotelForm.hotel}
           isNew={hotelForm.isNew}
           trip={trip}

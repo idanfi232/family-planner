@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Sparkles, Plus, Trash2, Check, Lock, ChevronUp, ChevronDown, Car, Loader2, ExternalLink, Minus, Unlock, RefreshCw } from 'lucide-react';
+import { Sparkles, Plus, Trash2, Check, Lock, Hotel, ChevronUp, ChevronDown, Car, Loader2, ExternalLink, Minus, Unlock, RefreshCw } from 'lucide-react';
 import TripSheet, { fieldClass } from './TripSheet';
 import { formatShortDate, formatTripRange } from '../utils/trips';
 import { INTERESTS, getPlannerMembers, defaultMemberIds, getPeople, describePeople } from '../utils/tripPlanner';
@@ -112,9 +112,16 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const [gapStops, setGapStops] = useState(() => saved?.gapStops || {});
   const [legs, setLegs] = useState(() => saved?.legs || {});
   const [dayPlans, setDayPlans] = useState(() => saved?.dayPlans || {}); // { [date]: {city, items} }
-  const [groupNotes, setGroupNotes] = useState(() => saved?.groupNotes || {}); // בקשה נוספת לכל עצירה
+  // עותק עדכני מיד, כדי שבקשות שרצות בזו אחר זו יראו את התוצאות של הקודמות
+  const plansRef = useRef(dayPlans);
+  const updatePlans = (fn) => {
+    plansRef.current = fn(plansRef.current);
+    setDayPlans(plansRef.current);
+  };
+  const [running, setRunning] = useState(false);
+  const [groupNotes, setGroupNotes] = useState(() => saved?.groupNotes || {}); // בקשות: לפי מקום לינה (id) ולפי יום וקטע (date:section)
   const [gapNotes, setGapNotes] = useState({}); // בקשה לקטע לילות בודד
-  const [dayLoading, setDayLoading] = useState(''); // id של העצירה שמתוכננת כרגע
+  const [dayLoading, setDayLoading] = useState(''); // date:section או id של פעילות שמוחלפת
   const [step, setStep] = useState(() => (['route', 'days'].includes(saved?.step) && saved?.gapStops ? saved.step : 'inputs'));
   const [routeLoading, setRouteLoading] = useState(false);
   const [legsLoading, setLegsLoading] = useState(false);
@@ -140,56 +147,83 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const canBuild = !routeLoading && gaps.length > 0 && people.adults + people.childAges.length > 0;
   const canApply = !routeLoading && !applying && aiStops.length > 0 && !unbalanced && aiStops.every((s) => s.city.trim());
   const fixedNotes = getFixedNotes(trip);
-  const groups = useMemo(() => (step === 'days' ? buildDayGroups({ trip, seq, legs, activities }) : []), [step, trip, seq, legs, activities]);
+  const { startPlace, endPlace } = inputs;
+  const groups = useMemo(
+    () => (step === 'days' ? buildDayGroups({ trip, seq, legs, activities, startPlace, endPlace }) : []),
+    [step, trip, seq, legs, activities, startPlace, endPlace]
+  );
+  const hasDayItems = Object.values(dayPlans).some((p) => p.items.length > 0);
+  const canApplyDays = !applying && !unbalanced && seq.every((s) => s.city.trim()) && (aiStops.length > 0 || hasDayItems);
 
-  // תכנון ימים של עצירה: כולם, יום אחד, או החלפת פעילות אחת. פעילויות נעולות נשארות ונשלחות כמידע קבוע
+  // תכנון יום וקטע אחד (באזור הלינה / בדרך), או החלפת פעילות אחת. פעילויות נעולות נשארות ונשלחות כמידע קבוע
   const PACE_MAX = { relaxed: 2, normal: 4, packed: 6 };
-  const planDays = async (group, dateList, { replaceId = null } = {}) => {
-    const reqDays = [];
-    group.days.filter((d) => !d.locked && dateList.includes(d.date)).forEach((d) => {
-      const items = dayPlans[d.date]?.city === group.city ? dayPlans[d.date].items : [];
-      const kept = replaceId ? items.filter((x) => x.id !== replaceId) : items.filter((x) => x.locked);
-      const want = replaceId ? 1 : kept.length ? PACE_MAX[inputs.pace] - kept.length : null;
-      if (want !== null && want < 1) return;
-      reqDays.push({
-        ...d,
-        existing: [...d.existing, ...kept.map((x) => ({ time: x.time, title: x.title }))],
-        want,
-        avoid: items.map((x) => x.title).filter(Boolean),
-        kept,
-      });
-    });
-    if (!reqDays.length) return;
+  const sectionOf = (x) => x.section || 'stay';
+  const itemsOf = (date, city) => (plansRef.current[date]?.city === city ? plansRef.current[date].items : []);
+  const planSection = async (group, day, section, { replaceId = null } = {}) => {
+    const items = itemsOf(day.date, group.city);
+    const mine = items.filter((x) => sectionOf(x) === section);
+    const kept = replaceId ? mine.filter((x) => x.id !== replaceId) : mine.filter((x) => x.locked);
+    const max = section === 'road' ? 3 : PACE_MAX[inputs.pace];
+    const want = replaceId ? 1 : kept.length ? max - kept.length : null;
+    if (want !== null && want < 1) return true;
+    const others = items.filter((x) => sectionOf(x) !== section);
+    const elsewhere = group.days.filter((d) => d.date !== day.date).flatMap((d) => itemsOf(d.date, group.city));
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
-    setDayLoading(replaceId || group.id);
+    setDayLoading(replaceId || `${day.date}:${section}`);
     setError('');
     try {
-      const result = await fetchDays({ familyId, trip, group, days: reqDays, inputs, people, kidsFriendly, userPrompt: groupNotes[group.id] || '', signal: ctrl.signal });
-      setDayPlans((prev) => {
-        const next = { ...prev };
-        reqDays.forEach((d) => {
-          const items = [...d.kept, ...(result[d.date] || [])].sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-          next[d.date] = { city: group.city, items };
-        });
-        return next;
+      const result = await fetchDays({
+        familyId,
+        trip,
+        group,
+        section,
+        day: {
+          ...day,
+          existing: [...day.existing, ...[...others, ...kept].map((x) => ({ time: x.time, title: x.title }))],
+          want,
+          avoid: [...mine, ...elsewhere].map((x) => x.title).filter(Boolean).slice(0, 40),
+        },
+        inputs,
+        people,
+        kidsFriendly,
+        stayPrompt: groupNotes[group.id] || '',
+        dayPrompt: groupNotes[`${day.date}:${section}`] || '',
+        signal: ctrl.signal,
       });
+      if (!result.length) return true;
+      updatePlans((prev) => {
+        const now = prev[day.date]?.city === group.city ? prev[day.date].items : [];
+        const stay = now.filter((x) => (sectionOf(x) !== section ? true : replaceId ? x.id !== replaceId : x.locked));
+        const next = [...stay, ...result].sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+        return { ...prev, [day.date]: { city: group.city, items: next } };
+      });
+      return true;
     } catch (err) {
-      if (err?.name !== 'AbortError') setError(err.message || 'לא הצלחנו לתכנן את הימים.');
+      if (err?.name !== 'AbortError') setError(err.message || 'לא הצלחנו לתכנן את היום.');
+      return false;
     } finally {
       if (abortRef.current === ctrl) setDayLoading('');
     }
   };
-  const planGroup = (group) => planDays(group, group.days.map((d) => d.date));
-  const planAllGroups = async () => {
-    for (const g of groups) {
-      if (g.days.every((d) => d.locked)) continue;
-      // eslint-disable-next-line no-await-in-loop
-      await planGroup(g);
+  // כמה ימים בזה אחר זה, בקשה נפרדת לכל יום וקטע. עוצרים בכשל הראשון (למשל מכסה שנגמרה)
+  const planMany = async (list) => {
+    setRunning(true);
+    for (const group of list) {
+      for (const day of group.days.filter((d) => !d.locked)) {
+        for (const section of day.drive ? ['road', 'stay'] : ['stay']) {
+          // eslint-disable-next-line no-await-in-loop
+          if (!(await planSection(group, day, section))) {
+            setRunning(false);
+            return;
+          }
+        }
+      }
     }
+    setRunning(false);
   };
-  const setDayItems = (date, city, fn) => setDayPlans((prev) => ({ ...prev, [date]: { city, items: fn(prev[date]?.city === city ? prev[date].items : []) } }));
+  const setDayItems = (date, city, fn) => updatePlans((prev) => ({ ...prev, [date]: { city, items: fn(prev[date]?.city === city ? prev[date].items : []) } }));
 
   const toggleIn = (key, id) => set({ [key]: inputs[key].includes(id) ? inputs[key].filter((x) => x !== id) : [...inputs[key], id] });
   const toggleMember = (id) => {
@@ -278,7 +312,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const apply = async () => {
     if (missing.length && !window.confirm(`חסרות הערכות נסיעה (${missing.length}). נסיעות בלי הערכה ייווצרו בלי זמן ומרחק. להמשיך?`)) return;
     const planId = `ai${Date.now().toString(36)}`;
-    const plan = buildApplyPlan({ seq, legs, planId, transport: inputs.transport, existingActivities: activities, dayPlans, groups: groups.length ? groups : buildDayGroups({ trip, seq, legs, activities }) });
+    const plan = buildApplyPlan({ seq, legs, planId, transport: inputs.transport, existingActivities: activities, dayPlans, groups: groups.length ? groups : buildDayGroups({ trip, seq, legs, activities, startPlace, endPlace }) });
     const driveCount = plan.activities.filter((a) => a.kind === 'drive').length;
     if (!window.confirm(`ייווצרו ${plan.hotels.length} מקומות לינה זמניים, ${driveCount} נסיעות בין ערים ו-${plan.activities.length - driveCount} פעילויות. מה שכבר קיים בטיול לא ישתנה. להמשיך?`)) return;
     setApplying(true);
@@ -402,7 +436,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
       </div>
 
       <label className="block text-xs font-semibold text-slate-500">
-        בקשות נוספות (אפשר להשאיר ריק)
+        בקשות למסלול: ערים ולילות (לימים יש בקשה נפרדת לכל יום)
         <textarea
           value={inputs.userPrompt}
           maxLength={400}
@@ -412,7 +446,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
           className="mt-1 w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-100"
         />
       </label>
-      {gaps.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">בכל הלילות של הטיול כבר יש מלון, אין מה לתכנן.</p>}
+      {gaps.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">בכל הלילות של הטיול כבר יש מלון. אפשר לעבור ישר לתכנון הימים.</p>}
     </>
   );
 
@@ -536,76 +570,97 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   );
 
   const kindLabel = { arrival: 'יום הגעה', departure: 'יום יציאה', move: 'יום מעבר', full: '' };
+  const busy = running || Boolean(dayLoading);
+  const setNote = (key, value) => setGroupNotes((prev) => ({ ...prev, [key]: value }));
+
+  // קטע ביום: עצירות בדרך או פעילויות באזור הלינה, עם בקשה וכפתור תכנון משלו
+  const renderSection = (g, d, section) => {
+    const road = section === 'road';
+    const key = `${d.date}:${section}`;
+    const list = (dayPlans[d.date]?.city === g.city ? dayPlans[d.date].items : []).filter((x) => sectionOf(x) === section);
+    const patchItem = (id, patch) => setDayItems(d.date, g.city, (items) => items.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+    return (
+      <div key={section} className={`space-y-1.5 rounded-xl border p-2 ${road ? 'border-amber-200 bg-amber-50/60' : 'border-emerald-200 bg-emerald-50/50'}`}>
+        <div className={`flex items-center gap-1 text-xs font-bold ${road ? 'text-amber-900' : 'text-emerald-900'}`}>
+          {road ? <Car className="h-3.5 w-3.5 shrink-0" /> : <Hotel className="h-3.5 w-3.5 shrink-0" />}
+          <span className="min-w-0 break-words">{road ? `בדרך: מ${d.drive.from} ל${d.drive.to}` : `באזור הלינה: ${g.city}`}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <input
+            value={groupNotes[key] || ''}
+            maxLength={300}
+            onChange={(e) => setNote(key, e.target.value)}
+            placeholder={road ? 'בקשה לדרך (למשל: עצירה קצרה עם נוף)' : 'בקשה ליום הזה'}
+            aria-label={road ? 'בקשה לדרך' : 'בקשה ליום הזה'}
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+          />
+          <button type="button" disabled={busy} onClick={() => planSection(g, d, section)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-sky-700 disabled:bg-slate-300">
+            {dayLoading === key ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {list.length ? 'מחדש' : 'תכנן'}
+          </button>
+        </div>
+        {list.map((a) => (
+          <div key={a.id} className="flex items-start gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5">
+            <input type="time" value={a.time} onChange={(e) => patchItem(a.id, { time: e.target.value })} className="w-24 shrink-0 rounded-lg border border-slate-300 px-1.5 py-1 text-xs font-bold text-rose-600" />
+            <div className="min-w-0 flex-1">
+              <input value={a.title} onChange={(e) => patchItem(a.id, { title: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm font-bold" />
+              {(a.description || a.durationMinutes || a.detourMinutes) && (
+                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                  {[a.durationMinutes ? formatDuration(a.durationMinutes) : '', a.detourMinutes ? `סטייה כ-${formatDuration(a.detourMinutes)}` : '', a.description].filter(Boolean).join(' · ')}
+                </p>
+              )}
+            </div>
+            <button type="button" onClick={() => patchItem(a.id, { locked: !a.locked })} aria-pressed={Boolean(a.locked)} className={`rounded-lg p-1 ${a.locked ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:bg-slate-100'}`} aria-label={a.locked ? 'בטל נעילה' : 'נעל פעילות'}>
+              {a.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+            </button>
+            <button type="button" disabled={busy || a.locked} onClick={() => planSection(g, d, section, { replaceId: a.id })} className="rounded-lg p-1 text-sky-700 hover:bg-sky-50 disabled:opacity-30" aria-label="הצע פעילות אחרת במקומה">
+              {dayLoading === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            </button>
+            <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.filter((x) => x.id !== a.id))} className="rounded-lg p-1 text-rose-600 hover:bg-rose-50" aria-label="מחק פעילות"><Trash2 className="h-4 w-4" /></button>
+          </div>
+        ))}
+        <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => [...items, newActivityItem(section)])} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100"><Plus className="h-3 w-3" /> {road ? 'עצירה' : 'פעילות'}</button>
+      </div>
+    );
+  };
+
   const daysView = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" disabled={Boolean(dayLoading)} onClick={planAllGroups} className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-50">
-          {dayLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} תכנן את כל הימים
+        <button type="button" disabled={busy} onClick={() => planMany(groups)} className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-50">
+          {running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} תכנן את כל הימים
         </button>
       </div>
-      <p className="text-xs text-slate-500">לכל עצירה אפשר לבקש תכנון (או תכנון מחדש) בנפרד, עם בקשה משלה. אפשר לערוך שעות ושמות, למחוק ולהוסיף. ימים שכבר יש בהם פעילויות נשארים כמו שהם. אין ארוחות. השעות והמקומות הם הצעות, יש לבדוק שעות פתיחה ומחירים.</p>
-      {groups.map((g) => {
-        const busy = dayLoading === g.id;
-        const planned = g.days.some((d) => dayPlans[d.date]?.city === g.city);
-        return (
-          <div key={g.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 break-words text-sm font-bold text-slate-900">{g.city} <span className="text-xs font-semibold text-slate-500">{formatShortDate(g.days[0].date)} – {formatShortDate(g.days[g.days.length - 1].date)}</span></span>
-              <button type="button" disabled={Boolean(dayLoading) || g.days.every((d) => d.locked)} onClick={() => planGroup(g)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-sky-700 disabled:bg-slate-300">
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} {planned ? 'תכנן מחדש' : 'תכנן'}
-              </button>
-            </div>
-            <input
-              value={groupNotes[g.id] || ''}
-              maxLength={200}
-              onChange={(e) => setGroupNotes((prev) => ({ ...prev, [g.id]: e.target.value }))}
-              placeholder="בקשה לעצירה הזו (למשל: יותר טבע, פחות מוזיאונים)"
-              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
-            />
-            {g.days.map((d) => {
-              const plan = dayPlans[d.date]?.city === g.city ? dayPlans[d.date] : null;
-              return (
-                <div key={d.date} className="space-y-1.5 rounded-xl bg-slate-50 p-2">
-                  <div className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-slate-700">
-                    {formatShortDate(d.date)}
-                    {kindLabel[d.kind] && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">{kindLabel[d.kind]}</span>}
-                    {d.locked && <span className="inline-flex items-center gap-0.5 text-slate-500"><Lock className="h-3 w-3" /> יש כבר פעילויות</span>}
-                    {!d.locked && plan && (
-                      <button type="button" disabled={Boolean(dayLoading)} onClick={() => planDays(g, [d.date])} className="ms-auto inline-flex items-center gap-1 rounded-lg bg-white px-2 py-0.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100 disabled:opacity-50">
-                        {dayLoading === g.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} תכנן יום מחדש
-                      </button>
-                    )}
-                  </div>
-                  {d.notes.map((n) => <div key={n} className="text-[11px] text-slate-500">{n}</div>)}
-                  {d.existing.map((e) => <div key={`${e.time}${e.title}`} className="flex items-center gap-1 text-[11px] font-semibold text-slate-600"><Lock className="h-3 w-3 text-slate-400" />{e.time || '—'} {e.title}</div>)}
-                  {!d.locked && plan && (
-                    <>
-                      {plan.items.map((a) => (
-                        <div key={a.id} className="flex items-start gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5">
-                          <input type="time" value={a.time} onChange={(e) => setDayItems(d.date, g.city, (items) => items.map((x) => (x.id === a.id ? { ...x, time: e.target.value } : x)))} className="w-24 shrink-0 rounded-lg border border-slate-300 px-1.5 py-1 text-xs font-bold text-rose-600" />
-                          <div className="min-w-0 flex-1">
-                            <input value={a.title} onChange={(e) => setDayItems(d.date, g.city, (items) => items.map((x) => (x.id === a.id ? { ...x, title: e.target.value } : x)))} className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm font-bold" />
-                            {(a.description || a.durationMinutes) && <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{a.durationMinutes ? `${formatDuration(a.durationMinutes)} · ` : ''}{a.description}</p>}
-                          </div>
-                          <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.map((x) => (x.id === a.id ? { ...x, locked: !x.locked } : x)))} aria-pressed={Boolean(a.locked)} className={`rounded-lg p-1 ${a.locked ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:bg-slate-100'}`} aria-label={a.locked ? 'בטל נעילה' : 'נעל פעילות'}>
-                            {a.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-                          </button>
-                          <button type="button" disabled={Boolean(dayLoading) || a.locked} onClick={() => planDays(g, [d.date], { replaceId: a.id })} className="rounded-lg p-1 text-sky-700 hover:bg-sky-50 disabled:opacity-30" aria-label="הצע פעילות אחרת במקומה">
-                            {dayLoading === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                          </button>
-                          <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.filter((x) => x.id !== a.id))} className="rounded-lg p-1 text-rose-600 hover:bg-rose-50" aria-label="מחק פעילות"><Trash2 className="h-4 w-4" /></button>
-                        </div>
-                      ))}
-                      <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => [...items, newActivityItem()])} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100"><Plus className="h-3 w-3" /> פעילות</button>
-                    </>
-                  )}
-                  {!d.locked && !plan && <div className="text-[11px] text-slate-400">עדיין לא תוכנן</div>}
-                </div>
-              );
-            })}
+      <p className="text-xs text-slate-500">כל יום מתוכנן בנפרד, עם בקשה משלו ובקשה של מקום הלינה. בימי נסיעה יש קטע נפרד לעצירות בדרך. ימים שכבר יש בהם פעילויות נשארים כמו שהם. אין ארוחות. אלה הצעות, יש לבדוק שעות פתיחה ומחירים.</p>
+      {groups.map((g) => (
+        <div key={g.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 break-words text-sm font-bold text-slate-900">{g.stop.name || g.city} <span className="text-xs font-semibold text-slate-500">{formatShortDate(g.days[0].date)} – {formatShortDate(g.days[g.days.length - 1].date)}</span></span>
+            <button type="button" disabled={busy || g.days.every((d) => d.locked)} onClick={() => planMany([g])} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-100 disabled:opacity-50">
+              <Sparkles className="h-3.5 w-3.5" /> תכנן את כולם
+            </button>
           </div>
-        );
-      })}
+          <input
+            value={groupNotes[g.id] || ''}
+            maxLength={300}
+            onChange={(e) => setNote(g.id, e.target.value)}
+            placeholder="בקשה למקום הלינה הזה (למשל: יותר טבע, פחות מוזיאונים)"
+            aria-label="בקשה למקום הלינה"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+          />
+          {g.days.map((d) => (
+            <div key={d.date} className="space-y-1.5 rounded-xl bg-slate-50 p-2">
+              <div className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-slate-700">
+                {formatShortDate(d.date)}
+                {kindLabel[d.kind] && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">{kindLabel[d.kind]}</span>}
+                {d.locked && <span className="inline-flex items-center gap-0.5 text-slate-500"><Lock className="h-3 w-3" /> יש כבר פעילויות</span>}
+              </div>
+              {d.notes.map((n) => <div key={n} className="text-[11px] text-slate-500">{n}</div>)}
+              {d.existing.map((e) => <div key={`${e.time}${e.title}`} className="flex items-center gap-1 text-[11px] font-semibold text-slate-600"><Lock className="h-3 w-3 text-slate-400" />{e.time || '—'} {e.title}</div>)}
+              {!d.locked && (d.drive ? ['road', 'stay'] : ['stay']).map((section) => renderSection(g, d, section))}
+            </div>
+          ))}
+        </div>
+      ))}
     </>
   );
 
@@ -619,9 +674,15 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
             {gapStops && Object.keys(gapStops).length > 0 ? (
               <button type="button" onClick={() => setStep('route')} className="rounded-xl px-3 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-50">למסלול הקיים</button>
             ) : <span />}
+            {gaps.length === 0 ? (
+              <button type="button" onClick={() => setStep('days')} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700">
+                תכנון ימים
+              </button>
+            ) : (
             <button type="button" disabled={!canBuild} onClick={() => buildRoute()} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-5 py-2 text-sm font-bold text-white hover:bg-sky-700 disabled:bg-slate-300">
               {routeLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} בנה מסלול
             </button>
+            )}
           </>
         ) : step === 'route' ? (
           <>
@@ -637,8 +698,8 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
           </>
         ) : (
           <>
-            <button type="button" onClick={() => setStep('route')} className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">חזרה למסלול</button>
-            <button type="button" disabled={!canApply || Boolean(dayLoading)} onClick={apply} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:bg-slate-300">
+            <button type="button" onClick={() => setStep(gaps.length ? 'route' : 'inputs')} className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">{gaps.length ? 'חזרה למסלול' : 'חזרה לפרטים'}</button>
+            <button type="button" disabled={!canApplyDays || busy} onClick={apply} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:bg-slate-300">
               {applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} החל על הטיול
             </button>
           </>

@@ -1,7 +1,8 @@
 // פונקציית שרת (Vercel): בניית טיול עם AI (Gemini, בלי חיפוש ברשת).
 // מצב "route": מסלול ברמת ערים ולילות למקטעים הפנויים בטיול (לילות שכבר יש בהם מלון נשארים כמו שהם).
 // מצב "legs": הערכת נסיעה בין ערים סמוכות (זמן, מרחק, שעת יציאה מומלצת).
-// מצב "days": פעילויות עם שעות לימים של עצירה אחת (בלי ארוחות); הימים עם פעילויות קיימות נשלחים כנתון קבוע.
+// מצב "days": פעילויות עם שעות ליום אחד (בלי ארוחות): באזור הלינה (section=stay) או עצירות בדרך (section=road).
+// מצב "hotel": פרטי מלון לפי שם וחדר (מידע מהמודל, בלי קישורים).
 // כל התוצאות הן הערכות של המודל (ללא נתוני תנועה חיים), והלקוח מסמן אותן כך.
 // נשלחים רק מספרי מבוגרים, גילאי ילדים, מקומות ותאריכים. לא שמות של בני משפחה.
 
@@ -208,16 +209,23 @@ function parseDays(b) {
       kind: DAY_KINDS.includes(d.kind) ? d.kind : 'full',
       notes: list(d.notes, 6, 160),
       want: Math.round(Number(d.want)) >= 1 && Math.round(Number(d.want)) <= 6 ? Math.round(Number(d.want)) : null,
-      avoid: list(d.avoid, 12, 100),
+      avoid: list(d.avoid, 40, 100),
       existing: (Array.isArray(d.existing) ? d.existing : []).slice(0, 12).map((e) => ({ time: text(e?.time, 5), title: text(e?.title, 100) })).filter((e) => e.title),
     };
   });
   if (days.length === 0) throw new HttpError(400, 'no_days');
   const month = MONTHS[Number(days[0].date.slice(5, 7)) - 1] || '';
+  const section = c.section === 'road' ? 'road' : 'stay';
+  const route = { from: text(c.route?.from, 100), to: text(c.route?.to, 100) };
+  if (section === 'road' && !(route.from && route.to)) throw new HttpError(400, 'bad_city');
   return {
     familyId: parseCommon(b),
     context: {
       city,
+      section,
+      route,
+      lodging: text(c.lodging, 200),
+      stayPrompt: text(c.stayPrompt, 300),
       days,
       month,
       tripType: TRIP_TYPES.includes(c.tripType) ? c.tripType : 'abroad',
@@ -240,28 +248,34 @@ const KIND_TEXT = {
 };
 
 function buildDaysPrompt({ context: c }) {
+  const road = c.section === 'road';
   const [lo, hi] = PACE_COUNT[c.pace];
   const lines = [
-    `תכנן פעילויות עם שעות לימים של טיול משפחתי ב${c.city}. חודש ${c.month}: התחשב בעונה, באורך היום ובמזג האוויר.`,
+    road
+      ? `תכנן עצירות בדרך, בזמן הנסיעה מ${c.route.from} אל ${c.route.to}, בטיול משפחתי. חודש ${c.month}. רק מקומות שנמצאים על הדרך או בסטייה קטנה ממנה, לא ביעד עצמו.`
+      : `תכנן פעילויות עם שעות באזור הלינה ב${c.city}, בטיול משפחתי. חודש ${c.month}: התחשב בעונה, באורך היום ובמזג האוויר.`,
     `המשתתפים: ${peopleText(c)}.${c.kidsFriendly ? ' הפעילויות צריכות להתאים לילדים.' : ''}`,
-    `${PACE_TEXT[c.pace]}: ${lo} עד ${hi} פעילויות ביום מלא (פחות ביום הגעה, יציאה ומעבר).`,
+    road ? '1 עד 3 עצירות, לפי אורך הנסיעה.' : `${PACE_TEXT[c.pace]}: ${lo} עד ${hi} פעילויות ביום מלא (פחות ביום הגעה, יציאה ומעבר).`,
     c.transport === 'car' ? 'התחבורה: רכב.' : 'התחבורה: תחבורה ציבורית והליכה.',
   ];
+  if (!road && c.lodging) lines.push(`מקום הלינה: ${c.lodging}. העדף מקומות קרובים אליו. עצירות בדרך אל העיר או ממנה מתוכננות בנפרד.`);
   if (c.interests.length) lines.push(`מה חשוב: ${c.interests.map((i) => INTEREST_TEXT[i]).join(', ')}.`);
   if (c.avoid.length) lines.push(`להימנע מ: ${c.avoid.join('; ')}.`);
-  if (c.userPrompt) lines.push(`בקשה נוספת של המשתמש (חשובה): ${c.userPrompt}`);
-  lines.push('', 'הימים:');
+  if (c.stayPrompt) lines.push(`בקשה של המשתמש לעצירה הזו: ${c.stayPrompt}`);
+  if (c.userPrompt) lines.push(`בקשה של המשתמש ליום הזה (החשובה ביותר): ${c.userPrompt}`);
+  lines.push('', 'היום:');
   c.days.forEach((d) => {
     lines.push(`- ${d.date} (${dateText(d.date)}): ${KIND_TEXT[d.kind]}.`);
     d.notes.forEach((n) => lines.push(`  נתון קבוע: ${n}`));
-    if (d.want) lines.push(`  החזר בדיוק ${d.want} פעילויות ליום הזה (בלי קשר לקצב הכללי), שמשתלבות עם מה שכבר מתוכנן בו.`);
-    if (d.avoid.length) lines.push(`  אל תציע שוב את אלה (כבר הוצעו): ${d.avoid.join('; ')}`);
+    if (d.want) lines.push(`  החזר בדיוק ${d.want} פעילויות (בלי קשר לקצב הכללי), שמשתלבות עם מה שכבר מתוכנן.`);
+    if (d.avoid.length) lines.push(`  אל תציע שוב את אלה (כבר הוצעו בטיול): ${d.avoid.join('; ')}`);
     if (d.existing.length) lines.push(`  כבר מתוכנן ביום הזה (אל תחזור עליו ואל תחפוף לו): ${d.existing.map((e) => `${e.time || 'ללא שעה'} ${e.title}`).join('; ')}`);
   });
   lines.push(
     '',
-    'לכל יום החזר רשימת פעילויות לפי סדר השעות. לכל פעילות: time (HH:MM, התחלה), title (שם קצר וברור של האטרקציה או המקום, שאפשר לחפש במפות), durationMinutes (משך משוער), description (משפט אחד).',
-    'אל תכלול ארוחות, מסעדות או קפה כפעילות. השעות ריאליות, בין 08:00 ל-22:00, עם זמן הגעה בין המקומות, בלי חפיפות, ובסדר גיאוגרפי הגיוני (פעילויות קרובות באותו יום).',
+    'החזר רשימה לפי סדר השעות. לכל פריט: time (HH:MM, התחלה), title (שם קצר וברור של המקום, שאפשר לחפש במפות), durationMinutes (משך משוער), description (משפט אחד).',
+    road ? 'לכל עצירה גם detourMinutes: כמה דקות היא מוסיפה לנסיעה. השעות צריכות להתאים לשעת היציאה.' : '',
+    'אל תכלול ארוחות, מסעדות או קפה כפעילות. השעות ריאליות, בין 08:00 ל-22:00, עם זמן הגעה בין המקומות, בלי חפיפות, ובסדר גיאוגרפי הגיוני.',
     'אל תמציא מקומות. ההצעות הן הערכות, והמשתמש יבדוק שעות פתיחה ומחירים.'
   );
   return lines.join('\n');
@@ -280,7 +294,7 @@ const DAYS_SCHEMA = {
             type: 'ARRAY',
             items: {
               type: 'OBJECT',
-              properties: { time: { type: 'STRING' }, title: { type: 'STRING' }, durationMinutes: { type: 'NUMBER' }, description: { type: 'STRING' } },
+              properties: { time: { type: 'STRING' }, title: { type: 'STRING' }, durationMinutes: { type: 'NUMBER' }, description: { type: 'STRING' }, detourMinutes: { type: 'NUMBER' } },
               required: ['time', 'title'],
             },
           },
@@ -301,10 +315,12 @@ function cleanDays(raw, days) {
       .map((a) => {
         const dur = Math.round(Number(a?.durationMinutes));
         const time = text(a?.time, 5);
+        const detour = Math.round(Number(a?.detourMinutes));
         return {
           time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '',
           title: text(a?.title, 100),
           durationMinutes: dur > 0 && dur <= 720 ? dur : null,
+          detourMinutes: detour > 0 && detour <= 240 ? detour : null,
           description: text(a?.description, 240),
         };
       })
@@ -314,6 +330,77 @@ function cleanDays(raw, days) {
     out[d.date] = acts;
   });
   return out;
+}
+
+// ---------- פרטי מלון ----------
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function parseHotel(b) {
+  const c = b.context && typeof b.context === 'object' ? b.context : {};
+  const name = text(c.name, 120);
+  if (!name) throw new HttpError(400, 'bad_hotel');
+  const o = c.options && typeof c.options === 'object' ? c.options : {};
+  return {
+    familyId: parseCommon(b),
+    context: {
+      name,
+      city: text(c.city, 100),
+      roomName: text(c.roomName, 120),
+      options: {
+        boardTypes: list(o.boardTypes, 10, 40),
+        roomTypes: list(o.roomTypes, 10, 40),
+        facilities: list(o.facilities, 30, 40),
+        roomFacilities: list(o.roomFacilities, 20, 40),
+      },
+    },
+  };
+}
+
+function buildHotelPrompt({ context: c }) {
+  return [
+    `מלון: "${c.name}"${c.city ? `, ב${c.city}` : ''}.${c.roomName ? ` החדר שנבחר: "${c.roomName}".` : ''}`,
+    'מלא פרטים על המלון ועל החדר רק לפי מה שאתה יודע בביטחון. אם אינך מכיר את המלון, החזר known=false. שדה שאינך בטוח בו השאר ריק. אל תנחש ואל תמציא.',
+    'address: כתובת המלון. checkInTime, checkOutTime: בפורמט HH:MM.',
+    `roomType: אחד מאלה בדיוק, לפי החדר שנבחר, או ריק: ${c.options.roomTypes.join(' | ')}.`,
+    `boardType: רק אם שם החדר מציין את סוג האירוח, אחד מאלה: ${c.options.boardTypes.join(' | ')}.`,
+    `facilities: מתוך הרשימה הזו בלבד: ${c.options.facilities.join(' | ')}.`,
+    `roomFacilities: מתוך הרשימה הזו בלבד, לפי החדר שנבחר: ${c.options.roomFacilities.join(' | ')}.`,
+  ].join('\n');
+}
+
+const HOTEL_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    known: { type: 'BOOLEAN' },
+    address: { type: 'STRING' },
+    checkInTime: { type: 'STRING' },
+    checkOutTime: { type: 'STRING' },
+    roomType: { type: 'STRING' },
+    boardType: { type: 'STRING' },
+    facilities: { type: 'ARRAY', items: { type: 'STRING' } },
+    roomFacilities: { type: 'ARRAY', items: { type: 'STRING' } },
+  },
+  required: ['known'],
+};
+
+// רק ערכים מהרשימות ושעות תקינות; בלי קישורים (למודל אין גישה לרשת)
+function cleanHotel(raw, options) {
+  if (raw?.known !== true) return { known: false };
+  const one = (v, allowed) => (allowed.includes(text(v, 40)) ? text(v, 40) : '');
+  const many = (v, allowed) => [...new Set(list(v, 30, 40))].filter((x) => allowed.includes(x));
+  const time = (v) => (TIME_RE.test(text(v, 5)) ? text(v, 5) : '');
+  const address = text(raw.address, 200);
+  return {
+    known: true,
+    address: /https?:|www\./i.test(address) ? '' : address,
+    checkInTime: time(raw.checkInTime),
+    checkOutTime: time(raw.checkOutTime),
+    roomType: one(raw.roomType, options.roomTypes),
+    boardType: one(raw.boardType, options.boardTypes),
+    facilities: many(raw.facilities, options.facilities),
+    roomFacilities: many(raw.roomFacilities, options.roomFacilities),
+  };
 }
 
 // ---------- נסיעות בין ערים ----------
@@ -397,6 +484,11 @@ export default async function handler(req, res) {
       await checkAccess(req, request.familyId);
       const raw = await askGemini(buildDaysPrompt(request), DAYS_SCHEMA, { temperature: 0.7 });
       res.status(200).json({ days: cleanDays(raw, request.context.days) });
+    } else if (body.mode === 'hotel') {
+      const request = parseHotel(body);
+      await checkAccess(req, request.familyId);
+      const raw = await askGemini(buildHotelPrompt(request), HOTEL_SCHEMA, { temperature: 0.1 });
+      res.status(200).json({ hotel: cleanHotel(raw, request.context.options) });
     } else {
       throw new HttpError(400, 'bad_mode');
     }
