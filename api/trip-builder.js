@@ -219,10 +219,12 @@ function parseDays(b) {
   const section = c.section === 'road' ? 'road' : 'stay';
   const route = { from: text(c.route?.from, 100), to: text(c.route?.to, 100) };
   if (section === 'road' && !(route.from && route.to)) throw new HttpError(400, 'bad_city');
+  const maxMin = Math.round(Number(c.maxMinutes));
   return {
     familyId: parseCommon(b),
     context: {
       city,
+      maxMinutes: maxMin >= 5 && maxMin <= 180 ? maxMin : null,
       section,
       route,
       lodging: text(c.lodging, 200),
@@ -266,6 +268,11 @@ function buildDaysPrompt({ context: c }) {
     road ? '1 עד 3 עצירות, לפי אורך הנסיעה.' : `${PACE_TEXT[c.pace]}: ${lo} עד ${hi} פעילויות ביום מלא (פחות ביום הגעה, יציאה ומעבר).`,
     c.transport === 'car' ? 'התחבורה: רכב.' : 'התחבורה: תחבורה ציבורית והליכה.',
   ];
+  if (c.maxMinutes) {
+    lines.push(road
+      ? `סטייה מהדרך: כל עצירה מוסיפה לנסיעה לכל היותר ${c.maxMinutes} דקות. אל תחרוג.`
+      : `מרחק: רק מקומות במרחק של עד ${c.maxMinutes} דקות נסיעה ${c.lodging ? 'ממקום הלינה' : `מ${c.city}`}. אל תחרוג.`);
+  }
   if (!road && c.lodging) lines.push(`מקום הלינה: ${c.lodging}. העדף מקומות קרובים אליו. עצירות בדרך אל העיר או ממנה מתוכננות בנפרד.`);
   if (c.interests.length) lines.push(`מה חשוב: ${c.interests.map((i) => INTEREST_TEXT[i]).join(', ')}.`);
   if (c.avoid.length) lines.push(`להימנע מ: ${c.avoid.join('; ')}.`);
@@ -282,7 +289,9 @@ function buildDaysPrompt({ context: c }) {
   lines.push(
     '',
     'החזר רשימה לפי סדר השעות. לכל פריט: time (HH:MM, התחלה), title (שם קצר וברור של המקום, שאפשר לחפש במפות), durationMinutes (משך משוער), description (משפט אחד).',
-    road ? 'לכל עצירה גם detourMinutes: כמה דקות היא מוסיפה לנסיעה. השעות צריכות להתאים לשעת היציאה.' : '',
+    road
+      ? 'לכל עצירה גם detourMinutes: כמה דקות היא מוסיפה לנסיעה. השעות צריכות להתאים לשעת היציאה.'
+      : 'לכל פעילות גם distanceMinutes: כמה דקות נסיעה היא ממקום הלינה (או ממרכז העיר אם לא ידוע).',
     'אל תכלול ארוחות, מסעדות או קפה כפעילות. השעות ריאליות, בין 08:00 ל-22:00, עם זמן הגעה בין המקומות, בלי חפיפות, ובסדר גיאוגרפי הגיוני.',
     'אל תמציא מקומות. ההצעות הן הערכות, והמשתמש יבדוק שעות פתיחה ומחירים.'
   );
@@ -302,7 +311,7 @@ const DAYS_SCHEMA = {
             type: 'ARRAY',
             items: {
               type: 'OBJECT',
-              properties: { time: { type: 'STRING' }, title: { type: 'STRING' }, durationMinutes: { type: 'NUMBER' }, description: { type: 'STRING' }, detourMinutes: { type: 'NUMBER' } },
+              properties: { time: { type: 'STRING' }, title: { type: 'STRING' }, durationMinutes: { type: 'NUMBER' }, description: { type: 'STRING' }, detourMinutes: { type: 'NUMBER' }, distanceMinutes: { type: 'NUMBER' } },
               required: ['time', 'title'],
             },
           },
@@ -314,7 +323,7 @@ const DAYS_SCHEMA = {
   required: ['days'],
 };
 
-function cleanDays(raw, days) {
+function cleanDays(raw, days, maxMinutes, section) {
   const out = {};
   days.forEach((d) => {
     const entry = (Array.isArray(raw?.days) ? raw.days : []).find((x) => text(x?.date, 10) === d.date);
@@ -324,15 +333,19 @@ function cleanDays(raw, days) {
         const dur = Math.round(Number(a?.durationMinutes));
         const time = text(a?.time, 5);
         const detour = Math.round(Number(a?.detourMinutes));
+        const distance = Math.round(Number(a?.distanceMinutes));
         return {
           time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : '',
           title: text(a?.title, 100),
           durationMinutes: dur > 0 && dur <= 720 ? dur : null,
-          detourMinutes: detour > 0 && detour <= 240 ? detour : null,
+          detourMinutes: section === 'road' && detour > 0 && detour <= 240 ? detour : null,
+          distanceMinutes: section === 'stay' && distance > 0 && distance <= 600 ? distance : null,
           description: text(a?.description, 240),
         };
       })
       .filter((a) => a.title && !seen.has(a.title) && seen.add(a.title))
+      // מה שהמודל עצמו מעריך כרחוק מדי לא מוצג
+      .filter((a) => !maxMinutes || (a.detourMinutes ?? a.distanceMinutes ?? 0) <= maxMinutes)
       .slice(0, 8)
       .sort((a, b) => a.time.localeCompare(b.time));
     out[d.date] = acts;
@@ -531,7 +544,7 @@ export default async function handler(req, res) {
       const request = parseDays(body);
       await checkAccess(req, request.familyId);
       const raw = await askGemini(buildDaysPrompt(request), DAYS_SCHEMA, { temperature: 0.7 });
-      res.status(200).json({ days: cleanDays(raw, request.context.days) });
+      res.status(200).json({ days: cleanDays(raw, request.context.days, request.context.maxMinutes, request.context.section) });
     } else if (body.mode === 'hotel') {
       const request = parseHotel(body);
       await checkAccess(req, request.familyId);

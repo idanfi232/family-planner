@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Sparkles, Plus, Trash2, Check, Lock, Hotel, ChevronUp, ChevronDown, Car, Loader2, ExternalLink, Minus, Unlock, RefreshCw } from 'lucide-react';
 import TripSheet, { fieldClass } from './TripSheet';
 import { formatShortDate, formatTripRange } from '../utils/trips';
-import { INTERESTS, getPlannerMembers, defaultMemberIds, getPeople, describePeople } from '../utils/tripPlanner';
+import { INTERESTS, DISTANCE_OPTIONS, distanceLabel, getPlannerMembers, defaultMemberIds, getPeople, describePeople } from '../utils/tripPlanner';
 import {
   PACE_OPTIONS,
   MAX_DRIVE_OPTIONS,
@@ -121,6 +121,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   const [running, setRunning] = useState(false);
   const [picks, setPicks] = useState(() => saved?.picks || {}); // אטרקציות לכל יום וקטע (ברירת מחדל: הבחירה במסך הראשון)
   const [openPicks, setOpenPicks] = useState('');
+  const [distances, setDistances] = useState(() => saved?.distances || {}); // מרחק / סטייה מקסימליים לכל יום וקטע
   const [skipRoute, setSkipRoute] = useState(() => Boolean(saved?.skipRoute)); // ישר לתכנון ימים, בלי שלב המסלול
   const [manualCities, setManualCities] = useState(() => saved?.manualCities || {}); // { [segmentIndex]: city }
   const [groupNotes, setGroupNotes] = useState(() => saved?.groupNotes || {}); // בקשות: לפי מקום לינה (id) ולפי יום וקטע (date:section)
@@ -135,11 +136,11 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => {
     try {
-      localStorage.setItem(storeKey, JSON.stringify({ sig: segSig, inputs, gapStops, legs, step, dayPlans, groupNotes, picks, skipRoute, manualCities }));
+      localStorage.setItem(storeKey, JSON.stringify({ sig: segSig, inputs, gapStops, legs, step, dayPlans, groupNotes, picks, skipRoute, manualCities, distances }));
     } catch {
       // אחסון מלא או חסום: ממשיכים בלי לשמור
     }
-  }, [storeKey, segSig, inputs, gapStops, legs, step, dayPlans, groupNotes, picks, skipRoute, manualCities]);
+  }, [storeKey, segSig, inputs, gapStops, legs, step, dayPlans, groupNotes, picks, skipRoute, manualCities, distances]);
 
   const set = (patch) => setInputs((prev) => ({ ...prev, ...patch }));
   const people = getPeople(items, inputs.memberIds);
@@ -198,7 +199,7 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
           want,
           avoid: [...mine, ...elsewhere].map((x) => x.title).filter(Boolean).slice(0, 40),
         },
-        inputs: { ...inputs, interests: picks[`${day.date}:${section}`] ?? inputs.interests },
+        inputs: { ...inputs, interests: picks[`${day.date}:${section}`] ?? inputs.interests, maxMinutes: distances[`${day.date}:${section}`] ?? null },
         people,
         kidsFriendly,
         stayPrompt: groupNotes[group.id] || '',
@@ -644,6 +645,14 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
           </label>
         )}
         {renderPicks(key)}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={sectionTitle}>{road ? 'סטייה מהדרך' : 'מרחק מהלינה'}</span>
+          {DISTANCE_OPTIONS[road ? 'along_route' : 'around_stay'].map((m) => (
+            <button key={String(m)} type="button" aria-pressed={(distances[key] ?? null) === m} onClick={() => setDistances((prev) => ({ ...prev, [key]: m }))} className={chip((distances[key] ?? null) === m, 'purple')}>
+              {distanceLabel(m)}
+            </button>
+          ))}
+        </div>
         <div className="flex items-center gap-1.5">
           <input
             value={groupNotes[key] || ''}
@@ -658,23 +667,28 @@ export default function TripAIBuilder({ trip, members = [], familyId, myFamilyId
           </button>
         </div>
         {list.map((a) => (
-          <div key={a.id} className="flex items-start gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5">
-            <input type="time" value={a.time} onChange={(e) => patchItem(a.id, { time: e.target.value })} className="w-24 shrink-0 rounded-lg border border-slate-300 px-1.5 py-1 text-xs font-bold text-rose-600" />
-            <div className="min-w-0 flex-1">
-              <input value={a.title} onChange={(e) => patchItem(a.id, { title: e.target.value })} className="w-full rounded-lg border border-slate-300 px-2 py-1 text-sm font-bold" />
-              {(a.description || a.durationMinutes || a.detourMinutes) && (
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                  {[a.durationMinutes ? formatDuration(a.durationMinutes) : '', a.detourMinutes ? `סטייה כ-${formatDuration(a.detourMinutes)}` : '', a.description].filter(Boolean).join(' · ')}
-                </p>
-              )}
+          <div key={a.id} className="space-y-1.5 rounded-lg border border-slate-200 bg-white p-2">
+            <div className="flex items-center gap-1">
+              <input type="time" value={a.time} onChange={(e) => patchItem(a.id, { time: e.target.value })} aria-label="שעה" className="w-28 shrink-0 rounded-lg border border-slate-300 px-2 py-1 text-xs font-bold text-rose-600" />
+              <button type="button" onClick={() => patchItem(a.id, { locked: !a.locked })} aria-pressed={Boolean(a.locked)} className={`ms-auto rounded-lg p-1.5 ${a.locked ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:bg-slate-100'}`} aria-label={a.locked ? 'בטל נעילה' : 'נעל פעילות'}>
+                {a.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
+              </button>
+              <button type="button" disabled={busy || a.locked || (road && !(d.drive.from && d.drive.to))} onClick={() => planSection(g, d, section, { replaceId: a.id })} className="rounded-lg p-1.5 text-sky-700 hover:bg-sky-50 disabled:opacity-30" aria-label="הצע פעילות אחרת במקומה">
+                {dayLoading === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              </button>
+              <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.filter((x) => x.id !== a.id))} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50" aria-label="מחק פעילות"><Trash2 className="h-4 w-4" /></button>
             </div>
-            <button type="button" onClick={() => patchItem(a.id, { locked: !a.locked })} aria-pressed={Boolean(a.locked)} className={`rounded-lg p-1 ${a.locked ? 'bg-amber-100 text-amber-700' : 'text-slate-400 hover:bg-slate-100'}`} aria-label={a.locked ? 'בטל נעילה' : 'נעל פעילות'}>
-              {a.locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-            </button>
-            <button type="button" disabled={busy || a.locked || (road && !(d.drive.from && d.drive.to))} onClick={() => planSection(g, d, section, { replaceId: a.id })} className="rounded-lg p-1 text-sky-700 hover:bg-sky-50 disabled:opacity-30" aria-label="הצע פעילות אחרת במקומה">
-              {dayLoading === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            </button>
-            <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => items.filter((x) => x.id !== a.id))} className="rounded-lg p-1 text-rose-600 hover:bg-rose-50" aria-label="מחק פעילות"><Trash2 className="h-4 w-4" /></button>
+            <textarea value={a.title} rows={1} onChange={(e) => patchItem(a.id, { title: e.target.value.replace(/\n/g, ' ') })} aria-label="שם המקום" className="block w-full resize-none rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-bold [field-sizing:content]" />
+            {(a.description || a.durationMinutes || a.detourMinutes || a.distanceMinutes) && (
+              <p className="text-xs leading-relaxed text-slate-600">
+                {[
+                  a.durationMinutes ? formatDuration(a.durationMinutes) : '',
+                  a.detourMinutes ? `סטייה כ-${formatDuration(a.detourMinutes)}` : '',
+                  a.distanceMinutes ? `כ-${formatDuration(a.distanceMinutes)} מהלינה` : '',
+                  a.description,
+                ].filter(Boolean).join(' · ')}
+              </p>
+            )}
           </div>
         ))}
         <button type="button" onClick={() => setDayItems(d.date, g.city, (items) => [...items, newActivityItem(section)])} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[11px] font-bold text-sky-700 hover:bg-sky-100"><Plus className="h-3 w-3" /> {road ? 'עצירה' : 'פעילות'}</button>

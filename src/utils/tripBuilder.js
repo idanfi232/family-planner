@@ -189,6 +189,7 @@ export async function fetchDays({ familyId, trip, group, day, section, inputs, p
       pace: inputs.pace,
       transport: inputs.transport,
       avoid: inputs.avoid.split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
+      maxMinutes: inputs.maxMinutes ?? null,
       stayPrompt,
       userPrompt: dayPrompt,
     },
@@ -201,6 +202,7 @@ export async function fetchDays({ familyId, trip, group, day, section, inputs, p
     durationMinutes: a.durationMinutes,
     description: a.description,
     detourMinutes: a.detourMinutes ?? null,
+    distanceMinutes: a.distanceMinutes ?? null,
   }));
 }
 
