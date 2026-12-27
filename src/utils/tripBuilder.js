@@ -158,14 +158,12 @@ export const buildDayGroups = ({ trip, seq, legs, activities, startPlace = '', e
       const existing = activities.filter((a) => a.date === date && !a.aiPlanId).map((a) => ({ time: a.time || '', title: a.title || '' }));
       const locked = existing.some((e) => !/^נסיעה מ/.test(e.title));
       // ימים עם נסיעה מקבלים קטע נפרד של עצירות בדרך: הגעה, מעבר בין עצירות ויציאה
-      const roads = [];
-      const road = (from, to) => {
-        if (from && to && from !== to) roads.push({ from, to });
-      };
-      if (date === trip.startDate) road(startPlace.trim(), city);
-      else if (date === stop.checkIn && prev) road((prev.city || '').trim(), city);
-      if (date === trip.endDate) road(city, endPlace.trim());
-      return { date, kind, notes, existing, locked, drive: roads[0] || null };
+      // ביום ההגעה וביום היציאה הקטע קיים תמיד, גם לפני שהוזנה נקודת ההתחלה או הסיום
+      let drive = null;
+      if (date === trip.startDate) drive = { from: startPlace.trim(), to: city, edit: 'startPlace' };
+      else if (date === trip.endDate) drive = { from: city, to: endPlace.trim(), edit: 'endPlace' };
+      else if (date === stop.checkIn && prev && (prev.city || '').trim() && prev.city.trim() !== city) drive = { from: prev.city.trim(), to: city };
+      return { date, kind, notes, existing, locked, drive };
     });
     groups.push({ id: stop.id, city, stop, lodging, days });
   });
@@ -229,7 +227,8 @@ export const buildApplyPlan = ({ seq, legs, planId, transport, existingActivitie
   const hotels = [];
   const activities = [];
   seq.forEach((stop, i) => {
-    if (stop.kind !== 'ai') return;
+    // manual = עיר שהוקלדה כשמדלגים על המסלול: בלי מלון זמני ובלי פעילות נסיעה
+    if (stop.kind !== 'ai' || stop.manual) return;
     const hotel = createEmptyHotel(stop.checkIn, stop.checkOut);
     hotels.push({
       ...hotel,
@@ -243,7 +242,7 @@ export const buildApplyPlan = ({ seq, legs, planId, transport, existingActivitie
   for (let i = 0; i < seq.length - 1; i += 1) {
     const a = seq[i];
     const b = seq[i + 1];
-    if (a.kind === 'fixed' && b.kind === 'fixed') continue;
+    if ((a.kind === 'fixed' && b.kind === 'fixed') || a.manual || b.manual) continue;
     if (!a.city?.trim() || !b.city?.trim() || a.city.trim() === b.city.trim()) continue;
     const date = b.checkIn;
     if (existingActivities.some((x) => x.kind === 'drive' && x.date === date)) continue;
@@ -271,8 +270,9 @@ export const buildApplyPlan = ({ seq, legs, planId, transport, existingActivitie
   groups.forEach((g) => {
     g.days.forEach((d) => {
       const plan = dayPlans[d.date];
-      if (!plan || plan.city !== g.city || d.locked) return;
-      plan.items.filter((a) => a.title.trim()).forEach((a, n) => {
+      if (!plan || plan.city !== g.city) return;
+      // ביום עם פעילויות קיימות מוסיפים רק את העצירות בדרך
+      plan.items.filter((a) => a.title.trim() && (!d.locked || a.section === 'road')).forEach((a, n) => {
         const onRoad = a.section === 'road' && d.drive;
         activities.push({
           ...(onRoad && a.detourMinutes ? { routeStop: { detourMinutes: a.detourMinutes } } : {}),

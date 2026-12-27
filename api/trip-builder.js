@@ -247,6 +247,13 @@ const KIND_TEXT = {
   move: 'יום מעבר מעיר אחרת (יש נסיעה בבוקר, תכנן פחות והתחל אחרי ההגעה)',
 };
 
+const ROAD_KIND_TEXT = {
+  full: 'יום טיול',
+  arrival: 'יום הגעה לטיול: העצירות אחרי הנחיתה או היציאה מהבית, בדרך למקום הלינה',
+  departure: 'יום יציאה: העצירות בדרך לנקודת הסיום, ולהגיע בזמן לטיסה או ליעד',
+  move: 'יום מעבר: העצירות בזמן הנסיעה בין מקומות הלינה',
+};
+
 function buildDaysPrompt({ context: c }) {
   const road = c.section === 'road';
   const [lo, hi] = PACE_COUNT[c.pace];
@@ -265,7 +272,7 @@ function buildDaysPrompt({ context: c }) {
   if (c.userPrompt) lines.push(`בקשה של המשתמש ליום הזה (החשובה ביותר): ${c.userPrompt}`);
   lines.push('', 'היום:');
   c.days.forEach((d) => {
-    lines.push(`- ${d.date} (${dateText(d.date)}): ${KIND_TEXT[d.kind]}.`);
+    lines.push(`- ${d.date} (${dateText(d.date)}): ${(road ? ROAD_KIND_TEXT : KIND_TEXT)[d.kind]}.`);
     d.notes.forEach((n) => lines.push(`  נתון קבוע: ${n}`));
     if (d.want) lines.push(`  החזר בדיוק ${d.want} פעילויות (בלי קשר לקצב הכללי), שמשתלבות עם מה שכבר מתוכנן.`);
     if (d.avoid.length) lines.push(`  אל תציע שוב את אלה (כבר הוצעו בטיול): ${d.avoid.join('; ')}`);
