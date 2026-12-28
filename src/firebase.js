@@ -7,6 +7,7 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
 } from 'firebase/auth';
+import { _getInstance } from '@firebase/auth/internal';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -36,5 +37,14 @@ export const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence],
 });
 export const popupResolver = browserPopupRedirectResolver;
+// טוענים את ה-iframe כבר כשמסך ההתחברות מוצג: אם הוא נטען רק אחרי הלחיצה, הדפדפן עלול לחסום את החלון הקופץ.
+// משתמש ב-API פנימי של Firebase (אין API ציבורי לזה), ולכן כישלון כאן לא מפיל כלום.
+export function preloadSignInPopup() {
+  try {
+    _getInstance(popupResolver)._initialize(auth).catch(() => {});
+  } catch (err) {
+    console.warn('Sign-in preload failed:', err);
+  }
+}
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });

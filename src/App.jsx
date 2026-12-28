@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspens
 import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane, CalendarClock } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, updateDoc, deleteField } from 'firebase/firestore';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { db, auth, googleProvider, popupResolver } from './firebase';
+import { db, auth, googleProvider, popupResolver, preloadSignInPopup } from './firebase';
 import { getUserProfile, leaveFamily } from './utils/families';
 import FamilySetup from './components/FamilySetup';
 import GuestTrips from './components/GuestTrips';
@@ -531,6 +531,11 @@ export default function App() {
       .catch(() => setSharedCount(0));
   }, [familylessUid]);
 
+  // מסך ההתחברות מוצג: מכינים מראש את החלון הקופץ של גוגל
+  useEffect(() => {
+    if (!authChecking && !user) preloadSignInPopup();
+  }, [authChecking, user]);
+
   const handleGoogleSignIn = async () => {
     setAuthError('');
     setIsSigningIn(true);
@@ -539,7 +544,11 @@ export default function App() {
     } catch (err) {
       if (err?.code !== 'auth/popup-closed-by-user') {
         console.error('Google sign-in error:', err);
-        setAuthError('ההתחברות עם Google נכשלה. נסה שוב.');
+        setAuthError(
+          err?.code === 'auth/popup-blocked'
+            ? 'הדפדפן חסם את חלון ההתחברות. אפשר חלונות קופצים לאתר ונסה שוב.'
+            : 'ההתחברות עם Google נכשלה. נסה שוב.'
+        );
       }
     } finally {
       setIsSigningIn(false);
