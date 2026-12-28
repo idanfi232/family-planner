@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense, useLayoutEffect } from 'react';
 import { CalendarCheck, Calendar as CalendarIcon, CheckSquare, ShoppingCart, Shield, ChevronRight, ChevronLeft, CopyPlus, Filter, Plus, Cloud, X, Search, GraduationCap, LogOut, Settings, Plane, CalendarClock } from 'lucide-react';
 import { collection, onSnapshot, doc, setDoc, deleteDoc, writeBatch, updateDoc, deleteField } from 'firebase/firestore';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'firebase/auth';
 import { db, auth, googleProvider, popupResolver, preloadSignInPopup } from './firebase';
 import { getUserProfile, leaveFamily } from './utils/families';
 import FamilySetup from './components/FamilySetup';
@@ -536,19 +536,31 @@ export default function App() {
     if (!authChecking && !user) preloadSignInPopup();
   }, [authChecking, user]);
 
+  // חזרה מהתחברות בהפניית דף מלא. אם לא הייתה הפניה, הקריאה לא טוענת כלום
+  useEffect(() => {
+    getRedirectResult(auth, popupResolver).catch((err) => {
+      console.error('Google redirect sign-in error:', err);
+      setAuthError('ההתחברות עם Google נכשלה. נסה שוב.');
+    });
+  }, []);
+
   const handleGoogleSignIn = async () => {
     setAuthError('');
     setIsSigningIn(true);
     try {
       await signInWithPopup(auth, googleProvider, popupResolver);
     } catch (err) {
-      if (err?.code !== 'auth/popup-closed-by-user') {
+      if (err?.code === 'auth/popup-blocked') {
+        // החלון נחסם: עוברים להתחברות בהפניית דף מלא
+        try {
+          await signInWithRedirect(auth, googleProvider, popupResolver);
+        } catch (redirectErr) {
+          console.error('Google redirect sign-in error:', redirectErr);
+          setAuthError('ההתחברות עם Google נכשלה. נסה שוב.');
+        }
+      } else if (err?.code !== 'auth/popup-closed-by-user') {
         console.error('Google sign-in error:', err);
-        setAuthError(
-          err?.code === 'auth/popup-blocked'
-            ? 'הדפדפן חסם את חלון ההתחברות. אפשר חלונות קופצים לאתר ונסה שוב.'
-            : 'ההתחברות עם Google נכשלה. נסה שוב.'
-        );
+        setAuthError('ההתחברות עם Google נכשלה. נסה שוב.');
       }
     } finally {
       setIsSigningIn(false);
