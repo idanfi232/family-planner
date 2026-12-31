@@ -25,6 +25,8 @@ const DEFAULT_CATEGORIES = [
 // פירות וירקות נספרים בדרך כלל לא ביחידות: ברירת המחדל שלהם במלאי היא סימון יש / אין
 const PRODUCE_CATEGORY = 'ירקות ופירות';
 
+const COLLAPSED_KEY = 'family-planner-shopping-collapsed';
+
 const normalizeItemName = (name = '') => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
 const normalizeCategoryName = (cat = '') => {
@@ -130,6 +132,17 @@ export default function ShoppingAndPantryTab({ familyRef }) {
 
   // ניהול פריט פתוח להצגת שם מלא + בחירה/הוספת קטגוריה
   const [expandedItemKey, setExpandedItemKey] = useState(null);
+  // קטגוריות סגורות (נשמר במכשיר)
+  const [collapsedCategories, setCollapsedCategories] = useState(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY)) || []);
+    } catch {
+      return new Set();
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...collapsedCategories]));
+  }, [collapsedCategories]);
   const [newCategoryDraft, setNewCategoryDraft] = useState('');
   const [creatingCategoryForKey, setCreatingCategoryForKey] = useState(null);
   useBackHandler(subTab !== 'pantry', () => setSubTab('pantry'));
@@ -524,7 +537,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   );
   const checkedCount = shoppingItems.filter(item => item.checked).length;
 
-  // קיבוץ לפי קטגוריה (בסדר של allCategories), ובתוך כל קטגוריה לפי א'-ב'
+  // קיבוץ לפי קטגוריה: הכותרות לפי א'-ב', ובתוך כל קטגוריה לפי א'-ב'
   const groupByCategory = useCallback((items) => {
     const map = new Map();
     items.forEach(item => {
@@ -535,24 +548,80 @@ export default function ShoppingAndPantryTab({ familyRef }) {
       map.get(cat).push(item);
     });
 
-    const orderedCategories = [
-      ...allCategories.filter(cat => map.has(cat)),
-      ...Array.from(map.keys())
-        .filter(cat => !allCategories.includes(cat))
-        .sort((a, b) => a.localeCompare(b, 'he')),
-    ];
-
-    return orderedCategories.map(category => ({
-      category,
-      items: [...map.get(category)].sort((a, b) => a.name.localeCompare(b.name, 'he')),
-    }));
-  }, [allCategories]);
+    return Array.from(map.keys())
+      .sort((a, b) => a.localeCompare(b, 'he'))
+      .map(category => ({
+        category,
+        items: [...map.get(category)].sort((a, b) => a.name.localeCompare(b.name, 'he')),
+      }));
+  }, []);
 
   const groupedShoppingSections = useMemo(
     () => groupByCategory(filteredShoppingItems.filter(item => !item.checked)),
     [filteredShoppingItems, groupByCategory]
   );
   const groupedPantrySections = groupByCategory(limitedPantryItems);
+
+  // בזמן חיפוש כל הקטגוריות פתוחות, כדי שהתוצאות לא יוסתרו
+  const isCollapsed = (list, category, query) => !query && collapsedCategories.has(`${list}:${category}`);
+  const toggleCategory = (list, category) => {
+    const key = `${list}:${category}`;
+    setCollapsedCategories(prev => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
+  const setAllCollapsed = (list, groups, collapsed) => {
+    setCollapsedCategories(prev => {
+      const next = new Set(prev);
+      groups.forEach(({ category }) => {
+        if (collapsed) next.add(`${list}:${category}`);
+        else next.delete(`${list}:${category}`);
+      });
+      return next;
+    });
+  };
+
+  const renderCategoryHeader = (list, group, query) => {
+    const collapsed = isCollapsed(list, group.category, query);
+    return (
+      <button
+        type="button"
+        onClick={() => toggleCategory(list, group.category)}
+        disabled={Boolean(query)}
+        aria-expanded={!collapsed}
+        className="flex w-full items-center justify-between gap-2 py-1 text-right"
+      >
+        <span className="flex min-w-0 items-center gap-1">
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${collapsed ? 'rotate-90' : ''}`}
+          />
+          <span className="truncate text-xs font-extrabold text-slate-800">{group.category}</span>
+        </span>
+        <span className="rounded-full bg-slate-100 px-2 text-[11px] font-bold text-slate-600">
+          {group.items.length}
+        </span>
+      </button>
+    );
+  };
+
+  const renderCollapseAll = (list, groups, query) => {
+    if (query || groups.length < 2) return null;
+    const allCollapsed = groups.every(g => isCollapsed(list, g.category, query));
+    return (
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setAllCollapsed(list, groups, !allCollapsed)}
+          className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+        >
+          {allCollapsed ? 'פתח הכל' : 'סגור הכל'}
+        </button>
+      </div>
+    );
+  };
 
   const renderMoveToPantryButton = (className = '') =>
     checkedCount > 0 && (
@@ -886,16 +955,14 @@ export default function ShoppingAndPantryTab({ familyRef }) {
               לא נמצאו פריטים במלאי התואמים ל- &ldquo;{newPantryName.trim()}&rdquo;
             </div>
           ) : (
-            <ul className="space-y-2">
+            <ul className="space-y-1">
+              <li>{renderCollapseAll('pantry', groupedPantrySections, pantryFilterQuery)}</li>
               {groupedPantrySections.map(group => (
               <Fragment key={group.category}>
-              <li className="flex items-center justify-between border-b border-slate-100 pt-2 pb-1">
-                <h3 className="text-xs sm:text-sm font-extrabold text-slate-800">{group.category}</h3>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                  {group.items.length}
-                </span>
+              <li className="border-b border-slate-100 pt-1">
+                {renderCategoryHeader('pantry', group, pantryFilterQuery)}
               </li>
-              {group.items.map(item => {
+              {!isCollapsed('pantry', group.category, pantryFilterQuery) && group.items.map(item => {
                 const qty = Math.max(0, Number(item.quantity) || 0);
                 const isFlag = isFlagItem(item);
                 const isOutOfStock = qty === 0;
@@ -915,7 +982,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                       if (e.target.closest('button, input, select, textarea, [data-stop]')) return;
                       toggleItemExpansion(itemKey);
                     }}
-                    className={`cursor-pointer rounded-xl border px-3 py-2.5 transition-colors ${stockStyle.row}`}
+                    className={`cursor-pointer rounded-lg border px-2 py-1 transition-colors ${stockStyle.row}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       {/* שם הפריט (לחיצה מציגה שם מלא ופותחת קטגוריה) */}
@@ -924,7 +991,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                           type="button"
                           onClick={() => toggleItemExpansion(itemKey)}
                           title="לחץ להצגת פרטים"
-                          className={`text-right text-sm font-semibold ${
+                          className={`text-right text-[13px] font-semibold ${
                             isExpanded ? 'whitespace-normal break-words' : 'truncate'
                           } ${stockStyle.name}`}
                         >
@@ -949,7 +1016,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                           onClick={() => handleAddShoppingItem(null, item.name, 1, true, item.category)}
                           title="הוסף פריט לרשימת הקניות"
                           aria-label="הוסף פריט לרשימת הקניות"
-                          className="flex h-7 w-7 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700 transition-colors hover:bg-blue-100"
+                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700 transition-colors hover:bg-blue-100"
                         >
                           <ShoppingCart className="h-3.5 w-3.5" />
                         </button>
@@ -959,7 +1026,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                           onClick={() => handleToggleLowStock(item)}
                           title={item.lowStock ? 'בטל סימון מתקרב לסיום' : 'סמן כמתקרב לסיום'}
                           aria-label={item.lowStock ? 'בטל סימון מתקרב לסיום' : 'סמן כמתקרב לסיום'}
-                          className={`flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+                          className={`flex h-6 w-6 items-center justify-center rounded-lg border transition-colors ${
                             item.lowStock
                               ? 'border-amber-400 bg-amber-200/80 text-amber-950 hover:bg-amber-300/70'
                               : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800'
@@ -969,7 +1036,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                         </button>
 
                         {isFlag ? (
-                          <div className="flex h-7 w-[5.5rem] items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50" role="group" aria-label="יש / אין">
+                          <div className="flex h-6 w-[5rem] items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50" role="group" aria-label="יש / אין">
                             <button
                               type="button"
                               onClick={() => handleSetPantryFlag(item, true)}
@@ -998,7 +1065,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                             onClick={() => handleDecreasePantry(item)}
                             disabled={qty === 0}
                             title={qty === 0 ? 'הכמות כבר 0 (חסר)' : 'הפחת כמות'}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <Minus className="h-3.5 w-3.5" />
                           </button>
@@ -1011,7 +1078,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                             type="button"
                             onClick={() => handleIncreasePantry(item)}
                             title="הוסף יחידה"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                            className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
                           >
                             <Plus className="h-3.5 w-3.5" />
                           </button>
@@ -1085,20 +1152,16 @@ export default function ShoppingAndPantryTab({ familyRef }) {
               לא נמצאו פריטים ברשימת הקניות התואמים ל- &ldquo;{newShoppingName.trim()}&rdquo;
             </div>
           ) : (
-            groupedShoppingSections.map(group => (
+            <>
+            {renderCollapseAll('shopping', groupedShoppingSections, shoppingFilterQuery)}
+            {groupedShoppingSections.map(group => (
               <div
                 key={group.category}
-                className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 shadow-xs"
               >
-                <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-800">
-                    {group.category}
-                  </h3>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                    {group.items.length}
-                  </span>
-                </div>
+                {renderCategoryHeader('shopping', group, shoppingFilterQuery)}
 
+                {!isCollapsed('shopping', group.category, shoppingFilterQuery) && (
                 <ul className="divide-y divide-slate-100">
                   {group.items.map(item => {
                     const qty = Math.max(1, Number(item.quantity) || 1);
@@ -1106,14 +1169,14 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                     const isExpanded = expandedItemKey === itemKey;
 
                     return (
-                      <li key={item.id} className="py-2.5 first:pt-1 last:pb-1">
+                      <li key={item.id} className="py-1">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <button
                               type="button"
                               onClick={() => handleToggleShoppingChecked(item)}
                               title="סמן כנקנה"
-                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500 bg-white text-emerald-600 transition-colors hover:bg-emerald-500 hover:text-white"
+                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-emerald-500 bg-white text-emerald-600 transition-colors hover:bg-emerald-500 hover:text-white"
                             >
                               <Check className="h-4 w-4" />
                             </button>
@@ -1121,7 +1184,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                               type="button"
                               onClick={() => toggleItemExpansion(itemKey)}
                               title="לחץ להצגת שם מלא וניהול קטגוריה"
-                              className={`text-right text-sm font-semibold text-slate-800 ${
+                              className={`text-right text-[13px] font-semibold text-slate-800 ${
                                 isExpanded ? 'whitespace-normal break-words' : 'truncate'
                               }`}
                             >
@@ -1135,7 +1198,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                               onClick={() => handleDecreaseShoppingItemQty(item)}
                               disabled={qty <= 1}
                               title={qty <= 1 ? 'כמות מינימלית 1' : 'הפחת כמות'}
-                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
+                              className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-40"
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
@@ -1148,7 +1211,7 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                               type="button"
                               onClick={() => handleIncreaseShoppingItemQty(item)}
                               title="הוסף יחידה"
-                              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                              className="flex h-6 w-6 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
@@ -1157,9 +1220,9 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                               type="button"
                               onClick={() => handleDeleteShoppingItem(item.id)}
                               title="הסר מהרשימה"
-                              className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                              className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </div>
@@ -1169,8 +1232,10 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                     );
                   })}
                 </ul>
+                )}
               </div>
-            ))
+            ))}
+            </>
           )}
 
           {checkedShoppingItems.length > 0 && (
