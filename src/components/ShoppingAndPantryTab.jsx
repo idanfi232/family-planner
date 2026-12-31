@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, Fragment } from 'react';
 import { findProduct, catalogIdForName, normalizeProductName } from '../utils/productCatalog';
 import ProductInput from './ProductInput';
 import { useSharedNames, rememberSharedName } from '../utils/sharedCatalog';
@@ -524,9 +524,10 @@ export default function ShoppingAndPantryTab({ familyRef }) {
   );
   const checkedCount = shoppingItems.filter(item => item.checked).length;
 
-  const groupedShoppingSections = useMemo(() => {
+  // קיבוץ לפי קטגוריה (בסדר של allCategories), ובתוך כל קטגוריה לפי א'-ב'
+  const groupByCategory = useCallback((items) => {
     const map = new Map();
-    filteredShoppingItems.filter(item => !item.checked).forEach(item => {
+    items.forEach(item => {
       const cat = normalizeCategoryName(item.category);
       if (!map.has(cat)) {
         map.set(cat, []);
@@ -545,7 +546,13 @@ export default function ShoppingAndPantryTab({ familyRef }) {
       category,
       items: [...map.get(category)].sort((a, b) => a.name.localeCompare(b.name, 'he')),
     }));
-  }, [filteredShoppingItems, allCategories]);
+  }, [allCategories]);
+
+  const groupedShoppingSections = useMemo(
+    () => groupByCategory(filteredShoppingItems.filter(item => !item.checked)),
+    [filteredShoppingItems, groupByCategory]
+  );
+  const groupedPantrySections = groupByCategory(limitedPantryItems);
 
   const renderMoveToPantryButton = (className = '') =>
     checkedCount > 0 && (
@@ -880,7 +887,15 @@ export default function ShoppingAndPantryTab({ familyRef }) {
             </div>
           ) : (
             <ul className="space-y-2">
-              {limitedPantryItems.map(item => {
+              {groupedPantrySections.map(group => (
+              <Fragment key={group.category}>
+              <li className="flex items-center justify-between border-b border-slate-100 pt-2 pb-1">
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-800">{group.category}</h3>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
+                  {group.items.length}
+                </span>
+              </li>
+              {group.items.map(item => {
                 const qty = Math.max(0, Number(item.quantity) || 0);
                 const isFlag = isFlagItem(item);
                 const isOutOfStock = qty === 0;
@@ -1043,6 +1058,8 @@ export default function ShoppingAndPantryTab({ familyRef }) {
                   </li>
                 );
               })}
+              </Fragment>
+              ))}
               {hiddenPantryCount > 0 && (
                 <li>
                   <button
