@@ -255,7 +255,8 @@ export function useFundMetrics(funds) {
           tracks.length === 1
             ? trackDisplayName({ name: tracks[0][2], use_custom_name: tracks[0][3] }, results[0]) || title
             : title;
-        return [id, { name, byPeriod }];
+        const company = results.find((r) => r?.company)?.company || '';
+        return [id, { name, byPeriod, company }];
       })
     ).then((list) => !cancelled && setMetrics(Object.fromEntries(list)));
     return () => {

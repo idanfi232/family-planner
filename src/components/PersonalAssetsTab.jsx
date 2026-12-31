@@ -151,6 +151,15 @@ const matchesPayment = (item, method, source) => {
 const OWNER_FAMILY = 'משפחה';
 const OWNER_NONE = '__none__';
 const UNASSIGNED_LABEL = 'לא משויך';
+const COMPANY_NONE = '__none__';
+const NO_COMPANY_LABEL = 'ללא חברה';
+
+// החברה לסינון: מה שהוזן בשדה "חברה / ספק", ואם ריק בקופה, החברה לפי מספר המסלול
+const getCompany = (item, fundMetrics) =>
+  (item.provider || '').trim() || (isPension(item) ? fundMetrics[item.id]?.company || '' : '');
+
+const matchesCompany = (item, selected, fundMetrics) =>
+  selected === 'all' || (getCompany(item, fundMetrics) || COMPANY_NONE) === selected;
 
 const createEmptyAsset = () => ({
   id: '',
@@ -285,6 +294,10 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
   const [selectedPensionType, setSelectedPensionType] = useState('all');
   const [selectedOwner, setSelectedOwner] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  // סינון לפי חברה, בנפרד לכל לשונית (רשימת החברות שונה)
+  const [companyByTab, setCompanyByTab] = useState({ monthly: 'all', pension: 'all' });
+  const selectedCompany = companyByTab[activeTab];
+  const chooseCompany = (value) => setCompanyByTab((prev) => ({ ...prev, [activeTab]: value }));
   const [showExpiringOnly, setShowExpiringOnly] = useState(false);
   const [selectedPayMethod, setSelectedPayMethod] = useState('all'); // 'all' | 'credit' | 'bank' | 'none'
   const [selectedPaySource, setSelectedPaySource] = useState('all');
@@ -446,10 +459,22 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       monthlyAssets.filter(
         (item) =>
           matchesOwnerAndSearch(item, selectedOwner, searchQuery, false) &&
+          matchesCompany(item, companyByTab.monthly, fundMetrics) &&
           (!showExpiringOnly || isExpiringSoon(item))
       ),
-    [monthlyAssets, selectedOwner, searchQuery, showExpiringOnly]
+    [monthlyAssets, selectedOwner, searchQuery, showExpiringOnly, companyByTab.monthly, fundMetrics]
   );
+
+  // החברות שקיימות בלשונית הנוכחית
+  const companyOptions = (() => {
+    const items = activeTab === 'pension' ? pensionAssets : monthlyAssets;
+    const names = new Set(items.map((i) => getCompany(i, fundMetrics)));
+    if (selectedCompany !== 'all') names.add(selectedCompany === COMPANY_NONE ? '' : selectedCompany);
+    return {
+      names: [...names].filter(Boolean).sort(compareNames),
+      hasEmpty: names.has(''),
+    };
+  })();
 
   const monthlyBase = useMemo(
     () => monthlyOwnerBase.filter((item) => matchesPayment(item, selectedPayMethod, selectedPaySource)),
@@ -487,6 +512,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
 
   const activeFilterCount =
     (selectedOwner !== 'all' ? 1 : 0) +
+    (selectedCompany !== 'all' ? 1 : 0) +
     (activeTab === 'monthly' && selectedPayMethod !== 'all' ? 1 : 0) +
     (activeTab === 'monthly' && selectedPaySource !== 'all' ? 1 : 0);
 
@@ -494,6 +520,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
     setSelectedOwner('all');
     setSelectedPayMethod('all');
     setSelectedPaySource('all');
+    chooseCompany('all');
   };
 
   const choosePayMethod = (id) => {
@@ -506,7 +533,8 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
       const visible = pensionAssets.filter(
         (item) =>
           (selectedPensionType === 'all' || getPensionType(item) === selectedPensionType) &&
-          matchesOwnerAndSearch(item, selectedOwner, searchQuery, true)
+          matchesOwnerAndSearch(item, selectedOwner, searchQuery, true) &&
+          matchesCompany(item, companyByTab.pension, fundMetrics)
       );
       // מיון לפי עמודה; פריטים בלי נתון (למשל בלי מספר מסלול) תמיד בסוף
       const sign = pensionSort.dir === 'asc' ? 1 : -1;
@@ -537,6 +565,7 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
     pensionSort,
     trackPeriod,
     fundMetrics,
+    companyByTab.pension,
   ]);
 
   // גרף עלות חודשית לפי קטגוריה
@@ -909,6 +938,23 @@ export default function PersonalAssetsTab({ members = [], familyRef }) {
                     </option>
                   ))}
                   <option value={OWNER_FAMILY}>{OWNER_FAMILY}</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700">חברה / ספק</label>
+                <select
+                  value={selectedCompany}
+                  onChange={(e) => chooseCompany(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-800 focus:border-violet-500 focus:outline-none"
+                >
+                  <option value="all">כל החברות</option>
+                  {companyOptions.hasEmpty && <option value={COMPANY_NONE}>{NO_COMPANY_LABEL}</option>}
+                  {companyOptions.names.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
                 </select>
               </div>
 
